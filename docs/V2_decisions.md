@@ -1351,6 +1351,7 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1862 | (Owner, Sun 29 Nov 2026, approved the performance-review fixes: "yes do that".) On 23 Nov all 43 of 43 strategy candidates were blocked as no_history (firstB... |
 | D-1863 | (Owner, Sun 29 Nov 2026, approved the performance-review fixes: "yes do that".) price_bar holds RAW (unadjusted) bars, so a share consolidation reads as a hu... |
 | D-1864 | (Owner, Sun 29 Nov 2026, approved the performance-review fixes: "yes do that".) My portfolio held about 24 % in one stock and 76 % cash. |
+| D-1865 | (follow-up of D-1855.) With the D-1855 runner fix every mutant runs its tests, but one job over the whole mutate list (about 14,000 mutants) reached GitHub's... |
 | D-1866 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) The momentum strategies had no crash filter: the nightly shortlist (rule SL.v1, trend continuatio... |
 | D-1867 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) Praxis showed 5 to 10 picks a night or nothing, and a user could not see a score for a share they... |
 | D-1868 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) The D-1867 score is a hand-written equal-weight rule; the research finding (Gu, Kelly and Xiu 202... |
