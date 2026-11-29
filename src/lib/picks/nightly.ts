@@ -15,6 +15,8 @@ import { countBlocks, noPicksSentence, type BlockCounts } from "./noPicks";
 import { writePicks } from "./store";
 import { loadShortlistInputs, type LoadedBars } from "./shortlistLoad";
 import { preopenTrialVerdict } from "@/lib/preopenShadow/trial";
+import { runToneShadow } from "@/lib/sentiment/toneNight";
+import { toneTrialVerdict } from "@/lib/sentiment/toneTrial";
 import { runMlShadowNight, type MlShadowNight } from "@/lib/scores/mlShadowNight";
 import { runUniverseScoreNight, type UniverseScoreNight } from "@/lib/scores/universeScoreNight";
 import { loadCandidateInputs } from "./candidates";
@@ -49,6 +51,8 @@ export type PicksNightResult = {
   readonly mlShadow?: MlShadowNight | "failed" | null;
   /** D-1869: the pre-open shadow pass's forward trial ("pending 3", "PASS", "FAIL"); "failed" never stops the picks. */
   readonly preopenShadow?: string | null;
+  /** D-1872: the announcement-tone shadow ("3 up 2 down, trial pending 4", "... PASS"); "failed" never stops the picks. */
+  readonly toneShadow?: string | null;
   /** D-1856: on a dated rerun, the published picks kept and the strategy picks added after them. */
   readonly appended?: {
     readonly kept: number;
@@ -257,6 +261,26 @@ export async function runPicksNight(
   } catch {
     preopenShadow = "failed";
   }
+  // D-1872: the announcement-tone shadow (stores tonight's tone codes once) and its forward trial; stored rows only
+  let toneShadow: string | null = null;
+  try {
+    const n = await runToneShadow(db, {
+      market: o.market,
+      d: o.d,
+      calendar: o.calendar,
+      params: o.params,
+      now: o.now,
+    });
+    const t = await toneTrialVerdict(db, {
+      market: o.market,
+      asOfD: o.d,
+      calendar: o.calendar,
+      now: o.now,
+    });
+    toneShadow = `${n.positive} up ${n.negative} down, trial ${t.state === "decided" ? t.verdict : `pending ${t.sessions}`}`;
+  } catch {
+    toneShadow = "failed";
+  }
   const blocked = countBlocks([...inputs, ...shortlist]);
   const noPicksLine =
     published > 0
@@ -279,5 +303,6 @@ export async function runPicksNight(
     universeScore,
     mlShadow,
     preopenShadow,
+    toneShadow,
   };
 }

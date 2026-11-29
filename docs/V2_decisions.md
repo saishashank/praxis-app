@@ -1357,3 +1357,4 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1869 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) The performance review found that 58 % of the tradeable top gainers had a price-sensitive announc... |
 | D-1870 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) Finding: when an LLM scores PAST news or past market situations (a replay, a back-test, a warm st... |
 | D-1871 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) Finding: in the falling market after 10 Nov the nightly shortlist (rule SL.v1, trend continuation... |
+| D-1872 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) Research finding: sentiment and attention signals are the best-supported alternative data, but LL... |
