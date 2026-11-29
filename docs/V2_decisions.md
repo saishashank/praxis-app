@@ -1349,3 +1349,4 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1860 | (Owner, Mon 23 Nov 2026: "All 3": back-score the past four weeks with the not-yet-proven angles too, as trial evidence, so the learning Cortex has context.)... |
 | D-1861 | (Owner, Tue 24 Nov 2026, reported "Ingest batch 1 (AU EOD) / production Failed in 5 minutes and 34 seconds".) GitHub started the 07:15 UTC fallback line of M... |
 | D-1862 | (Owner, Sun 29 Nov 2026, approved the performance-review fixes: "yes do that".) On 23 Nov all 43 of 43 strategy candidates were blocked as no_history (firstB... |
+| D-1863 | (Owner, Sun 29 Nov 2026, approved the performance-review fixes: "yes do that".) price_bar holds RAW (unadjusted) bars, so a share consolidation reads as a hu... |

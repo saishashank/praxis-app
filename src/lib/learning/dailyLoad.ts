@@ -12,6 +12,9 @@ import type { Client } from "@libsql/client";
 import { addDays } from "@/lib/data/calendar";
 import { benchmarkIndexOf } from "@/lib/market/staticProfile.mjs";
 import { industryUnknown } from "@/lib/data/referenceData";
+import { adjustSeries, scaleVolumeBy, unexplainedBreaks } from "@/lib/data/adjustBars";
+import { adjustedMoves, eveningCutoff, loadRebases } from "@/lib/data/adjustLoad";
+import { type Rational } from "@/lib/money/rational";
 import type { LBar, LShare } from "./dailyFeatures";
 import type { News } from "./dailyMovers";
 
@@ -45,7 +48,10 @@ export type World = {
   readonly sectorOf: ReadonlyMap<string, string>;
   /** bars of the liquid shares (U1/U2) and of the movers, up to and including d */
   readonly shares: ReadonlyMap<string, LShare>;
+  /** liquid shares (U1/U2) without an unexplained price break (D-1863: those are left out of the lessons) */
   readonly liquidCodes: readonly string[];
+  /** D-1863: codes left out for an unexplained price break (reason `price_break`), bars or mover */
+  readonly broken?: ReadonlySet<string>;
   /** price-sensitive announcements of the liquid shares, by code */
   readonly sensitive: ReadonlyMap<string, readonly News[]>;
   readonly names: ReadonlyMap<string, string>;
@@ -98,6 +104,12 @@ export async function loadBars(
   return out;
 }
 
+/** D-1863: a bar on the adjusted basis (prices x m, volume the other way); floats only for indicators. */
+const scaleLBar = (b: LBar, m: Rational): LBar => {
+  const f = (x: number): number => (x * Number(m.num)) / Number(m.den); // money-float-ok: indicator inputs, never money
+  return { d: b.d, o: f(b.o), h: f(b.h), l: f(b.l), c: f(b.c), v: scaleVolumeBy(b.v, m) };
+};
+
 export async function loadWorld(
   db: Db,
   o: { market: string; d: string; prev: string },
@@ -119,13 +131,28 @@ export async function loadWorld(
     return new Map(r.rows.map((x) => [str(x.code), num(x.c)]));
   };
   const [cNow, cPrev] = [await closeOn(o.d), await closeOn(o.prev)];
-  const moves: MoveRow[] = [];
-  for (const [code, tier] of tierOf) {
+  // D-1863: the previous close is adjusted for re-bases going ex on d (confirmed by the evening of d);
+  // a code with an unexplained price break on d is left out of the mover lists
+  const from = addDays(o.d, -WINDOW_DAYS);
+  const rebases = await loadRebases(db, {
+    market: o.market,
+    d: o.d,
+    fromD: from,
+    cutoffIso: eveningCutoff(o.d),
+  });
+  const pairs: { code: string; c: number; pc: number }[] = [];
+  for (const code of tierOf.keys()) {
     const a = cNow.get(code);
     const b = cPrev.get(code);
     if (a === undefined || b === undefined || !(a > 0) || !(b > 0)) continue;
-    moves.push({ code, tier, movePpm: Math.round(((a - b) * PPM) / b) });
+    pairs.push({ code, c: a, pc: b });
   }
+  const adj = await adjustedMoves(db, { market: o.market, d: o.d, prev: o.prev, pairs, rebases });
+  const moves: MoveRow[] = adj.pairs.map((p) => ({
+    code: p.code,
+    tier: tierOf.get(p.code)!,
+    movePpm: Math.round(((p.c - p.pc) * PPM) / p.pc),
+  }));
   moves.sort((x, y) => y.movePpm - x.movePpm || (x.code < y.code ? -1 : 1));
   if (moves.length === 0) return null;
 
@@ -151,7 +178,7 @@ export async function loadWorld(
     else sectorOf.set(code, ind); // a later as_of overwrites
   }
 
-  const liquidCodes = [...tierOf.entries()]
+  const liquidAll = [...tierOf.entries()]
     .filter(([, t]) => LIQUID.includes(t))
     .map(([c]) => c)
     .sort();
@@ -160,11 +187,20 @@ export async function loadWorld(
   const moverCodes = [...gainers.slice(0, MOVERS_PER_SIDE), ...losers.slice(-MOVERS_PER_SIDE)].map(
     (m) => m.code,
   );
-  const barCodes = [...new Set([...liquidCodes, ...moverCodes])].sort();
-  const bars = await loadBars(db, o.market, barCodes, addDays(o.d, -WINDOW_DAYS), o.d);
+  const barCodes = [...new Set([...liquidAll, ...moverCodes])].sort();
+  const bars = await loadBars(db, o.market, barCodes, from, o.d);
+  const broken = new Set<string>(adj.left);
   const shares = new Map<string, LShare>();
-  for (const [code, list] of bars)
-    shares.set(code, { code, tier: tierOf.get(code) ?? "U3", bars: list });
+  for (const [code, list] of bars) {
+    const series = list.map((b) => ({ d: b.d, c: b.c, v: b.v }));
+    if (unexplainedBreaks(series, rebases.get(code)).length > 0) broken.add(code);
+    shares.set(code, {
+      code,
+      tier: tierOf.get(code) ?? "U3",
+      bars: adjustSeries(list, rebases.get(code), scaleLBar),
+    });
+  }
+  const liquidCodes = liquidAll.filter((c) => !broken.has(c));
 
   // price-sensitive announcements of the liquid shares (the "news after the close" feature)
   const annRows = await chunked(liquidCodes, async (part) => {
@@ -268,6 +304,7 @@ export async function loadWorld(
     sectorOf,
     shares,
     liquidCodes,
+    broken,
     sensitive,
     names,
     signals,

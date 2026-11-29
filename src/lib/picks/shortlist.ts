@@ -20,6 +20,7 @@
 import type { CostProfile } from "@/lib/arena/costs";
 import { feeFor } from "@/lib/arena/costs";
 import { slippageFill } from "@/lib/arena/slippage";
+import { PRICE_BREAK, PRICE_BREAK_WORDS } from "@/lib/data/adjustBars";
 import type { PickInput, Tier } from "./types";
 
 export const SHORTLIST_RULE = "SL.v1";
@@ -299,6 +300,8 @@ export type ShortlistNote = {
   readonly note: string;
   readonly onShortlist: boolean;
   readonly kind?: ShortlistNoteKind;
+  /** D-1863: the fixed reason code when the share was left out for an unexplained price break. */
+  readonly reason?: typeof PRICE_BREAK;
 };
 
 const PCT = 100; // threshold-ok: percent
@@ -312,8 +315,10 @@ export function shortlistNotes(
   codes: readonly ShortlistCode[],
   d: string,
   wanted: readonly string[],
+  /** D-1863: codes with an unexplained price break; left out of the ranking and noted `price_break`. */
+  broken: ReadonlySet<string> = new Set(),
 ): Map<string, ShortlistNote> {
-  const all = codes.map(series);
+  const all = codes.filter((c) => !broken.has(c.code)).map(series);
   const liquid = all.filter((s) => s.tier !== "U3");
   const rises = liquid
     .map((s) => {
@@ -327,6 +332,15 @@ export function shortlistNotes(
   const ranked = selectOn(liquid, d, liquid.length).map((x) => x.s.code);
   const out = new Map<string, ShortlistNote>();
   for (const code of wanted) {
+    if (broken.has(code)) {
+      out.set(code, {
+        note: PRICE_BREAK_WORDS,
+        onShortlist: false,
+        kind: "excluded",
+        reason: PRICE_BREAK,
+      });
+      continue;
+    }
     const s = all.find((x) => x.code === code);
     const i = s?.index.get(d);
     if (s === undefined || i === undefined) {

@@ -5,7 +5,15 @@
 import { getCostProfile } from "@/lib/arena/costs";
 import { priceMicro } from "@/lib/arena/marketData";
 import { addDays } from "@/lib/data/calendar";
-import { divFloor } from "@/lib/money/rational";
+import { divFloor, type Rational } from "@/lib/money/rational";
+import {
+  adjustSeries,
+  scaleMicroBy,
+  scaleVolumeBy,
+  unexplainedBreaks,
+  type Rebase,
+} from "@/lib/data/adjustBars";
+import { decisionCutoffOf, loadRebases } from "@/lib/data/adjustLoad";
 import { shortlistInputs, type DayBar, type ShortlistCode } from "./shortlist";
 import type { PickInput, Tier } from "./types";
 
@@ -60,15 +68,59 @@ export async function loadShortlistInputs(
       bars.get(k)!.push(b);
     }
   }
+  // D-1863: indicators run on bars adjusted for the share re-bases confirmed by the decision cut-off
+  // (DAT-126, GL-02); a code with an unexplained price break in the window is left out entirely. The
+  // raw bars of tonight stay raw (reference price, stop, tier), the stored price_bar is never changed.
+  const rebases = await loadRebases(db as never, {
+    market: o.market,
+    d: o.d,
+    fromD: from,
+    cutoffIso: await decisionCutoffOf(db as never, o.market, o.d),
+  });
+  const kept = adjustForShortlist(codes, bars, rebases);
   return shortlistFromBars({
     market: o.market,
     d: o.d,
     tierOf,
-    codes,
-    bars,
+    codes: kept.codes,
+    bars: kept.bars,
     exclude: o.exclude,
     costProfile: o.costProfile,
   });
+}
+
+const scaleDayBar = (b: DayBar, m: Rational): DayBar => ({
+  d: b.d,
+  openMicro: scaleMicroBy(b.openMicro, m),
+  highMicro: scaleMicroBy(b.highMicro, m),
+  lowMicro: scaleMicroBy(b.lowMicro, m),
+  closeMicro: scaleMicroBy(b.closeMicro, m),
+  volume: scaleVolumeBy(b.volume, m),
+});
+
+/**
+ * D-1863: the raw bars of each code on the basis of D, and the codes left out for an unexplained price
+ * break (reason `price_break`). Pure; the confirmed re-bases come from the caller.
+ */
+export function adjustForShortlist(
+  codes: readonly string[],
+  bars: ReadonlyMap<string, readonly DayBar[]>,
+  rebases: ReadonlyMap<string, readonly Rebase[]>,
+): { codes: string[]; bars: Map<string, DayBar[]>; left: string[] } {
+  const kept: string[] = [];
+  const left: string[] = [];
+  const out = new Map<string, DayBar[]>();
+  for (const code of codes) {
+    const raw = bars.get(code) ?? [];
+    const series = raw.map((b) => ({ d: b.d, c: Number(b.closeMicro), v: b.volume })); // money-float-ok: close ratios for the break guard only
+    if (unexplainedBreaks(series, rebases.get(code)).length > 0) {
+      left.push(code);
+      continue;
+    }
+    kept.push(code);
+    out.set(code, adjustSeries(raw, rebases.get(code), scaleDayBar));
+  }
+  return { codes: kept, bars: out, left };
 }
 
 /** A bar with a positive open and a low <= open, close <= high (anything else is unusable evidence). */

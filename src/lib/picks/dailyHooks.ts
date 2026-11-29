@@ -67,7 +67,7 @@ export const pickHooks: PickHooks = {
     });
     return new Set(r.rows.map((x) => String(x.d)));
   },
-  shortlistNotes(shares, prev, codes) {
+  shortlistNotes(shares, prev, codes, broken) {
     const input: ShortlistCode[] = shares.map((s) => ({
       code: s.code,
       tier: s.tier as Tier,
@@ -82,6 +82,6 @@ export const pickHooks: PickHooks = {
           volume: b.v,
         })),
     }));
-    return shortlistNotes(input, prev, codes);
+    return shortlistNotes(input, prev, codes, broken);
   },
 };

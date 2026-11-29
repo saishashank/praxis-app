@@ -21,20 +21,26 @@ const text = (value: unknown): string => String(value);
 
 /** Confirmed actions of a market with ex-date on or before `upToD`, ordered by id. */
 export async function loadConfirmedActions(
-  db: Client,
+  db: Pick<Client, "execute">,
   market: string,
   upToD: string,
+  /**
+   * D-1863: only actions with ex-date AFTER `fromD` (both reads bounded by the range, for the nightly
+   * readers that adjust a window of bars). Absent = the whole history up to `upToD`, as before.
+   */
+  fromD?: string,
 ): Promise<CorpActionRecord[]> {
+  const ranged = fromD !== undefined;
   const actions = await db.execute({
     sql: `SELECT id, code, type, ex_date, payload_json, known_at FROM corporate_action
-          WHERE market = ? AND ex_date <= ? ORDER BY id`,
-    args: [market, upToD],
+          WHERE market = ? AND ex_date <= ?${ranged ? " AND ex_date > ?" : ""} ORDER BY id`,
+    args: ranged ? [market, upToD, fromD] : [market, upToD],
   });
   const events = await db.execute({
     sql: `SELECT e.action_id, e.status, e.note, e.at FROM corporate_action_event e
           JOIN corporate_action a ON a.id = e.action_id
-          WHERE a.market = ? ORDER BY e.id`,
-    args: [market],
+          WHERE a.market = ?${ranged ? " AND a.ex_date <= ? AND a.ex_date > ?" : ""} ORDER BY e.id`,
+    args: ranged ? [market, upToD, fromD] : [market],
   });
   const newest = new Map<string, { status: string; note: string | null }>();
   const firstAt = new Map<string, string>();
