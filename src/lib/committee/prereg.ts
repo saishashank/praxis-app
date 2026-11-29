@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import type { Client } from "@libsql/client";
 import { getConfig } from "@/lib/config/store";
+import { ROSTER, assertWindowAfterCutoff } from "@/lib/llm/roster";
 import { roundTripThresholdPpm } from "@/lib/stats/committeeCost";
 import type { Exec } from "./store";
 
@@ -127,6 +128,23 @@ export async function lookTaken(db: Exec, market: string): Promise<boolean> {
   return r.rows.length > 0;
 }
 
+/**
+ * D-1870: the trial window starts on `d`; it must start after the training cut-off of every routable roster model that has
+ * one (assertWindowAfterCutoff). Refused, never shifted. A model with no recorded cut-off is not listed here: the outcome
+ * reader drops its evidence row by row.
+ */
+export function windowStartProblem(d: string): string | null {
+  for (const e of ROSTER) {
+    if (e.status === "retired" || e.knowledgeCutoff === null) continue;
+    try {
+      assertWindowAfterCutoff(e.provider, e.modelId, d);
+    } catch (err) {
+      return (err as Error).message;
+    }
+  }
+  return null;
+}
+
 export type PreregResult =
   | { status: "written"; trialId: string; sha: string }
   | { status: "present"; trialId: string }
@@ -144,6 +162,7 @@ export async function ensurePrereg(
 ): Promise<PreregResult> {
   if (o.replay === true || o.d !== o.today) return { status: "refused" };
   if ((await getConfig(db, "committee_enabled")) !== "on") return { status: "off" };
+  if (windowStartProblem(o.d) !== null) return { status: "refused" };
   // rows-ok: committee_prereg newest trial of one market, LIMIT 1; the final probe is a primary-key prefix, LIMIT 1
   const newest = await db.execute({
     sql: `SELECT p.trial_id AS trial_id,

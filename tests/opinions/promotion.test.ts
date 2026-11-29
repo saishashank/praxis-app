@@ -24,7 +24,7 @@ const NOW = "2030-02-01T00:00:00.000Z";
 function specs(perModel: number, gap: number) {
   const out = [];
   let night = 0;
-  for (const judge of ["j1", "j2"]) {
+  for (const judge of ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]) {
     for (let i = 0; i < perModel; i++) {
       out.push({ night, rating: "approve" as const, net: gap + (i % 3) * 100, judge });
       out.push({ night, rating: "reject" as const, net: (i % 3) * 100, judge });
@@ -92,7 +92,7 @@ describe("runPromotion", () => {
     await runPromotion(below, { market: "AU", d: "2030-02-01", now: NOW, minN: 61 });
     expect(await count(below, "SELECT COUNT(*) n FROM opinion_promotion_request")).toBe(0);
 
-    const one = await build(specs(15, 1000).map((s) => ({ ...s, judge: "j1" })));
+    const one = await build(specs(15, 1000).map((s) => ({ ...s, judge: "openai/gpt-oss-120b" })));
     await runPromotion(one, { market: "AU", d: "2030-02-01", now: NOW, minN: 60 });
     expect(await count(one, "SELECT COUNT(*) n FROM opinion_promotion_request")).toBe(0);
 
@@ -190,9 +190,30 @@ describe("evidenceOf", () => {
       "for_n",
       "lift_lower90_ppm",
       "lift_ppm",
+      "lookahead",
       "needed",
       "settled",
+      "uncounted",
       "versions",
+    ]);
+  });
+
+  it("D-1870: carries the cases the guard left out and each model's roster cut-off", () => {
+    const guard = [
+      {
+        modelId: "openai/gpt-oss-120b",
+        cutoff: "2024-06",
+        reason: "after_cutoff" as const,
+        kept: 60,
+        dropped: 4,
+      },
+    ];
+    const ev = evidenceOf(
+      meterOf("AU", "steelman", [], 60, false, { uncounted: 4, models: guard }),
+    );
+    expect(ev.uncounted).toBe(4);
+    expect(ev.lookahead).toEqual([
+      { model: "openai/gpt-oss-120b", cutoff: "2024-06", kept: 60, dropped: 4 },
     ]);
   });
 });

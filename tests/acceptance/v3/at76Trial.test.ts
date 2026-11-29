@@ -56,7 +56,7 @@ function synthetic(
   scope: string,
   nights: number,
   outcome: (label: "approve" | "neutral" | "reject", noise: number, night: number) => number,
-  judge: (night: number) => string = () => "zz-judge",
+  judge: (night: number) => string = () => "openai/gpt-oss-120b",
   randomLabels = false,
 ): Spec[] {
   const rng = scopedPrng(`at36:${scope}`);
@@ -190,7 +190,7 @@ describe("AT-36 (iii): an edited pre-registration is INVALID", () => {
 describe("AT-36 (iv): a judge change with a sign flip on a segment of 50 or more is never a PASS", () => {
   const SESSIONS = 60;
   const frozen = { ...FIXTURE, trial_sessions: SESSIONS };
-  const judge = (n: number) => (n < 36 ? "judge-a" : "judge-b");
+  const judge = (n: number) => (n < 36 ? "openai/gpt-oss-120b" : "openai/gpt-oss-20b");
   const world = (sign: number) =>
     synthetic(
       `judge${sign}`,
@@ -214,10 +214,10 @@ describe("AT-36 (iv): a judge change with a sign flip on a segment of 50 or more
     expect(s.d_ppm as number).toBeGreaterThan(FIXTURE.cost_threshold_ppm);
     const seg = s.segments as { model: string; n: number; d_ppm: number }[];
     expect(seg.map((x) => [x.model, x.n])).toEqual([
-      ["judge-a", 108],
-      ["judge-b", 72],
+      ["openai/gpt-oss-120b", 108],
+      ["openai/gpt-oss-20b", 72],
     ]);
-    expect(seg.find((x) => x.model === "judge-b")!.d_ppm).toBeLessThan(0);
+    expect(seg.find((x) => x.model === "openai/gpt-oss-20b")!.d_ppm).toBeLessThan(0);
   });
 
   it("the same data without the sign flip passes (the check is not vacuous)", async () => {

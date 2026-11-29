@@ -176,6 +176,39 @@ describe("runLabels on a database", () => {
     );
   });
 
+  it("D-1870: the stored look names the label models with their cut-offs and how many labels the guard left out", async () => {
+    const db = await setup(500);
+    const reader: LabelReader = async () => ({
+      obs: planted(1, 300),
+      uncounted: 7,
+      models: [
+        {
+          modelId: "openai/gpt-oss-120b",
+          cutoff: "2024-06",
+          reason: "after_cutoff",
+          kept: 300,
+          dropped: 2,
+        },
+        { modelId: "zz-unknown", cutoff: null, reason: "not_in_roster", kept: 0, dropped: 5 },
+      ],
+    });
+    await runLabels(db, at(FEB1), { io, reader, agreementOf: clears(true) });
+    const stats = JSON.parse(
+      String(
+        (
+          await db.execute(
+            "SELECT stats_json FROM research_result WHERE lineage = 'text_label_tone'",
+          )
+        ).rows[0]!.stats_json,
+      ),
+    );
+    expect(stats.uncounted).toBe(7);
+    expect(stats.lookahead).toEqual([
+      { model: "openai/gpt-oss-120b", cutoff: "2024-06", kept: 300, dropped: 2 },
+      { model: "zz-unknown", cutoff: null, kept: 0, dropped: 5 },
+    ]);
+  });
+
   it("500 golden items: one look per label through the registry, PASS with the agreement, and none again", async () => {
     const db = await setup(500);
     const reader = vi.fn<LabelReader>(async () => planted(1, 300));
@@ -404,19 +437,33 @@ describe("the default reader (AU on far-future dates)", () => {
       sql: "INSERT INTO label_validation (validation_id, market, kind, result_json, created_at) VALUES ('v1', ?, 'golden', '{}', '2045-01-01T00:00:00Z')",
       args: [A],
     });
-    const lab = (id: string, value: string, at: string) =>
+    const lab = (id: string, value: string, at: string, model = "openai/gpt-oss-120b") =>
       db.execute({
         sql: `INSERT INTO text_label (market, announcement_id, label_kind, model_id, produced_at, value, manifest_id, validation_id)
-              VALUES (?, ?, 'tone', 'm', ?, ?, 'mf', 'v1')`,
-        args: [A, `src|${id}`, at, value],
+              VALUES (?, ?, 'tone', ?, ?, ?, 'mf', 'v1')`,
+        args: [A, `src|${id}`, model, at, value],
       });
+    await ann("m5", "P1", 5); // matured and priced, but labelled by a model with no recorded cut-off: D-1870 leaves it out
+    await ann("m6", "P1", 5); // labelled by a model that is not in the roster: left out too
     await lab("m1", "negative", "2045-01-03T00:00:00Z"); // older
     await lab("m1", "positive", "2045-01-04T00:00:00Z"); // newest wins: +1
     await lab("m2", "none", "2045-01-04T00:00:00Z");
     await lab("m3", "positive", "2045-01-04T00:00:00Z");
     await lab("m4", "positive", "2045-01-04T00:00:00Z");
-    const obs = await dbLabelReader(db, A, "tone", days[30]!);
+    await lab("m5", "positive", "2045-01-04T00:00:00Z", "qwen/qwen3.8-27b");
+    await lab("m6", "positive", "2045-01-04T00:00:00Z", "zz-unknown");
+    const read = (await dbLabelReader(db, A, "tone", days[30]!)) as Exclude<
+      Awaited<ReturnType<typeof dbLabelReader>>,
+      unknown[]
+    >;
     // AR = (102/100 - 1) - (1010/1000 - 1) = 0.01; outcome = (110.5/102 - 1) - (1111/1010 - 1) = -0.016667
-    expect(obs).toEqual([{ session: days[5], label: 1, outcome: -16667, ar: 10000 }]);
+    expect(read.obs).toEqual([{ session: days[5], label: 1, outcome: -16667, ar: 10000 }]);
+    // D-1870: two matured labels did not count; the models and their cut-offs are named
+    expect(read.uncounted).toBe(2);
+    expect(read.models.map((m) => [m.modelId, m.cutoff, m.kept, m.dropped])).toEqual([
+      ["openai/gpt-oss-120b", "2024-06", 2, 0],
+      ["qwen/qwen3.8-27b", null, 0, 1],
+      ["zz-unknown", null, 0, 1],
+    ]);
   });
 });

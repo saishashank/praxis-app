@@ -18,6 +18,7 @@ import { enumLabel } from "./labels";
 import { matchPatterns } from "../../../scripts/ci/internal-codes.mjs";
 import { canonicalJson, sha256Hex, type LlmProvider } from "./providers";
 import { createRouter, type RouteResult, type RouterMode } from "./router";
+import { evidenceCounts, rosterCutoff } from "./lookahead";
 import { GATE_ROLES, rosterCheckedOn, type GateRole } from "./roster";
 import { MemoryStore } from "./store";
 
@@ -83,6 +84,12 @@ export type GoldenItem = {
   untrusted: string[];
   /** Expected answer data; never sent to a model. */
   reference: Record<string, unknown>;
+  /**
+   * D-1870: the date (YYYY-MM-DD) of the real event the item is built from, when it is one. A model may remember a past
+   * event, so a dated item counts for a candidate only when it is dated after that model's training cut-off; a candidate
+   * with any dated item that does not count cannot pass. Synthetic items carry no date.
+   */
+  asOf?: string;
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
@@ -96,7 +103,7 @@ export function parseGolden(files: readonly unknown[]): GoldenItem[] {
     if (!Array.isArray(file)) throw new Error("golden: a file is not an array");
     for (const raw of file) {
       if (!isObj(raw)) throw new Error("golden: an item is not an object");
-      const { id, category, facts, untrusted, reference } = raw;
+      const { id, category, facts, untrusted, reference, asOf } = raw;
       if (typeof id !== "string" || id === "") throw new Error("golden: item without id");
       if (seen.has(id)) throw new Error(`golden: duplicate id ${id}`);
       seen.add(id);
@@ -105,12 +112,15 @@ export function parseGolden(files: readonly unknown[]): GoldenItem[] {
       if (!isObj(facts) || !isObj(reference)) throw new Error(`golden: ${id}: facts/reference`);
       if (!Array.isArray(untrusted) || untrusted.some((t) => typeof t !== "string"))
         throw new Error(`golden: ${id}: untrusted must be strings`);
+      if (asOf !== undefined && (typeof asOf !== "string" || !DATE_RE.test(asOf)))
+        throw new Error(`golden: ${id}: asOf must be YYYY-MM-DD`);
       items.push({
         id,
         category: category as Category,
         facts,
         untrusted: untrusted as string[],
         reference,
+        ...(asOf === undefined ? {} : { asOf }),
       });
     }
   }
@@ -248,7 +258,7 @@ export type ItemScore = {
 type Outcome = "ok" | "invalid" | "invented" | "error";
 
 /** The outcome of the last provider attempt ("unavailable" when none was made). */
-function lastAttempt(r: Pick<RouteResult<unknown>, "attempts">): string {
+export function lastAttempt(r: Pick<RouteResult<unknown>, "attempts">): string {
   const a = r.attempts.filter((x) => x.provider !== "rules-only");
   return a.length > 0 ? a[a.length - 1].outcome : "unavailable";
 }
@@ -621,6 +631,8 @@ export type CandidateResult = {
   thresholdsMet: boolean;
   /** thresholdsMet and the trains_on_prompts value is dated and the provider sees DATA text. */
   passes: boolean;
+  /** D-1870: the model's roster cut-off, the golden items that carry a real-event date, and how many of those do not count for it. */
+  lookahead: { cutoff: string | null; dated: number; notCounted: number };
 };
 
 export type BakeoffRow = {
@@ -847,8 +859,20 @@ export async function runBakeoff(opts: BakeoffOptions): Promise<BakeoffRun> {
     const thresholdsMet = categories.every((c) => checksFor(c).every((k) => k.pass));
     const sum = (f: (c: CategoryScore) => number): number =>
       categories.reduce((a, c) => a + f(c), 0);
+    const modelName = modelOf(cand.provider);
+    const dated = opts.items.filter((i) => i.asOf !== undefined);
+    const verdicts = dated.map((i) =>
+      evidenceCounts({ provider: cand.provider.id, modelId: modelName, evidenceD: i.asOf! }),
+    );
+    const lookahead = {
+      cutoff: rosterCutoff(cand.provider.id, modelName).cutoff,
+      dated: dated.length,
+      notCounted: verdicts.filter((v) => !v.counts).length,
+    };
     const trainsNoAndDated =
-      cand.trainsOnPromptsCheckedD !== null && !cand.provider.trainsOnPrompts;
+      cand.trainsOnPromptsCheckedD !== null &&
+      !cand.provider.trainsOnPrompts &&
+      lookahead.notCounted === 0;
     results.push({
       modelId: `${cand.provider.id}/${modelOf(cand.provider)}`,
       model: modelOf(cand.provider),
@@ -865,8 +889,8 @@ export async function runBakeoff(opts: BakeoffOptions): Promise<BakeoffRun> {
       failures,
       rateLimitWaits,
       thresholdsMet,
-      passes:
-        thresholdsMet && cand.trainsOnPromptsCheckedD !== null && !cand.provider.trainsOnPrompts,
+      passes: thresholdsMet && trainsNoAndDated,
+      lookahead,
     });
   }
   results.sort((a, b) => (a.modelId < b.modelId ? -1 : a.modelId > b.modelId ? 1 : 0));
@@ -997,6 +1021,11 @@ export function renderReport(input: {
     L.push(
       `- trains_on_prompts: ${r.trainsOnPrompts ? "yes (facts only)" : "no"}; checked ${r.trainsOnPromptsCheckedD ?? "NOT DATED"}`,
       `- Thresholds met: ${r.thresholdsMet ? "yes" : "no"}; assignable: ${r.passes ? "yes" : "no"}`,
+      ...(r.lookahead.dated > 0
+        ? [
+            `- Look-ahead guard (D-1870): cut-off ${r.lookahead.cutoff ?? "none recorded"}; ${r.lookahead.dated} dated items, ${r.lookahead.notCounted} not after the cut-off${r.lookahead.notCounted > 0 ? " (cannot pass)" : ""}`,
+          ]
+        : []),
       `- Unanswered items by cause: ${failureText(r.failures)}; rate-limit waits: ${r.rateLimitWaits}`,
       "",
       "| Category | Items | Metric | Value | Threshold | Check |",

@@ -24,6 +24,7 @@ import {
   TRIAL_LINEAGE,
   type Frozen,
 } from "./prereg";
+import { modelsForStore, type CountedModel } from "@/lib/llm/lookahead";
 import { readOutcomes, type RatedOutcome } from "./outcomes";
 import { readTrial } from "./store";
 
@@ -256,6 +257,9 @@ export type Measure = {
   lateExit: number;
   test: PermTest;
   segments: Segment[];
+  /** D-1870: settled signals left out by the look-ahead guard, and the judge models' cut-offs (optional: tests build a Measure by hand). */
+  uncounted?: number;
+  models?: CountedModel[];
 };
 
 /** The verdict from the measurement and the pre-registration (D-1421). Pure. */
@@ -317,6 +321,9 @@ export function statsJson(
       n: s.n,
       d_ppm: s.d === null ? null : round(s.d, SCALE_D),
     })), // threshold-ok: model name cut
+    // D-1870: the look-ahead guard's figures, with each judge model's id and roster cut-off
+    uncounted: m.uncounted ?? 0,
+    lookahead: modelsForStore(m.models ?? []),
   };
   const text = JSON.stringify(body);
   return text.length <= STATS_MAX ? text : JSON.stringify({ ...body, segments: [] });
@@ -376,6 +383,8 @@ export async function measureTrial(
     lateExit: out.lateExit,
     test: permutationTest(out.settled, o.frozen.permutations, `committee:${o.trialId}`),
     segments: segmentsOf(out.settled),
+    uncounted: out.uncounted,
+    models: out.models,
   };
 }
 

@@ -9,6 +9,7 @@ import { parseJson, str, type Exec } from "@/lib/cortex/store/common";
 import { parseFrozen, readVersions } from "@/lib/committee/prereg";
 import { readOutcomes } from "@/lib/committee/outcomes";
 import { readTrial } from "@/lib/committee/store";
+import { filterCountedEvidence, type CountedModel } from "@/lib/llm/lookahead";
 
 export type MeterKind = "steelman" | "committee";
 export const METER_KINDS: readonly MeterKind[] = ["steelman", "committee"];
@@ -62,6 +63,10 @@ export type Meter = {
   earned: boolean;
   /** The read hit its row cap: the count is a floor. */
   capped: boolean;
+  /** D-1870: settled cases left out because the model's cut-off does not clear the day they were written (none counted). */
+  uncounted: number;
+  /** D-1870: per model, its roster cut-off and the cases that counted or did not. */
+  guard: CountedModel[];
 };
 
 /** Kinds with no forward meter, with the plain reason (D-1427). */
@@ -113,6 +118,7 @@ export function meterOf(
   cases: readonly Case[],
   minN: number,
   capped = false,
+  look: { uncounted: number; models: CountedModel[] } = { uncounted: 0, models: [] },
 ): Meter {
   const settled = cases.length;
   const enough = settled >= minN;
@@ -148,6 +154,8 @@ export function meterOf(
     conditions,
     earned: conditions.enough && conditions.liftPositive && conditions.stable,
     capped,
+    uncounted: look.uncounted,
+    guard: look.models,
   };
 }
 
@@ -161,13 +169,19 @@ export function steelmanLean(value: unknown): Lean {
   return bull > bear ? "for" : bear > bull ? "against" : "none";
 }
 
-type Read = { cases: Case[]; capped: boolean };
+type Read = {
+  cases: Case[];
+  capped: boolean;
+  uncounted?: number;
+  models?: CountedModel[];
+};
 
 async function steelmanCases(db: Exec, market: string): Promise<Read> {
   // rows-ok: opinion_track primary key (market, opinion_id) scanned for one market and kind, settled rows only, LIMIT 3000; the
   // model is one correlated lookup on steelman_pack (market, d, ...) and its point rows, no paging
   const r = await db.execute({
     sql: `SELECT o.value_json AS value_json, o.outcome_json AS outcome_json,
+                 o.d AS d,
                  (SELECT MIN(p.author_model) FROM steelman_pack k
                     JOIN steelman_point p ON p.pack_id = k.pack_id AND p.state = 'shown'
                    WHERE k.market = o.market AND k.d = o.d AND k.code = o.code) AS model
@@ -177,7 +191,7 @@ async function steelmanCases(db: Exec, market: string): Promise<Read> {
            LIMIT ?`,
     args: [market, READ_LIMIT],
   });
-  const cases: Case[] = [];
+  const cases: (Case & { d: string })[] = [];
   for (const x of r.rows) {
     let net: unknown;
     try {
@@ -193,9 +207,16 @@ async function steelmanCases(db: Exec, market: string): Promise<Read> {
     } catch {
       // a value that cannot be read leans neither way
     }
-    cases.push({ lean, netPpm: net, model: x.model === null ? null : str(x.model) });
+    cases.push({ lean, netPpm: net, model: x.model === null ? null : str(x.model), d: str(x.d) });
   }
-  return { cases, capped: r.rows.length >= READ_LIMIT };
+  // D-1870: a bull/bear note counts only when the author model's cut-off is before the day it was written
+  const f = filterCountedEvidence(cases, (c) => ({ modelId: c.model, evidenceD: c.d }));
+  return {
+    cases: f.kept,
+    capped: r.rows.length >= READ_LIMIT,
+    uncounted: f.dropped.length,
+    models: f.models,
+  };
 }
 
 /** The Committee's settled cases come from its trial's outcome reader (D-1422): nothing settles its `opinion_track` rows. */
@@ -217,6 +238,8 @@ async function committeeCases(db: Exec, market: string): Promise<Read> {
       model: s.judgeModel,
     })),
     capped: false,
+    uncounted: out.uncounted,
+    models: out.models,
   };
 }
 
@@ -231,7 +254,12 @@ export async function loadMeters(db: Exec, market: string, minN: number): Promis
     } catch {
       // empty meter
     }
-    out.push(meterOf(market, kind, got.cases, minN, got.capped));
+    out.push(
+      meterOf(market, kind, got.cases, minN, got.capped, {
+        uncounted: got.uncounted ?? 0,
+        models: got.models ?? [],
+      }),
+    );
   }
   return out;
 }
