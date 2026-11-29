@@ -51,6 +51,8 @@ import type {
   PickHitFacts,
   PickInput,
 } from "./templates/pickAlerts";
+import { renderPreopenDigest } from "./templates/preopenDigest";
+import type { PreopenDigestInput } from "./templates/preopenDigest";
 import { renderReview } from "./templates/review";
 import type { ReviewFacts } from "./templates/review";
 
@@ -76,7 +78,7 @@ export interface FactsByKind {
   pick_cleared: Facts<PickInput<PickClearedFacts>>;
   pick_candidate: Facts<PickInput<PickCandidateFacts>>;
   pick_batch: Facts<PickBatchInput>;
-  pick_digest: Facts<PickDigestInput>;
+  pick_digest: Facts<PickDigestInput> | Facts<PreopenDigestInput>;
 }
 
 export interface SendContext {
@@ -189,7 +191,10 @@ function render<K extends EmailKind>(
     case "pick_batch":
       return renderPickBatch({ ...(f as FactsByKind["pick_batch"]), ...base });
     case "pick_digest":
-      return renderPickDigest({ ...(f as FactsByKind["pick_digest"]), ...base });
+      // D-1873: the opt-in pre-open mail rides on the pick-digest kind (pool slot, pick cap), told apart by `preopen`.
+      return typeof f === "object" && f !== null && "preopen" in f
+        ? renderPreopenDigest({ ...(f as Facts<PreopenDigestInput>), ...base })
+        : renderPickDigest({ ...(f as Facts<PickDigestInput>), ...base });
     default:
       throw new Error("unknown email kind");
   }

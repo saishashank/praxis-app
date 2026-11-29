@@ -497,6 +497,82 @@ describe("Track record", () => {
     expect(r.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
   });
 
+  it("shows the scoreboard in plain words, for the owner and masked for a viewer (D-1873)", async () => {
+    const words = () =>
+      ["intro", "counts", "vs"].map((k) => screen.getByTestId("scoreboard-" + k).textContent);
+    as(w, "owner");
+    render(await TrackRecordPage({ searchParams: sp() }));
+    expect(words()).toEqual([
+      "Every pick since Mon 19 Oct, losses included.",
+      "1 pick: 1 won, 0 lost, 0 still open.",
+      "No closed pick has a market comparison yet.",
+    ]);
+    cleanup();
+    as(w, "viewer");
+    const { container } = render(await TrackRecordPage({ searchParams: sp() }));
+    expect(words()[0]).toBe("Every pick since 2026-W43, losses included.");
+    expect(container.querySelector("[data-testid=scoreboard]")?.textContent).not.toContain(D);
+  });
+
+  it("counts a loss, labels an unproven pick and compares with the stored total-return market (D-1873)", async () => {
+    const w2 = await fullWorld();
+    const ins = (rank: number, code: string, nSimilar: number) =>
+      w2.main.execute({
+        sql: `INSERT INTO pick (market, d, profile, rank, code, family, tier, rule_version, signal_id, label,
+                reference_micro, buy_max_micro, valid_until_d, stop_micro, aim_micro, n_similar, size_micro,
+                risk_micro, factors_json, based_on_json, pick_sha, created_at)
+              VALUES ('AU', ?, 'balanced', ?, ?, 'F1', 'U1', 'x.v1', 's1', 'UNVALIDATED', 10000000, 10050000,
+                '2026-10-23', 9200000, 11000000, ?, 1000000000, 100000000, '[]', '[]', ?, ?)`,
+        args: [D, rank, code, nSimilar, SHA, `${D}T07:00:00.000Z`],
+      });
+    await ins(3, "ZZLOSS", 50);
+    await ins(4, "ZZNEW", 0);
+    const out = (rank: number, code: string, state: string) =>
+      w2.main.execute({
+        sql: `INSERT INTO pick_outcome (market, d, profile, rank, kind, code, published_sha, state, updated_d)
+              VALUES ('AU', ?, 'balanced', ?, 'pick', ?, ?, ?, ?)`,
+        args: [D, rank, code, SHA, state, D],
+      });
+    await out(3, "ZZLOSS", "waiting");
+    await w2.main.execute({
+      sql: `UPDATE pick_outcome SET state = 'bought', entry_d = ?, entry_micro = 10000000, updated_d = ?
+            WHERE rank = 3 AND kind = 'pick'`,
+      args: [D, D],
+    });
+    await w2.main.execute({
+      sql: `UPDATE pick_outcome SET state = 'closed', exit_d = ?, exit_micro = 9200000, exit_reason = 'stop',
+              net_micro = -80000, net_ppm = -80000, updated_d = ? WHERE rank = 3 AND kind = 'pick'`,
+      args: [D, D],
+    });
+    await out(4, "ZZNEW", "waiting"); // unproven, still open
+    const mkt = (rank: number, ret: number, net: number) =>
+      w2.main.execute({
+        sql: `INSERT INTO pick_market (market, d, profile, rank, kind, window_from_d, window_to_d, index_code, basis,
+                index_from_micro, index_to_micro, market_ret_ppm, pick_net_ppm, vs_market_ppm, missed, settled_d)
+              VALUES ('AU', ?, 'balanced', ?, 'pick', ?, ?, '^AXJO', 'total_return', 1000000, 1010000, ?, ?, ?, 0, ?)`,
+        args: [D, rank, D, D, ret, net, net - ret, D],
+      });
+    await mkt(1, 10_000, 50_000);
+    await mkt(3, 20_000, -80_000);
+    as(w2, "owner");
+    const { container } = render(await TrackRecordPage({ searchParams: sp() }));
+    const words = ["intro", "counts", "vs"].map(
+      (k) => screen.getByTestId("scoreboard-" + k).textContent,
+    );
+    expect(words[0]).toMatch(
+      /^Every pick since .*, losses included, compared with the ASX 200 with dividends.$/,
+    );
+    expect(words[1]).toBe("3 picks: 1 won, 1 lost, 1 still open.");
+    // average of +5.0% and -8.0% = -1.5%; market over the same two windows (+1.0%, +2.0%) = +1.5%
+    expect(words[2]).toContain("average -1.5% after costs against +1.5% for the market");
+    expect(words[2]).toContain("1 of 2 ended ahead of the market");
+    expect(screen.getAllByTestId("unproven-tag")).toHaveLength(2); // the table and the stacked list
+    expect(screen.getByTestId("scoreboard-unproven").textContent).toContain(
+      "1 of them is marked Unproven",
+    );
+    expect(container.textContent).toContain("ZZLOSS");
+  });
+
   it("renders the same after an attempted edit: the database refuses it and the page reads stored rows", async () => {
     as(w, "owner");
     const before = render(await TrackRecordPage({ searchParams: sp() })).container.innerHTML;

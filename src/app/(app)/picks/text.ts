@@ -1,6 +1,6 @@
 // Plain-words helpers of the Picks pages (UXN-040..045, ARN-095). Pure: no database, no clock.
 // Every figure comes from a stored, published value; nothing here computes a price or a probability.
-import type { PickRowView, TrackRow } from "@/lib/ui/loaders/picks";
+import type { PickRowView, Scoreboard, TrackRow } from "@/lib/ui/loaders/picks";
 import { formatDay, formatPpm } from "@/lib/view/format";
 
 export const HONESTY_BASE = "Personal use only · Not financial advice";
@@ -187,6 +187,7 @@ export const ALERT_SETTING_WORDS = {
   cleared: "E-mail when a pick's alert is cleared",
   candidates: "E-mail for new intraday candidates",
   stopHit: "E-mail me when a pick I was alerted on trades under its stop (delayed)",
+  preopen: "Pre-open e-mail on trading days (about 08:00 Melbourne)",
   cap: "Most alert e-mails a day",
   quiet:
     "Alerts that arrive in this window are held and sent as one digest afterwards. Urgent alerts are never held; those always arrive.",
@@ -229,6 +230,38 @@ export const VS_MARKET_CAPTION = "Past paper picks, not a forecast.";
 export const VS_MARKET_INSUFFICIENT = "insufficient history";
 export const VS_MARKET_HELP =
   "Market = S&P/ASX 200. The index has closes only, so each window runs from the close before the pick was bought to the close of the day it was sold. Vs market = the pick's result after costs minus the market's.";
+// D-1873: the scoreboard of the track record, in plain words.
+export const UNPROVEN_TAG = "Unproven";
+export const UNPROVEN_TAG_HELP = "Unproven: no past similar trades yet";
+export const SCOREBOARD_TITLE = "Scoreboard";
+export function scoreboardIntro(s: Scoreboard, since: string | null, masked: boolean): string {
+  const start = since === null ? "the first one" : masked ? since : formatDay(since);
+  const bench =
+    s.basis === "total_return"
+      ? "compared with the ASX 200 with dividends"
+      : "compared with the ASX 200 (price only: dividends not included)";
+  return s.comparedN === 0
+    ? `Every pick since ${start}, losses included.`
+    : `Every pick since ${start}, losses included, ${bench}.`;
+}
+export function scoreboardCounts(s: Scoreboard): string {
+  const parts = [
+    `${s.won} won`,
+    `${s.lost} lost`,
+    ...(s.even > 0 ? [`${s.even} even`] : []),
+    `${s.open} still open`,
+    ...(s.withdrawn > 0 ? [`${s.withdrawn} withdrawn before buying (not a win or a loss)`] : []),
+  ];
+  return `${s.total} ${s.total === 1 ? "pick" : "picks"}: ${parts.join(", ")}.`;
+}
+export function scoreboardVsLine(s: Scoreboard): string {
+  if (s.comparedN === 0 || s.avgPickPpm === null || s.avgMarketPpm === null) {
+    return "No closed pick has a market comparison yet.";
+  }
+  return `Closed picks: average ${nowPct(s.avgPickPpm)} after costs against ${nowPct(s.avgMarketPpm)} for the market over the same days (${ppText(s.avgVsPpm)}); ${s.beatMarket} of ${s.comparedN} ended ahead of the market.`;
+}
+export const SCOREBOARD_CAPPED = "Only the latest picks are counted here.";
+
 export const MISSED_NOT_BOUGHT = "missed, not bought";
 export const vsMarketRowText = (v: NonNullable<TrackRow["vsMarket"]>): string =>
   v.missed

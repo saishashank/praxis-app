@@ -6,6 +6,7 @@
 // second call is harmless. Any unexpected failure answers 503 (the Worker retries).
 import { signed, type MachineDeps } from "@/lib/alerts/machine";
 import { runBrief } from "@/lib/email/brief";
+import { runPreopenDigest } from "@/lib/email/preopenDigest";
 import { runReminder } from "@/lib/email/reminder";
 
 import type { Client } from "@libsql/client";
@@ -24,23 +25,44 @@ async function stillClaimed(db: Pick<Client, "execute">, keys: string[]): Promis
   return r.rows.length > 0;
 }
 
-export function createMorningHandler(deps: MachineDeps) {
+export function createMorningHandler(
+  deps: MachineDeps & {
+    /** D-1873: the auth database, read for the opt-in pre-open mails; absent = none are sent. */
+    auth?: () => Pick<Client, "execute"> | null;
+  },
+) {
   return signed(MORNING_PURPOSE, deps, async (body, nowSec) => {
     const ctx = { ...deps.ctx(), now: () => new Date(nowSec * 1000) };
     const d = body.d as string;
     try {
       const reminder = await runReminder(ctx, d);
       const brief = await runBrief(ctx, d);
+      // D-1873: the opt-in pre-open mails (each user's own switch, off by default). A failure here never
+      // fails the reminder or the brief; each mail is claimed once per user per day.
+      let preopen = "skipped";
+      let preopenPending = false;
+      try {
+        const auth = deps.auth?.() ?? undefined;
+        const r = await runPreopenDigest({ ...ctx, ...(auth ? { auth } : {}) }, d);
+        preopen = r.status === "done" ? "done" : "skipped:" + r.reason;
+        preopenPending = r.status === "done" && r.pending > 0;
+      } catch {
+        preopen = "failed";
+      }
       // V1-S8 (D-691): a send left `pending` (two retryable provider outcomes) is not a success.
       // Answer 503 so the Worker re-dispatches (max 3); the email key makes the retry idempotent.
       // A pending send leaves its row `claimed` (a retry inside the 60 s RETRY_GAP even answers
       // "duplicate"), so the row state is the signal.
-      if (await stillClaimed(ctx.db, [emailKeys.reminder(d), emailKeys.brief(d)])) {
+      if (
+        preopenPending ||
+        (await stillClaimed(ctx.db, [emailKeys.reminder(d), emailKeys.brief(d)]))
+      ) {
         return json(503, { error: "send_pending", reminder: reminder.status, brief: brief.status });
       }
       return json(200, {
         reminder: reminder.status,
         brief: brief.status,
+        preopen,
         reminder_items: "items" in reminder ? reminder.items : 0,
       });
     } catch {

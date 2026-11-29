@@ -80,6 +80,11 @@ export type Preferences = {
    * is the config key `stop_hit_email_default` while the field is not stored (see PICK_FIELDS, effectiveStopHitEmails).
    */
   stop_hit_emails: OnOff;
+  /**
+   * D-1873: the opt-in pre-open e-mail (picks still waiting to be bought, and price-sensitive announcements after
+   * the cut-off on your watch list). Off by default for everyone; only an explicit "on" ever sends it.
+   */
+  preopen_digest: OnOff;
   /** The Owner's own capital for sizing, whole units of the home-market currency, 0 = not set (D-1217). Owner only. */
   real_capital: number;
   /** Up to five broker link templates the Owner typed (D-1218). Owner only. */
@@ -96,6 +101,7 @@ export const PICK_FIELDS = [
   "intraday_candidate_emails",
   "picks_sort",
   "stop_hit_emails",
+  "preopen_digest",
 ] as const;
 
 /** Structured fields have their own validators and are written by the Owner only (D-1217, D-1218). */
@@ -117,6 +123,7 @@ export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({
   intraday_candidate_emails: "on",
   picks_sort: "chance",
   stop_hit_emails: "off",
+  preopen_digest: "off",
   real_capital: 0,
   broker_links: [],
 });
@@ -135,6 +142,7 @@ const ALLOWED: { [K in EnumField]: readonly string[] } = {
   intraday_candidate_emails: ON_OFF,
   picks_sort: PICK_SORTS,
   stop_hit_emails: ON_OFF,
+  preopen_digest: ON_OFF,
 };
 const ENUM_FIELDS = Object.keys(ALLOWED) as EnumField[];
 const FIELDS = [...ENUM_FIELDS, ...STRUCTURED_FIELDS] as Array<keyof Preferences>;

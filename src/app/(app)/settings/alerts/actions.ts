@@ -16,6 +16,7 @@ const FIELDS = [
   "cleared_pick_emails",
   "intraday_candidate_emails",
   "stop_hit_emails",
+  "preopen_digest",
 ] as const;
 
 export async function updateAlertSettingsAction(fd: FormData): Promise<ActionResult> {

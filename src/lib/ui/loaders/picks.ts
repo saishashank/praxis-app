@@ -14,6 +14,7 @@ import {
   type OutcomeBasisValue,
 } from "@/lib/picks/benchmark";
 import { vsMarketSummary, type VsMarketSummary } from "@/lib/picks/vsMarket";
+import { buildScoreboard, type Scoreboard } from "@/lib/picks/scoreboard";
 import { displayName, formatDay, formatPpm, isoWeek, MISSING } from "@/lib/view/format";
 import { dateStaleness } from "@/lib/view/staleness";
 import { maskText, PRICE_HIDDEN } from "@/lib/view/mask";
@@ -515,6 +516,7 @@ export async function loadPickDetail(env: LoaderEnv, id: string): Promise<PickDe
 
 // ---- track record ----------------------------------------------------------------------------------
 
+export type { Scoreboard };
 export type TrackRow = {
   id: string;
   d: string;
@@ -536,6 +538,8 @@ export type TrackRow = {
   };
   /** M22 C3 (AGT-146, D-1425): the AI-written note looking back at a settled pick; null when none was written. Masked as the row is. */
   lookingBack: string | null;
+  /** D-1862 / D-1873: no past similar trades behind the pick; shown as Unproven. */
+  unproven: boolean;
   /** A closed result against the published range. */
   position: "inside" | "below" | "above" | null;
   /** ARN-103/UXN-288: the stored market figures of a settled pick; null before settlement. */
@@ -557,6 +561,8 @@ export type TrackModel = {
   profiles: string[];
   success: (ModelSuccess & { line: string; basisLabel?: string }) | null;
   rows: TrackRow[];
+  /** D-1873: counts and averages over the listed picks, losses included, against the market. */
+  scoreboard: Scoreboard;
   /** ARN-104: summary over filled, settled picks (missed excluded); null with no settled rows. */
   vsMarket: (VsMarketSummary & { basisLabel: string }) | null;
 };
@@ -607,7 +613,7 @@ export async function loadTrackRecord(env: LoaderEnv, q: { profile: string }): P
   const market = env.market;
   const r = await env.main.execute({
     sql: `SELECT o.d, o.rank, o.code, o.state, o.exit_reason, o.net_ppm, o.entry_micro, o.exit_micro,
-                 p.buy_max_micro, p.stop_micro, p.aim_micro, p.bad_ppm, p.good_ppm,
+                 p.buy_max_micro, p.stop_micro, p.aim_micro, p.bad_ppm, p.good_ppm, p.n_similar,
                  m.market_ret_ppm, m.vs_market_ppm, m.missed AS m_missed, m.basis AS m_basis,
                  m.window_from_d, m.window_to_d,
                  (SELECT c.reason FROM pick_check c WHERE c.market = p.market AND c.d = p.d
@@ -645,6 +651,7 @@ export async function loadTrackRecord(env: LoaderEnv, q: { profile: string }): P
       goodPpm: toNum(x.good_ppm),
     },
     lookingBack: null,
+    unproven: Number(x.n_similar) === 0, // money-float-ok: SQL integer column
     position:
       String(x.state) === "closed"
         ? rangePosition(toNum(x.net_ppm), toNum(x.bad_ppm), toNum(x.good_ppm))
@@ -684,6 +691,7 @@ export async function loadTrackRecord(env: LoaderEnv, q: { profile: string }): P
     profiles,
     success: rows.length === 0 ? null : await successFor(env, q.profile, todayD(env)),
     rows,
+    scoreboard: buildScoreboard(rows, TRACK_ROWS),
     vsMarket,
   };
 }
