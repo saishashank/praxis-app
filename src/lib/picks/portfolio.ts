@@ -1,7 +1,8 @@
 // D-950 "My portfolio" (Owner 2026-11-11, replaces D-913 "Follow the picks"): three practice
 // portfolios, one per risk profile, each starting with the same practice money, that buy from the
 // picks of EVERY strategy (the families and the nightly shortlist) and share the money between the
-// strategies by their evidence (./allocation.ts, D-951).
+// strategies by their evidence (./allocation.ts, D-951; D-1864: the shares always add up to 100 %, a weak record
+// or the cap only moves money between strategies, so cash is what the buys cannot use).
 //
 //   Buy   a pick on the day its paper trade is bought (the pick tracking's entry day and fill,
 //         ./track.ts), when its strategy still has room in its share: the strategies of the day go

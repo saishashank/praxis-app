@@ -92,7 +92,7 @@ describe("runPickPortfolio (D-950)", () => {
     expect(hold).toEqual([expect.objectContaining({ profile: "balanced", code: "ZZUP", qty: 25 })]);
     const split = (await all("pick_portfolio_split")).find((s) => s.profile === "balanced")!;
     expect(JSON.parse(String(split.shares_json))).toEqual([
-      { strategy: "F1", target_ppm: 400_000 },
+      { strategy: "F1", target_ppm: 1_000_000 },
     ]);
   });
 
@@ -127,7 +127,7 @@ describe("runPickPortfolio (D-950)", () => {
     expect(bal.gain?.micro).toBe("11500000");
     expect(bal.sinceStartPpm).toBe(11_500);
     expect(bal.worstFallPpm).toBe(0);
-    expect(bal.split).toBe("Follow the trend 40%, cash 60%");
+    expect(bal.split).toBe("Follow the trend 100%");
     expect(bal.splitWhy).toBe("First split, from the strategies' records so far.");
     expect(bal.holdings).toEqual([
       expect.objectContaining({
@@ -144,7 +144,7 @@ describe("runPickPortfolio (D-950)", () => {
     expect(v.portfolios[0]).toMatchObject({
       started: true,
       holdings: [],
-      split: "Follow the trend 40%, cash 60%",
+      split: "Follow the trend 100%",
     });
     expect(v.portfolios[2]).toMatchObject({ started: false, holdingsMax: 3 });
     const m = await loadMyPortfolios(envOf(w, "viewer"));
@@ -163,8 +163,8 @@ describe("runPickPortfolio (D-950)", () => {
     const ctx = { db: w.main, market: "AU", d: D } as unknown as Ctx;
     const r = await readMyPortfolios(ctx);
     expect(r?.lines).toEqual([
-      "Conservative: A$1,000.00, A$0.00 (0.0%) since the start; no fall from a peak yet; all in cash; split Follow the trend 40%, cash 60%.",
-      "Balanced: A$1,011.50, +A$11.50 (+1.1%) since the start; no fall from a peak yet; 1 holding; split Follow the trend 40%, cash 60%; today 1 buy.",
+      "Conservative: A$1,000.00, A$0.00 (0.0%) since the start; no fall from a peak yet; all in cash; split Follow the trend 100%.",
+      "Balanced: A$1,011.50, +A$11.50 (+1.1%) since the start; no fall from a peak yet; 1 holding; split Follow the trend 100%; today 1 buy.",
     ]);
     expect(await readMyPortfolios({ ...ctx, d: "2026-10-20" } as Ctx)).toBeNull();
   });

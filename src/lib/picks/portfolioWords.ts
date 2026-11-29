@@ -107,8 +107,12 @@ function recordWords(x: SplitShareWords, capPpm: number | null): string {
       ? "no finished picks yet, so close to an equal share, set by its stop-losses"
       : `${x.n} finished ${plural(x.n, "pick")} averaging ${signed(Math.round(x.mean * ppm))} after costs`;
   const extra = [
-    x.capped && capPpm !== null ? `capped at ${pct(capPpm)}` : null,
-    x.weak ? "part kept as cash while its record is a loss" : null,
+    x.capped && capPpm !== null
+      ? `its share is held to ${pct(capPpm)} by the cap, the rest goes to the other strategies`
+      : null,
+    x.weak
+      ? "a smaller share while its record is a loss, the rest goes to the other strategies"
+      : null,
   ].filter((s): s is string => s !== null);
   return extra.length > 0 ? `${base}; ${extra.join(", ")}` : base;
 }
@@ -134,7 +138,7 @@ export function splitWords(
   const name = p.names[best.s];
   const x = after.get(best.s);
   if (x === undefined)
-    return `${line} ${name} has no holding or pick now; its money waits as cash.`;
+    return `${line} ${name} has no holding or pick now; its share goes to the other strategies.`;
   if (!before.has(best.s)) return `${line} ${name} comes in with a new pick.`;
   return `${line} ${best.delta > 0 ? "More" : "Less"} for ${name}: ${recordWords(x, p.strategyCapPpm)}.`;
 }

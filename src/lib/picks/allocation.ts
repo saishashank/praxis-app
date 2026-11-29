@@ -10,9 +10,13 @@
 //   2. Risk. Each share is divided by the strategy's risk to the power of the profile's tilt
 //      (inverse volatility, risk parity at tilt 1): risk = lambda * sd(results) + (1 - lambda) *
 //      mean stop distance of its picks, so a strategy without a record is judged by its stop-losses.
-//   3. Caps and cash. Shares are scaled to add up to 100 %, then each is capped at the strategy cap;
-//      a strategy whose shrunk mean result is a loss keeps the profile's weak share of its money in
-//      cash. What the caps and the weak rule free stays cash (never handed to another strategy).
+//   3. Weak tilt and caps (D-1864, Owner 29 Nov 2026, replaces the cash parts of D-951). The shares of
+//      the strategies in play always add up to 100 %: a strategy whose shrunk mean result is a loss
+//      has its weight multiplied by (1 - weak share) before the weights are scaled to 100 % (a tilt
+//      between the strategies in play, never cash). Each share is then capped at the strategy cap by
+//      water-filling: what a capped strategy cannot take goes to the others in proportion to their
+//      weights, until none is over the cap. With too few strategies to fill 100 % under the cap
+//      (k x cap < 1) the shares are equal. Cash only comes from what the buys cannot use.
 //
 // Only the strategies "in play" (a holding or a pick on the night) share the money: a strategy
 // without anything to buy cannot use a share, so its money is not set aside for it.
@@ -130,28 +134,70 @@ export function allocate(input: AllocationInput, p: AllocationProfile): Allocati
     const weight = evidence / Math.pow(risk, p.volTilt);
     return { s, n: r.n, mean: r.mean, shrunkMean: l * r.mean + (1 - l) * pooled, weight, risk };
   });
-  let total = 0;
-  for (const r of rows) total += r.weight;
-  const shares: StrategyShare[] = rows.map((r) => {
-    let w = total > 0 ? r.weight / total : 1 / k;
-    const capped = w > input.strategyCap;
-    if (capped) w = input.strategyCap;
-    const weak = r.shrunkMean < 0;
-    if (weak) w *= 1 - p.weakCash;
-    return {
-      strategy: r.s,
-      targetPpm: Math.floor(w * PPM),
-      n: r.n,
-      mean: r.mean,
-      shrunkMean: r.shrunkMean,
-      weight: r.weight,
-      risk: r.risk,
-      capped,
-      weak,
-    };
-  });
+  // D-1864: a losing strategy's weight is tilted down by the weak share (only where it can matter:
+  // with another strategy in play to take the rest)
+  const tilt = (r: { shrunkMean: number }): boolean => k > 1 && p.weakCash > 0 && r.shrunkMean < 0;
+  const eff = rows.map((r) => r.weight * (tilt(r) ? 1 - p.weakCash : 1));
+  const frac = waterFill(eff, input.strategyCap);
+  const floors = frac.values.map((v) => Math.floor(v * PPM + 1e-6)); // threshold-ok: float noise (0.1 x 1e6 = 99999.99999...)
+  // the flooring dust goes to the largest share (first by strategy order on a tie), so they add up
+  const dust = PPM - floors.reduce((x, y) => x + y, 0);
+  let big = 0;
+  for (let i = 1; i < k; i += 1) if (floors[i]! > floors[big]!) big = i;
+  floors[big]! += dust;
+  const shares: StrategyShare[] = rows.map((r, i) => ({
+    strategy: r.s,
+    targetPpm: floors[i]!,
+    n: r.n,
+    mean: r.mean,
+    shrunkMean: r.shrunkMean,
+    weight: r.weight,
+    risk: r.risk,
+    capped: frac.capped[i]!,
+    weak: tilt(r),
+  }));
   shares.sort((a, b) => b.targetPpm - a.targetPpm || order(a.strategy, b.strategy));
   let used = 0;
   for (const x of shares) used += x.targetPpm;
   return { shares, cashPpm: PPM - used };
+}
+
+/**
+ * Shares (fractions adding up to 1) in proportion to the weights, each at most `cap`: a share over
+ * the cap is set to it and the excess goes to the others by weight, repeated until none is over.
+ * Equal shares when the weights add up to 0, or when k x cap < 1 (the cap cannot hold 100 %; then
+ * nothing is reported as capped).
+ */
+function waterFill(
+  weights: readonly number[],
+  cap: number,
+): { values: number[]; capped: boolean[] } {
+  const k = weights.length;
+  const eps = 1e-9; // threshold-ok: float tolerance of the cap test
+  if (k * cap < 1 - eps)
+    return { values: weights.map(() => 1 / k), capped: weights.map(() => false) };
+  const fixed = weights.map(() => false);
+  const values = weights.map(() => 0);
+  for (let round = 0; round <= k; round += 1) {
+    let room = 1;
+    let free = 0;
+    let nFree = 0;
+    for (let i = 0; i < k; i += 1) {
+      if (fixed[i]) room -= cap;
+      else {
+        free += weights[i]!;
+        nFree += 1;
+      }
+    }
+    for (let i = 0; i < k; i += 1)
+      values[i] = fixed[i] ? cap : free > 0 ? (weights[i]! / free) * room : room / nFree;
+    let again = false;
+    for (let i = 0; i < k; i += 1)
+      if (!fixed[i] && values[i]! > cap + eps) {
+        fixed[i] = true;
+        again = true;
+      }
+    if (!again) break;
+  }
+  return { values, capped: fixed };
 }

@@ -108,21 +108,21 @@ const buys = (r: ReturnType<typeof run>) => r.trades.filter((t) => t.side === "b
 const sells = (r: ReturnType<typeof run>) => r.trades.filter((t) => t.side === "sell");
 
 describe("buying (D-950, D-952)", () => {
-  it("one strategy in play: its share is capped at 40 %, the buy is the slot (a quarter)", () => {
+  it("one strategy in play: it gets 100 % (D-1864), the buy is the slot (a quarter)", () => {
     const r = run([pick({ code: "ZZA" })], { ZZA: flat() });
     expect(buys(r)).toEqual([
       expect.objectContaining({ seq: 1, pos: 1, d: DAYS[1], qty: 25n, feeMicro: 1n * M }),
     ]);
     expect(r.splits[0]).toMatchObject({
       d: DAYS[1],
-      shares: [{ strategy: "F1", targetPpm: 400_000 }],
-      cashPpm: 600_000,
+      shares: [{ strategy: "F1", targetPpm: 1_000_000 }],
+      cashPpm: 0,
     });
     expect(r.splits[0]!.words).toBe(
-      "Follow the trend 40%, cash 60%. First split, from the strategies' records so far.",
+      "Follow the trend 100%. First split, from the strategies' records so far.",
     );
     expect(buys(r)[0]!.words).toBe(
-      "Bought as a Follow the trend pick: 25% of the money (Follow the trend's share is 40%).",
+      "Bought as a Follow the trend pick: 25% of the money (Follow the trend's share is 100%).",
     );
     expect(r.holdings).toEqual([expect.objectContaining({ code: "ZZA", qty: 25n, pos: 1 })]);
     expect(r.days.at(-1)).toMatchObject({ holdings: 1, valueMicro: 999n * M, fallPpm: -1000 });
@@ -188,19 +188,24 @@ describe("buying (D-950, D-952)", () => {
     expect(r.days.every((d) => d.cashMicro >= 0n)).toBe(true);
   });
 
-  it("a strategy with no room left buys nothing more (the share is full)", () => {
+  it('one strategy with several picks buys up to the holdings limit, never a "share" skip (D-1864)', () => {
     const r = run(
       [pick({ code: "ZZA" }), pick({ code: "ZZB", rank: 2 })],
       { ZZA: flat(), ZZB: flat() },
       { profile: { holdings: 4, stockCapPpm: 300_000 } },
     );
-    // F1 has 40 %: A$250 then A$150 (its room), not a third
-    expect(buys(r).map((t) => t.qty)).toEqual([25n, 14n]);
-    const r2 = run(
-      [pick({ code: "ZZA" }), pick({ code: "ZZB", rank: 2 }), pick({ code: "ZZC", rank: 3 })],
-      { ZZA: flat(), ZZB: flat(), ZZC: flat() },
+    // F1 has the whole money (was 40 %: A$250 then A$150): A$250 then a slot of the value left
+    expect(buys(r).map((t) => t.qty)).toEqual([25n, 24n]);
+    const four = run(
+      [1, 2, 3, 4].map((i) => pick({ code: `ZZ${i}`, rank: i })),
+      Object.fromEntries([1, 2, 3, 4].map((i) => [`ZZ${i}`, flat()])),
+      { profile: { holdings: 3, stockCapPpm: 300_000, riskPpm: 20_000_000 } },
     );
-    expect(r2.skipped.find((s) => s.code === "ZZC")?.reason).toBe("share");
+    expect(buys(four)).toHaveLength(3);
+    expect(four.skipped.map((x) => x.reason)).toEqual(["full"]);
+    expect(four.skipped.some((x) => x.reason === "share")).toBe(false);
+    // each buy stays within the stock cap (30 % of the value)
+    for (const t of buys(four)) expect(Number(t.qty) * 10).toBeLessThanOrEqual(300);
   });
 
   it("several strategies: each gets its share, the larger share buys first", () => {
@@ -210,15 +215,18 @@ describe("buying (D-950, D-952)", () => {
         pick({ code: "ZZB", rank: 2, strategy: "SL", stopMicro: 9_500_000n }),
       ],
       { ZZA: flat(), ZZB: flat() },
+      { p: { strategyCapPpm: 1_000_000 } },
     );
-    // no record: equal evidence; SL's stop is half as far, so it gets twice the weight (capped)
+    // no record: equal evidence; SL's stop is half as far, so it gets twice the weight (no cap here;
+    // under the 40 % cap two strategies cannot fill 100 %, so they would be equal, D-1864)
     expect(r.splits[0]!.shares).toEqual([
-      { strategy: "SL", targetPpm: 400_000 },
+      { strategy: "SL", targetPpm: 666_667 },
       { strategy: "F1", targetPpm: 333_333 },
     ]);
-    expect(
-      r.splits[0]!.words.startsWith("Nightly shortlist 40%, Follow the trend 33%, cash 27%."),
-    ).toBe(true);
+    expect(r.splits[0]!.cashPpm).toBe(0);
+    expect(r.splits[0]!.words.startsWith("Nightly shortlist 67%, Follow the trend 33%.")).toBe(
+      true,
+    );
     expect(buys(r).map((t) => t.code)).toEqual(["ZZB", "ZZA"]);
   });
 });
@@ -344,60 +352,67 @@ describe("selling (D-953)", () => {
 
 describe("trimming (D-954)", () => {
   const rising = bars([10, 10, 32, 32, 32, 32, 32, 32]);
+  // D-1864: the shares add up to 100 %, so a trim needs a second strategy in play. F2 holds a flat
+  // stock and has the better record, so F1's share is small (a third) while its stock rises.
+  const trimming = [pick({ code: "ZZA" }), pick({ code: "ZZB", rank: 2, strategy: "F2" })];
+  const prices = { ZZA: rising, ZZB: flat() };
+
+  const better: FinishedPick[] = Array.from({ length: 40 }, (_, i) => ({
+    strategy: "F2",
+    exitD: "2030-02-01",
+    netPpm: 30_000 + (i % 2 === 0 ? 1000 : -1000),
+  }));
+  const trimX = { finished: better, p: { strategyCapPpm: 1_000_000 } };
   it("a strategy past its share by more than the band is trimmed at the next open", () => {
-    const r = run([pick({ code: "ZZA" })], { ZZA: rising });
+    const r = run(trimming, prices, trimX);
     const trim = sells(r)[0]!;
-    // value 749 + 800 = 1,549; 40 % = 619.6; over 180.4 -> 6 shares at A$32
-    expect(trim).toMatchObject({ reason: "rebalance", d: DAYS[3], qty: 6n, closes: false, pos: 1 });
+    // F1 has 17 % (F2 the better record, 83 %): its 16 shares rise to A$32 and 38 % of the value
+    expect(trim).toMatchObject({ reason: "rebalance", d: DAYS[3], qty: 9n, closes: false, pos: 2 });
     expect(trim.words).toBe(
-      "Trimmed: Follow the trend had 52% of the money, more than 10% over its 40% share.",
+      "Trimmed: Follow the trend had 38% of the money, more than 10% over its 17% share.",
     );
-    expect(r.holdings[0]!.qty).toBe(19n);
+    expect(r.holdings.find((h) => h.code === "ZZA")!.qty).toBe(7n);
   });
 
   it("not within the band, not before the minimum holding time, not when the cost is too high", () => {
-    expect(
-      sells(run([pick({ code: "ZZA" })], { ZZA: rising }, { profile: { bandPpm: 200_000 } })),
-    ).toEqual([]);
-    const slow = run([pick({ code: "ZZA" })], { ZZA: rising }, { profile: { minHoldSessions: 4 } });
+    expect(sells(run(trimming, prices, { ...trimX, profile: { bandPpm: 300_000 } }))).toEqual([]);
+    const slow = run(trimming, prices, { ...trimX, profile: { minHoldSessions: 4 } });
     expect(sells(slow)[0]!.d).toBe(DAYS[5]); // held 4 sessions first
-    const dear = run(
-      [pick({ code: "ZZA" })],
-      { ZZA: rising },
-      { p: { costProfile: getCostProfile("P3") } },
-    );
+    const dear = run(trimming, prices, {
+      ...trimX,
+      p: { ...trimX.p, costProfile: getCostProfile("P3") },
+    });
     // A$6.50 on a A$192 sale is 3.4 % (a buy would be 6.8 %): the buy itself is refused first
     expect(dear.trades).toEqual([]);
   });
 
   it("a trim that would leave less than the parcel sells the whole holding", () => {
-    // a losing record arrives after the buy: F1's share falls to 16 % (60 % of 40 % kept as cash)
+    // a losing record arrives after the buy: F1's weight is cut by 90 % against F2's, so its share
+    // falls to about 9 % (D-1864: the money goes to F2, not to cash)
     const losing: FinishedPick[] = Array.from({ length: 40 }, () => ({
       strategy: "F1",
       exitD: DAYS[1]!,
       netPpm: -20_000,
     }));
     const x: Extra = {
-      finished: losing,
-      p: { minParcelMicro: 200n * M },
-      profile: { bandPpm: 50_000, allocation: { shrinkN: 20, volTilt: 1, weakCash: 0.6 } },
+      finished: [...losing, ...better],
+      p: { minParcelMicro: 200n * M, strategyCapPpm: 1_000_000 },
+      profile: { bandPpm: 50_000, allocation: { shrinkN: 20, volTilt: 0, weakCash: 0.5 } },
     };
-    const whole = run([pick({ code: "ZZA" })], { ZZA: flat() }, x);
-    // over by A$90 -> 10 shares, leaving A$150 under the A$200 parcel: all 25 are sold
-    expect(sells(whole)[0]).toMatchObject({ reason: "rebalance", qty: 25n, closes: true });
-    // with a A$100 parcel the trim would be partial, A$100 for A$1 brokerage (each side may cost half
-    // the 1.5 % limit): too dear, not made; with a 3 % limit it is made
-    const part = { ...x, p: { minParcelMicro: 100n * M } };
-    expect(sells(run([pick({ code: "ZZA" })], { ZZA: flat() }, part))).toEqual([]);
-    const cheap = run(
-      [pick({ code: "ZZA" })],
-      { ZZA: flat() },
-      {
-        ...x,
-        p: { minParcelMicro: 100n * M, costMaxPpm: 30_000 },
-      },
-    );
-    expect(sells(cheap)[0]).toMatchObject({ reason: "rebalance", qty: 10n, closes: false });
+    const flatTwo = { ZZA: flat(), ZZB: flat() };
+    const whole = run(trimming, flatTwo, x);
+    // F1 holds 24 shares (A$240) against a share of about 9 %: the trim is 15 shares, leaving
+    // A$90 under the A$200 parcel, so all 24 are sold
+    expect(sells(whole)[0]).toMatchObject({ reason: "rebalance", qty: 24n, closes: true });
+    // with a A$80 parcel the trim is partial, A$150 for A$1 brokerage (each side may cost half the
+    // 1 % limit): too dear, not made; with a 3 % limit it is made
+    const part = { ...x, p: { ...x.p, minParcelMicro: 80n * M, costMaxPpm: 10_000 } };
+    expect(sells(run(trimming, flatTwo, part))).toEqual([]);
+    const cheap = run(trimming, flatTwo, {
+      ...x,
+      p: { ...x.p, minParcelMicro: 80n * M, costMaxPpm: 30_000 },
+    });
+    expect(sells(cheap)[0]).toMatchObject({ reason: "rebalance", qty: 15n, closes: false });
   });
 });
 
@@ -413,16 +428,20 @@ describe("evidence and profiles (D-951, D-956)", () => {
       netPpm: netPpm + (i % 2 === 0 ? 1000 : -1000),
     }));
 
-  it("a winning record earns a larger share; a losing one keeps its weak share in cash", () => {
+  it("a winning record earns a larger share; a losing one is tilted down, never into cash (D-1864)", () => {
     const win = run(
       two,
       { ZZA: flat(), ZZB: flat() },
-      { finished: [...record("F1", 40, 50_000), ...record("F2", 40, 5_000)] },
+      {
+        finished: [...record("F1", 40, 50_000), ...record("F2", 40, 5_000)],
+        p: { strategyCapPpm: 1_000_000 },
+      },
     );
     const [a, b] = win.splits[0]!.shares;
     expect(a!.strategy).toBe("F1");
     expect(a!.targetPpm).toBeGreaterThan(b!.targetPpm);
-    const lose = run(
+    // a lone strategy gets everything, weak or not
+    const lone = run(
       [pick({ code: "ZZA" })],
       { ZZA: flat() },
       {
@@ -430,8 +449,24 @@ describe("evidence and profiles (D-951, D-956)", () => {
         profile: { allocation: { shrinkN: 20, volTilt: 1, weakCash: 0.5 } },
       },
     );
-    expect(lose.splits[0]!.shares[0]!.targetPpm).toBe(200_000);
-    expect(lose.splits[0]!.words).toContain("cash 80%");
+    expect(lone.splits[0]!.shares[0]!.targetPpm).toBe(1_000_000);
+    expect(lone.splits[0]!.words).not.toContain("cash");
+    // next to a winner a losing strategy has a smaller share, and the money adds up to 100 %
+    const lose = run(
+      two,
+      { ZZA: flat(), ZZB: flat() },
+      {
+        finished: [...record("F1", 40, -30_000), ...record("F2", 40, 30_000)],
+        p: { strategyCapPpm: 1_000_000 },
+        profile: { allocation: { shrinkN: 20, volTilt: 0, weakCash: 0.5 } },
+      },
+    );
+    const [first, second] = lose.splits[0]!.shares;
+    expect(first!.strategy).toBe("F2");
+    expect(second!.strategy).toBe("F1");
+    expect(first!.targetPpm + second!.targetPpm).toBe(1_000_000);
+    expect(lose.splits[0]!.cashPpm).toBe(0);
+    expect(lose.splits[0]!.words).not.toContain("cash");
   });
 
   it("results finished after the session are not used (no look-ahead)", () => {
@@ -440,13 +475,16 @@ describe("evidence and profiles (D-951, D-956)", () => {
       { ZZA: flat(), ZZB: flat() },
       {
         finished: record("F1", 40, 50_000).map((f) => ({ ...f, exitD: DAYS[5]! })),
+        p: { strategyCapPpm: 1_000_000 },
       },
     );
-    expect(later.splits[0]!.shares.map((s) => s.targetPpm)).toEqual([400_000, 400_000]);
+    expect(later.splits[0]!.shares.map((s) => s.targetPpm)).toEqual([500_000, 500_000]); // equal while no result is known
     // ... and the split changes once they are known, with a reason in words
     expect(later.splits.some((s) => s.d === DAYS[5])).toBe(false);
     const changed = later.splits.find((s) => s.d > DAYS[5]!);
-    expect(changed?.words).toMatch(/\. Less for Good company, good news: no finished picks yet/);
+    expect(changed?.words).toMatch(
+      /\. More for Follow the trend: 40 finished picks averaging \+5\.0% after costs\./,
+    );
   });
 
   it("the default profiles differ: conservative buys smaller and leans to calm strategies", () => {

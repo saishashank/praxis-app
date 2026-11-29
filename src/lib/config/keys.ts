@@ -553,7 +553,7 @@ const M6_RANGED = [
   // the D-913 Follow the picks keys picks_portfolio_seed_aud and picks_portfolio_slots)
   ["my_portfolio_seed_aud", "int", 1000, 1000, 100000, "market currency", "O", LRN, "D-950 (Owner 2026-11-11: A$1,000 per profile)", "Practice money each My portfolio starts with (one per risk profile)"],
   ["my_portfolio_stock_max_pct", "int", 30, 10, 30, "%", "O", LRN, "D-952 (Owner 2026-11-11: at most 30 % in one stock)", "Most of a My portfolio in one stock (a profile may set less)"],
-  ["my_portfolio_strategy_max_pct", "int", 40, 20, 100, "%", "O", LRN, "D-951 (Owner 2026-11-11: at most 40 % per strategy)", "Most of a My portfolio given to one strategy; what the cap frees stays cash"],
+  ["my_portfolio_strategy_max_pct", "int", 40, 20, 100, "%", "O", LRN, "D-951 (Owner 2026-11-11: at most 40 % per strategy)", "Most of a My portfolio given to one strategy; what the cap frees goes to the other strategies (D-1864)"],
   ["my_portfolio_cost_max_pct", "num", 1.5, 0.5, 5, "%", "O", LRN, "D-952 (Owner 2026-11-11: brokerage matters with A$1,000)", "Most a buy's brokerage both ways may cost, as a share of the buy (a trim: half); a dearer trade is not made"],
   ["my_portfolio_min_parcel_aud", "int", 200, 0, 500, "market currency", "O", LRN, "D-952 (the ASX first-buy minimum parcel is A$500; at A$1,000 it would allow one stock)", "Smallest buy of My portfolio"],
   // D-980 candidate picks (Owner 2026-11-11: "start picking stocks based on new candidates so that you can validate")
@@ -712,7 +712,7 @@ async function validateProfileAmounts(v: unknown): Promise<string | null> {
  *   small_stock_pct    most of the value in one smaller company (tier U3)
  *   shrink_n           finished picks a strategy's record needs before it counts as much as an equal share
  *   vol_tilt           how far the split leans to calmer strategies (0 none, 1 inverse volatility)
- *   weak_cash_pct      share of a losing strategy's money kept as cash
+ *   weak_cash_pct      how much smaller a losing strategy's share is, against the other strategies (D-1864; the rest goes to them, not to cash)
  *   band_pct           drift over a strategy's share that starts a trim
  *   min_hold_sessions  sessions a holding is kept before it can be trimmed
  */
@@ -733,7 +733,7 @@ export const MY_PORTFOLIO_PROFILE_NAMES = ["conservative", "balanced", "aggressi
 // prettier-ignore
 export const MY_PORTFOLIO_PROFILES_DEFAULT: Record<(typeof MY_PORTFOLIO_PROFILE_NAMES)[number], MyPortfolioProfile> = {
   // largest shares only (its pick tiers), the smallest risk per holding, leans to calm strategies,
-  // half a losing strategy's money in cash, a wide band and a week before a trim: slow to trade
+  // a losing strategy's weight halved (D-1864), a wide band and a week before a trim: slow to trade
   conservative: { holdings: 4, risk_pct: 1.25, stock_pct: 25, small_stock_pct: 20, shrink_n: 30, vol_tilt: 1.5, weak_cash_pct: 50, band_pct: 15, min_hold_sessions: 5 }, // threshold-ok: D-956 defaults
   // the evidence mix as it is
   balanced: { holdings: 4, risk_pct: 2, stock_pct: 30, small_stock_pct: 20, shrink_n: 20, vol_tilt: 1, weak_cash_pct: 25, band_pct: 10, min_hold_sessions: 3 }, // threshold-ok: D-956 defaults
