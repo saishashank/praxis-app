@@ -169,6 +169,8 @@ export type PickRowView = {
   /** Bad / typical / good case as ppm of the entry price; null = not enough similar cases. */
   scenario: { badPpm: number; typicalPpm: number; goodPpm: number; n: number } | null;
   aimReachPpm: number | null;
+  /** D-1862: no past similar trades (n_similar 0): no cases or figures, plain "Unproven". */
+  unproven: boolean;
   timeFrameSessions: number | null;
   basedOn: string[];
   /** Link to the Decision Card; opaque `ck:` reference for a masked user. */
@@ -328,6 +330,8 @@ export async function loadPicks(env: LoaderEnv, q: PicksQuery): Promise<PicksMod
             goodPpm: Number(x.good_ppm),
             n: Number(x.n_similar),
           }; // money-float-ok: SQL integer columns
+    // D-1862: a strategy pick with no past similar trades shows the plain word "Unproven", never 0 % or a case
+    const unproven = !candidate && scenario === null && Number(x.n_similar) === 0; // money-float-ok: SQL integer column
     const valid = String(x.valid_until_d);
     const bought = x.o_state === "bought" && x.o_entry !== null;
     // No stored p exists for a V1 pick, so the display is always "no_history" until a family is allowed.
@@ -390,6 +394,7 @@ export async function loadPicks(env: LoaderEnv, q: PicksQuery): Promise<PicksMod
       validUntil: masked ? (isoWeek(valid) ?? MISSING) : valid,
       scenario,
       aimReachPpm: toNum(x.aim_reach_ppm),
+      unproven,
       timeFrameSessions: toNum(x.time_frame_sessions),
       basedOn: parseList(x.based_on_json).map(t),
       cardHref: x.card_id === null ? null : cardHref(String(x.card_id), masked),

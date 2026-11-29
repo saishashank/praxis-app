@@ -41,6 +41,7 @@ const view = (over: Partial<PickRowView> = {}): PickRowView => ({
   validUntil: "2026-11-16",
   scenario: null,
   aimReachPpm: null,
+  unproven: false,
   timeFrameSessions: 20,
   basedOn: [],
   cardHref: null,

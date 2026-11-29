@@ -78,7 +78,14 @@ export async function modelSuccess(
       closed += 1;
       if (win) wins += 1;
       const net = Number(x.net_ppm); // money-float-ok: SQL integer column
-      if (net >= Number(x.bad_ppm) && net <= Number(x.good_ppm)) inside += 1; // money-float-ok: SQL integer columns
+      // D-1862: an unproven pick has no range to be inside of
+      if (
+        x.bad_ppm !== null &&
+        x.good_ppm !== null &&
+        net >= Number(x.bad_ppm) &&
+        net <= Number(x.good_ppm)
+      )
+        inside += 1; // money-float-ok: SQL integer columns
     } else if (String(x.state) === "missed") {
       missed += 1;
     } else {

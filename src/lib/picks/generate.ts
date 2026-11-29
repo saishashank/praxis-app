@@ -152,7 +152,7 @@ function cmpTail(a: PickInput, b: PickInput): number {
 /** Typical return per unit of risk: typicalPpm x reference / (reference - stop), as a fraction. */
 function perRisk(i: PickInput): { num: bigint; den: bigint } {
   return {
-    num: BigInt(i.scenario!.typicalPpm) * i.referenceMicro,
+    num: BigInt(i.scenario?.typicalPpm ?? 0) * i.referenceMicro,
     den: i.referenceMicro - i.stopMicro!,
   };
 }
@@ -165,6 +165,20 @@ function perRisk(i: PickInput): { num: bigint; den: bigint } {
  * Ties fall to the stored rank score, then code, family and variant.
  */
 export function cmpForProfile(profile: string): (a: PickInput, b: PickInput) => number {
+  const scored = cmpScored(profile);
+  // D-1862: scenario-backed inputs first (their order unchanged); unproven inputs (no scenario) after
+  // them, by rank score then code, family and variant
+  return (a, b) => {
+    if (a.scenario === null || b.scenario === null) {
+      if (a.scenario !== null) return -1;
+      if (b.scenario !== null) return 1;
+      return cmpTail(a, b);
+    }
+    return scored(a, b);
+  };
+}
+
+function cmpScored(profile: string): (a: PickInput, b: PickInput) => number {
   const label = (a: PickInput, b: PickInput) => labelRank(a.label) - labelRank(b.label);
   if (profile === "aggressive") {
     return (a, b) => label(a, b) || b.scenario!.goodPpm - a.scenario!.goodPpm || cmpTail(a, b);
@@ -338,11 +352,17 @@ function build(
   caps: { maxPct: string; riskPct: string; amountMicro: bigint },
   tiers: readonly string[],
 ): Pick | null {
-  const sc = inp.scenario!;
+  // D-1862: an unproven input (no scenario) takes its aim and time limit from the card's own plan
+  const sc = inp.scenario;
+  const un = sc === null ? (inp.unproven ?? null) : null;
+  if (sc === null && un === null) return null;
   const ref = inp.referenceMicro;
   const stop = inp.stopMicro!;
   const buyMax = slippageFill(ref, "buy", inp.advValueMicro).fillMicro;
-  const aimRaw = ref + (ref * BigInt(sc.goodPpm) + PPM / 2n) / PPM; // threshold-ok: half-up rounding
+  const aimRaw =
+    sc !== null
+      ? ref + (ref * BigInt(sc.goodPpm) + PPM / 2n) / PPM // threshold-ok: half-up rounding
+      : un!.aimMicro;
   const perShareRisk = buyMax - stop;
   if (perShareRisk <= 0n || aimRaw <= ref) return null;
   const sized = sizeForAmount(caps, buyMax, perShareRisk);
@@ -359,7 +379,7 @@ function build(
     ruleVersion: inp.ruleVersion,
     signalId: inp.signalId,
     cardId: inp.cardId,
-    label: inp.label,
+    label: sc === null ? "UNVALIDATED" : inp.label,
     referenceMicro: ref,
     buyMaxMicro: buyMax,
     // D-187: no session window; the stored date is the first session it can be bought, and the
@@ -367,12 +387,12 @@ function build(
     validUntilD: nthSessionAfter(ctx.d, 1, ctx.calendar),
     stopMicro: stop,
     aimMicro: aimRaw,
-    aimReachPpm: inp.aimReachPpm,
-    nSimilar: sc.n,
-    badPpm: sc.badPpm,
-    typicalPpm: sc.typicalPpm,
-    goodPpm: sc.goodPpm,
-    timeFrameSessions: inp.holdMedianSessions!,
+    aimReachPpm: sc === null ? null : inp.aimReachPpm,
+    nSimilar: sc === null ? 0 : sc.n,
+    badPpm: sc === null ? null : sc.badPpm,
+    typicalPpm: sc === null ? null : sc.typicalPpm,
+    goodPpm: sc === null ? null : sc.goodPpm,
+    timeFrameSessions: sc === null ? un!.holdSessions : inp.holdMedianSessions!,
     sizeMicro: size,
     riskMicro: risk,
     factors: inp.factors,

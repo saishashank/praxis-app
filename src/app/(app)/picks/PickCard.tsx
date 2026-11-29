@@ -172,6 +172,8 @@ export function PickCard({
                 bad case {pct(pick.scenario.badPpm)}, typical {pct(pick.scenario.typicalPpm)}, good
                 case {pct(pick.scenario.goodPpm)} ({pick.scenario.n} trades)
               </>
+            ) : pick.unproven ? (
+              <span className="italic text-text-muted">Unproven: no past similar trades yet</span>
             ) : pick.candidate ? (
               <span className="italic text-text-muted">
                 none yet: a candidate measure being tested

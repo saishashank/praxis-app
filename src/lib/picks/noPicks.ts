@@ -12,12 +12,20 @@ export type BlockCounts = Readonly<Partial<Record<BlockReason, number>>>;
 
 /** The first thing that stops a candidate from becoming a pick, or null when none of the basics does. */
 export function firstBlock(inp: PickInput): BlockReason | null {
-  if (inp.scenario === null) return "no_history";
+  const un = inp.scenario === null ? (inp.unproven ?? null) : null;
+  // D-1862: no scenario and no plan from the strategy's own card (e.g. no card) = no_history
+  if (inp.scenario === null && un === null) return "no_history";
   if (inp.stopMicro === null || inp.stopMicro <= 0n || inp.stopMicro >= inp.referenceMicro) {
     return "no_stop";
   }
+  if (un !== null) {
+    // D-1862: the unproven plan's own time limit and aim take the place of the history's
+    if (un.holdSessions < 1) return "no_hold";
+    if (un.aimMicro <= inp.referenceMicro) return "no_aim";
+    return null;
+  }
   if (inp.holdMedianSessions === null || inp.holdMedianSessions < 1) return "no_hold";
-  if (inp.scenario.goodPpm <= 0) return "no_aim";
+  if (inp.scenario!.goodPpm <= 0) return "no_aim";
   return null;
 }
 
