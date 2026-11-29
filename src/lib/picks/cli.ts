@@ -120,6 +120,16 @@ export async function picksMain(
           ` price_break=${u.left.price_break} written=${u.written} trial=${u.trial}`,
       );
     }
+    // D-1868: the machine-learning ranker in shadow (same rule: a failure is reported, never stops the picks)
+    if (p.mlShadow === "failed") {
+      out(`arena-ml ${market} ${d}: failed`);
+    } else if (p.mlShadow !== undefined && p.mlShadow !== null) {
+      const m = p.mlShadow;
+      out(
+        `arena-ml ${market} ${d}: variant=${m.variant} scored=${m.scored} train_dates=${m.trainDates}` +
+          ` train_rows=${m.trainRows} written=${m.written} trial=${m.trial}`,
+      );
+    }
     if (p.noPicksLine !== null) {
       out(
         `arena-picks ${market} ${d}: no_picks blocked=${JSON.stringify(p.blocked)} ${p.noPicksLine}`,

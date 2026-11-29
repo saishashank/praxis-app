@@ -1353,3 +1353,4 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1864 | (Owner, Sun 29 Nov 2026, approved the performance-review fixes: "yes do that".) My portfolio held about 24 % in one stock and 76 % cash. |
 | D-1866 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) The momentum strategies had no crash filter: the nightly shortlist (rule SL.v1, trend continuatio... |
 | D-1867 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) Praxis showed 5 to 10 picks a night or nothing, and a user could not see a score for a share they... |
+| D-1868 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) The D-1867 score is a hand-written equal-weight rule; the research finding (Gu, Kelly and Xiu 202... |

@@ -14,6 +14,7 @@ import { loadRegimeLabel } from "./regimeLoad";
 import { countBlocks, noPicksSentence, type BlockCounts } from "./noPicks";
 import { writePicks } from "./store";
 import { loadShortlistInputs, type LoadedBars } from "./shortlistLoad";
+import { runMlShadowNight, type MlShadowNight } from "@/lib/scores/mlShadowNight";
 import { runUniverseScoreNight, type UniverseScoreNight } from "@/lib/scores/universeScoreNight";
 import { loadCandidateInputs } from "./candidates";
 import type { PickInput } from "./types";
@@ -43,6 +44,8 @@ export type PicksNightResult = {
    * not read (a rerun, a non-trading day or a failed shortlist); "failed" when the score step threw: it never stops the picks.
    */
   readonly universeScore?: UniverseScoreNight | "failed" | null;
+  /** D-1868: the machine-learning ranker in shadow (nothing live reads it); "failed" never stops the picks. */
+  readonly mlShadow?: MlShadowNight | "failed" | null;
   /** D-1856: on a dated rerun, the published picks kept and the strategy picks added after them. */
   readonly appended?: {
     readonly kept: number;
@@ -223,6 +226,21 @@ export async function runPicksNight(
       universeScore = "failed";
     }
   }
+  // D-1868: the ML ranker in shadow, after the universe score, on the same bars; a failure never stops anything
+  let mlShadow: MlShadowNight | "failed" | null = null;
+  if (shared.loaded !== null) {
+    try {
+      mlShadow = await runMlShadowNight(db, {
+        market: o.market,
+        d: o.d,
+        loaded: shared.loaded,
+        now: o.now,
+        calendar: o.calendar,
+      });
+    } catch {
+      mlShadow = "failed";
+    }
+  }
   const blocked = countBlocks([...inputs, ...shortlist]);
   const noPicksLine =
     published > 0
@@ -243,5 +261,6 @@ export async function runPicksNight(
     checks,
     regime,
     universeScore,
+    mlShadow,
   };
 }
