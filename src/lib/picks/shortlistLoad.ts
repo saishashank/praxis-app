@@ -35,9 +35,23 @@ const CHUNK = 200; // threshold-ok: codes per batched read
 const ADV_N = 20; // threshold-ok: sessions of the traded-value average (slippage)
 const TIERS: readonly Tier[] = ["U1", "U2"];
 
+/** D-1867: the night's liquid codes, their adjusted bars (oldest first, up to D) and the codes with a price break. */
+export type LoadedBars = {
+  readonly codes: readonly string[];
+  readonly bars: ReadonlyMap<string, readonly DayBar[]>;
+  readonly left: ReadonlySet<string>;
+};
+
 export async function loadShortlistInputs(
   db: Db,
-  o: { market: string; d: string; exclude: ReadonlySet<string>; costProfile?: string },
+  o: {
+    market: string;
+    d: string;
+    exclude: ReadonlySet<string>;
+    costProfile?: string;
+    /** D-1867: receives the bars this read already loaded, so the universe score needs no second read. */
+    share?: (loaded: LoadedBars) => void;
+  },
 ): Promise<PickInput[]> {
   const uni = await db.execute({
     sql: `SELECT code, tier FROM universe_snapshot
@@ -84,6 +98,7 @@ export async function loadShortlistInputs(
     cutoffIso: await decisionCutoffOf(db as never, o.market, o.d),
   });
   const kept = adjustForShortlist(codes, bars, rebases);
+  o.share?.({ codes, bars: kept.bars, left: new Set(kept.left) });
   return shortlistFromBars({
     market: o.market,
     d: o.d,

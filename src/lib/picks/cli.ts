@@ -110,6 +110,16 @@ export async function picksMain(
         ` checked=${p.checks.checked} withdrawn=${p.checks.withdrawn} shortlist=${p.shortlist}` +
         ` candidate=${p.candidateMeasures}`,
     );
+    // D-1867: the universe score of the night (no line when it did not run; a failure is reported and never stops the picks)
+    if (p.universeScore === "failed") {
+      out(`arena-score ${market} ${d}: failed`);
+    } else if (p.universeScore !== undefined && p.universeScore !== null) {
+      const u = p.universeScore;
+      out(
+        `arena-score ${market} ${d}: scored=${u.scored} short_history=${u.left.short_history}` +
+          ` price_break=${u.left.price_break} written=${u.written} trial=${u.trial}`,
+      );
+    }
     if (p.noPicksLine !== null) {
       out(
         `arena-picks ${market} ${d}: no_picks blocked=${JSON.stringify(p.blocked)} ${p.noPicksLine}`,

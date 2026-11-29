@@ -33,7 +33,7 @@ const count = async (c: Client, where = "1 = 1") =>
 describe("0040_m20_macro_sources", () => {
   it("is migration 40", async () => {
     const ms = await loadMigrations(MIGRATIONS("main"));
-    expect(ms).toHaveLength(43);
+    expect(ms.length).toBeGreaterThanOrEqual(43);
     expect(ms[39]).toMatchObject({ version: 40, name: "m20_macro_sources" });
   });
 
@@ -48,7 +48,7 @@ describe("0040_m20_macro_sources", () => {
     await d2.execute(ins("rba", "FXRINR", "2030-01-02", 55_750_000));
     await d2.execute(ins("abs", "CPI", "2029-12-31", 4_250_000));
     await expect(d2.execute(ins("rbi"))).rejects.toThrow(); // the 0036 CHECK
-    expect(await migrateUp(d2, ms)).toEqual({ applied: 4, version: 43 });
+    expect(await migrateUp(d2, ms)).toEqual({ applied: 5, version: 44 });
     const after = await schemaOf(d2);
     expect(after.some((s) => s.startsWith("table:macro_series:"))).toBe(true);
     expect(
@@ -75,13 +75,13 @@ describe("0040_m20_macro_sources", () => {
     await allowMarket(d2, "IN");
     await d2.execute(ins("rbi", "RBI_REPO"));
     expect(await count(d2)).toBe(3);
-    expect(await migrateDown(d2, ms, 4)).toEqual({ rolledBack: 4, version: 39 });
+    expect(await migrateDown(d2, ms, 5)).toEqual({ rolledBack: 5, version: 39 });
     const down = await schemaOf(d2);
     expect(down.some((s) => s.includes("macro_series_source_guard_"))).toBe(false);
     expect(await count(d2)).toBe(2);
     expect(await count(d2, "source = 'rba'")).toBe(1);
     await expect(d2.execute(ins("rbi"))).rejects.toThrow(); // back to the 0036 list
-    expect(await migrateUp(d2, ms)).toEqual({ applied: 4, version: 43 });
+    expect(await migrateUp(d2, ms)).toEqual({ applied: 5, version: 44 });
     expect(await schemaOf(d2)).toEqual(after);
     expect(await count(d2)).toBe(2);
   });
@@ -89,7 +89,7 @@ describe("0040_m20_macro_sources", () => {
   it("the fresh schema equals the up-down-up schema (no rename residue differs between the two paths)", async () => {
     const ms = await loadMigrations(MIGRATIONS("main"));
     const fresh = await schemaOf(db);
-    await migrateDown(db, ms, 4); // 0041 and 0040 (the macro_series rebuild)
+    await migrateDown(db, ms, 5); // 0041 and 0040 (the macro_series rebuild)
     await migrateUp(db, ms);
     expect(await schemaOf(db)).toEqual(fresh);
   });

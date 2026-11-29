@@ -32,6 +32,8 @@ export const TRIAL_SEED = 0x1862_0001; // threshold-ok: D-1862 fixed PRNG seed
 export const TRIAL_PASS_PERCENTILE = 90; // threshold-ok: D-1862 pass line, percent of draws beaten
 const HOLD_SESSIONS = 5; // threshold-ok: D-1862 the return runs to the 5th session after the night
 const COST = 0.005; // threshold-ok: D-1862 flat round-trip cost, 0.5 %
+/** D-1867: the score trial uses the same flat round-trip cost. */
+export const TRIAL_COST = COST;
 const MAX_NIGHTS_LOADED = 30; // threshold-ok: nights read from the bars (the window needs 20 with counted picks)
 const CHUNK = 200; // threshold-ok: codes per batched query
 const PCT = 100; // threshold-ok: percent base
@@ -84,7 +86,7 @@ export function tradeReturn(
 }
 
 /** mulberry32: a small seeded generator, uniform in [0, 1). */
-function mulberry32(seed: number): () => number {
+export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0; // threshold-ok: mulberry32 constants

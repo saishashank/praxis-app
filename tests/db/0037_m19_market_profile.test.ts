@@ -45,7 +45,7 @@ describe("0037_m19_market_profile", () => {
     const ms = await loadMigrations(MIGRATIONS("main"));
     await migrateUp(db, ms);
     const after = await schemaOf(db);
-    expect(await migrateDown(db, ms, 7)).toEqual({ rolledBack: 7, version: 36 }); // 0039 and 0038 (the guard) sit on top
+    expect(await migrateDown(db, ms, 8)).toEqual({ rolledBack: 8, version: 36 }); // 0039 and 0038 (the guard) sit on top
     const left = await rows(db, "SELECT name FROM sqlite_master WHERE name LIKE 'market_profile%'");
     expect(left).toHaveLength(0);
     const cols = (await rows(db, "SELECT name FROM pragma_table_info('market')")).map((r) =>
@@ -54,7 +54,7 @@ describe("0037_m19_market_profile", () => {
     expect(cols).not.toContain("enabled");
     expect(cols).not.toContain("slots_json");
     expect((await rows(db, "SELECT code FROM market")).map((r) => String(r.code))).toEqual(["AU"]);
-    expect(await migrateUp(db, ms)).toEqual({ applied: 7, version: 43 });
+    expect(await migrateUp(db, ms)).toEqual({ applied: 8, version: 44 });
     expect(await schemaOf(db)).toEqual(after);
   });
 

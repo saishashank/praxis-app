@@ -13,7 +13,8 @@ import { loadPickInputs } from "./inputs";
 import { loadRegimeLabel } from "./regimeLoad";
 import { countBlocks, noPicksSentence, type BlockCounts } from "./noPicks";
 import { writePicks } from "./store";
-import { loadShortlistInputs } from "./shortlistLoad";
+import { loadShortlistInputs, type LoadedBars } from "./shortlistLoad";
+import { runUniverseScoreNight, type UniverseScoreNight } from "@/lib/scores/universeScoreNight";
 import { loadCandidateInputs } from "./candidates";
 import type { PickInput } from "./types";
 import { trackPicks, type TrackSummary } from "./track";
@@ -37,6 +38,11 @@ export type PicksNightResult = {
    * null when no regime row was found, which is recorded here and never blocks the night.
    */
   readonly regime?: string | null;
+  /**
+   * D-1867: tonight's universe score (every liquid company, with drivers); null when the shortlist bars were
+   * not read (a rerun, a non-trading day or a failed shortlist); "failed" when the score step threw: it never stops the picks.
+   */
+  readonly universeScore?: UniverseScoreNight | "failed" | null;
   /** D-1856: on a dated rerun, the published picks kept and the strategy picks added after them. */
   readonly appended?: {
     readonly kept: number;
@@ -160,12 +166,16 @@ export async function runPicksNight(
   // D-920: the nightly shortlist fills the places the strategy signals leave empty (never blocks them)
   let shortlist: PickInput[] = [];
   let shortlistCount = 0;
+  const shared: { loaded: LoadedBars | null } = { loaded: null };
   try {
     shortlist = await loadShortlistInputs(db, {
       market: o.market,
       d: o.d,
       exclude: new Set(inputs.map((x) => x.code)),
       costProfile: o.costProfile,
+      share: (l) => {
+        shared.loaded = l;
+      },
     });
     shortlistCount = shortlist.length;
   } catch {
@@ -198,6 +208,21 @@ export async function runPicksNight(
     { inputs: candidates, perProfile: candidates.length },
   );
   const published = await writePicks(db, picks);
+  // D-1867: the universe score, after the picks, on the bars the shortlist already read; a failure never stops them
+  let universeScore: UniverseScoreNight | "failed" | null = null;
+  if (shared.loaded !== null) {
+    try {
+      universeScore = await runUniverseScoreNight(db, {
+        market: o.market,
+        d: o.d,
+        loaded: shared.loaded,
+        now: o.now,
+        calendar: o.calendar,
+      });
+    } catch {
+      universeScore = "failed";
+    }
+  }
   const blocked = countBlocks([...inputs, ...shortlist]);
   const noPicksLine =
     published > 0
@@ -217,5 +242,6 @@ export async function runPicksNight(
     tracking,
     checks,
     regime,
+    universeScore,
   };
 }

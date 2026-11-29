@@ -152,6 +152,27 @@ export function MarketTable({
           },
         ]
       : []),
+    ...(!masked && rows.some((r) => r.score)
+      ? [
+          {
+            key: "score",
+            header: "Praxis score",
+            align: "right" as const,
+            // D-1867: until its forward check has passed the score says what it is, in small words
+            cell: (r: MarketRow) =>
+              r.score ? (
+                <span className={FIG}>
+                  {r.score.value}
+                  {r.score.status === "pass" ? null : (
+                    <span className="block text-xs text-text-muted">
+                      {r.score.status === "fail" ? "information only" : "unproven"}
+                    </span>
+                  )}
+                </span>
+              ) : null,
+          },
+        ]
+      : []),
     {
       key: "volume",
       header: "Volume",
