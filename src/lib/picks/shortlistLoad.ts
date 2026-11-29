@@ -156,7 +156,7 @@ export function usableBar(b: DayBar): boolean {
   );
 }
 
-function prepareCodes(o: {
+export function prepareCodes(o: {
   codes: readonly string[];
   bars: ReadonlyMap<string, readonly DayBar[]>;
   tierOf: ReadonlyMap<string, Tier>;

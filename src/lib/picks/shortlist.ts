@@ -226,6 +226,36 @@ function net(
   };
 }
 
+/** D-1871: brokerage both ways of one evidence-size position (A$1,000), as the evidence replay costs it. */
+export function evidenceTradeCost(
+  buy: bigint,
+  sell: bigint,
+  profile: CostProfile,
+): { readonly netPpm: number; readonly costPpm: number } {
+  const qty = NOTIONAL_MICRO / buy || 1n;
+  const feeBuy = feeFor(profile, qty * buy, "buy", { quantity: qty });
+  const feeSell = feeFor(profile, qty * sell, "sell", { quantity: qty });
+  const cost = qty * buy + feeBuy;
+  const back = qty * sell - feeSell;
+  return {
+    netPpm: Number(((back - cost) * BigInt(PPM)) / cost), // money-float-ok: ppm of exact micro amounts
+    costPpm: Number(((feeBuy + feeSell) * BigInt(PPM)) / cost), // money-float-ok: ppm of exact micro amounts
+  };
+}
+
+/** D-1871: the rule's series and nightly selection for the offline stop-variant replay (read only, pure). */
+export type ReplaySetup = Setup;
+export function shortlistReplayKit(codes: readonly ShortlistCode[]): {
+  readonly select: (d: string, take: number) => Setup[];
+  readonly days: readonly string[];
+} {
+  const all = codes.map(series);
+  return {
+    select: (d, take) => selectOn(all, d, take),
+    days: [...new Set(codes.flatMap((c) => c.bars.map((b) => b.d)))].sort(),
+  };
+}
+
 const pct = (xs: number[], q: number): number =>
   xs[Math.min(xs.length - 1, Math.floor(q * (xs.length - 1)))]!;
 
