@@ -114,7 +114,7 @@ export function filterCountedEvidence<T>(
 /** The compact form stored in a result's JSON (model id and cut-off with the counts). */
 export function modelsForStore(
   models: readonly CountedModel[],
-  max = 8,
+  max = 8, // threshold-ok: bound of the stored model list
 ): Record<string, unknown>[] {
   return models.slice(0, max).map((m) => ({
     model: m.modelId.slice(0, 64), // threshold-ok: model name cut

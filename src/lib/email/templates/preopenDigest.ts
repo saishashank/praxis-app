@@ -62,7 +62,7 @@ export function renderPreopenDigest(input: PreopenDigestInput): SizedEmailOut {
       { t: "h", text: `Before the open, ${input.dayLabel}`, level: 1 },
       {
         t: "p",
-        text: "Prices are from the last close; the market opens at 10:00 Sydney time. Picks here are as published and may no longer be worth buying; check the price with your broker.",
+        text: "Prices are from the last close; before the market opens. Picks here are as published and may no longer be worth buying; check the price with your broker.",
       },
     ];
     const pl = PICK_LIMIT[level] ?? 3;

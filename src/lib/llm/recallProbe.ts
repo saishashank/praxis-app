@@ -174,7 +174,7 @@ export function scoreProbe(o: {
     before: bucket(bN, bH),
     after: bucket(aN, aH),
     testable,
-    leaks: testable && bH * 100 >= LEAK_RATE_PCT * bN,
+    leaks: testable && bH * 100 >= LEAK_RATE_PCT * bN, // threshold-ok: per cent to a count
   };
 }
 

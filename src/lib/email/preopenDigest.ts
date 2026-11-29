@@ -13,6 +13,7 @@ import { loadCalendar } from "@/lib/arena/closeBooks";
 import { addDays, isTradingDay, localToUtc } from "@/lib/data/calendar";
 import { getConfig } from "@/lib/config/store";
 import { enabledMarkets } from "@/lib/market/profile";
+import { HOME_CUTOFF } from "@/lib/market/homeMarket.mjs";
 import { OWNER_TZ } from "@/lib/market/profileCore.mjs";
 import { displayName } from "@/lib/view/format";
 import { recordRow } from "./caps";
@@ -38,7 +39,7 @@ export type PreopenResult =
     };
 
 /** Fallback of the config `decision_cutoff` (the evening cut-off the picks are frozen at, Melbourne wall clock). */
-export const CUT_OFF_TIME = "18:10";
+export const CUT_OFF_TIME: string = HOME_CUTOFF;
 const MAX_USERS = 200; // threshold-ok: bound of one read, also the IN-list chunk size
 const MAX_PICKS = 30; // threshold-ok: bound of the picks read
 const MAX_ANNOUNCEMENTS = 300; // threshold-ok: bound of the announcements read
