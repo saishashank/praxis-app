@@ -14,6 +14,7 @@ import { loadRegimeLabel } from "./regimeLoad";
 import { countBlocks, noPicksSentence, type BlockCounts } from "./noPicks";
 import { writePicks } from "./store";
 import { loadShortlistInputs, type LoadedBars } from "./shortlistLoad";
+import { preopenTrialVerdict } from "@/lib/preopenShadow/trial";
 import { runMlShadowNight, type MlShadowNight } from "@/lib/scores/mlShadowNight";
 import { runUniverseScoreNight, type UniverseScoreNight } from "@/lib/scores/universeScoreNight";
 import { loadCandidateInputs } from "./candidates";
@@ -46,6 +47,8 @@ export type PicksNightResult = {
   readonly universeScore?: UniverseScoreNight | "failed" | null;
   /** D-1868: the machine-learning ranker in shadow (nothing live reads it); "failed" never stops the picks. */
   readonly mlShadow?: MlShadowNight | "failed" | null;
+  /** D-1869: the pre-open shadow pass's forward trial ("pending 3", "PASS", "FAIL"); "failed" never stops the picks. */
+  readonly preopenShadow?: string | null;
   /** D-1856: on a dated rerun, the published picks kept and the strategy picks added after them. */
   readonly appended?: {
     readonly kept: number;
@@ -241,6 +244,19 @@ export async function runPicksNight(
       mlShadow = "failed";
     }
   }
+  // D-1869: the forward trial of the pre-open shadow pass (needs tonight's bars); reads stored rows only
+  let preopenShadow: string | null = null;
+  try {
+    const t = await preopenTrialVerdict(db, {
+      market: o.market,
+      asOfD: o.d,
+      calendar: o.calendar,
+      now: o.now,
+    });
+    preopenShadow = t.state === "decided" ? t.verdict : `pending ${t.sessions}`;
+  } catch {
+    preopenShadow = "failed";
+  }
   const blocked = countBlocks([...inputs, ...shortlist]);
   const noPicksLine =
     published > 0
@@ -262,5 +278,6 @@ export async function runPicksNight(
     regime,
     universeScore,
     mlShadow,
+    preopenShadow,
   };
 }

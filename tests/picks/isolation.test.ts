@@ -98,6 +98,9 @@ describe("picks are never read by ranking or sizing", () => {
       // D-1867, D-1868: the universe score and the shadow ML ranker are derived data: they read the session helper and the
       // bar types of the picks folder and the SL pick codes for a report, and write only their own table and run_record rows.
       f.startsWith("src/lib/scores/") ||
+      // D-1869: the pre-open shadow trial reads the session helper of the picks folder (the 5th-session rule) and writes
+      // only run_record rows; it publishes no pick, order, alert or email.
+      f.startsWith("src/lib/preopenShadow/") ||
       f.startsWith("src/app/");
     expect(importers.filter((f) => !allowed(f))).toEqual([]);
     // and the review import exists, so this guard is not vacuous

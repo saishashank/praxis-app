@@ -130,6 +130,14 @@ export async function picksMain(
           ` train_rows=${m.trainRows} written=${m.written} trial=${m.trial}`,
       );
     }
+    // D-1869: the pre-open shadow pass's forward trial (nothing live reads it)
+    if (
+      p.preopenShadow !== undefined &&
+      p.preopenShadow !== null &&
+      p.preopenShadow !== "pending 0" // nothing collected yet: no line (the stored rows show a missing feed)
+    ) {
+      out(`arena-preopen-shadow ${market} ${d}: trial=${p.preopenShadow}`);
+    }
     if (p.noPicksLine !== null) {
       out(
         `arena-picks ${market} ${d}: no_picks blocked=${JSON.stringify(p.blocked)} ${p.noPicksLine}`,
