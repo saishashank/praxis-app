@@ -10,6 +10,7 @@ import type { CalendarRow } from "@/lib/data/calendar";
 import { isTradingDay } from "@/lib/data/calendar";
 import { generatePicks, type ExistingPick, type SkipTally } from "./generate";
 import { loadPickInputs } from "./inputs";
+import { loadRegimeLabel } from "./regimeLoad";
 import { countBlocks, noPicksSentence, type BlockCounts } from "./noPicks";
 import { writePicks } from "./store";
 import { loadShortlistInputs } from "./shortlistLoad";
@@ -31,6 +32,11 @@ export type PicksNightResult = {
   readonly candidateMeasures: number;
   readonly tracking: TrackSummary;
   readonly checks: CheckSummary;
+  /**
+   * D-1866: the market regime label the night's sizes used (RISK-OFF halves trend and breakout picks);
+   * null when no regime row was found, which is recorded here and never blocks the night.
+   */
+  readonly regime?: string | null;
   /** D-1856: on a dated rerun, the published picks kept and the strategy picks added after them. */
   readonly appended?: {
     readonly kept: number;
@@ -108,6 +114,13 @@ export async function runPicksNight(
     params: o.params,
     calendar: o.calendar,
   });
+  // D-1866: the regime known at the cut-off (the row for D or the latest before it); missing = full size
+  let regime: string | null = null;
+  try {
+    regime = await loadRegimeLabel(db, o.market, o.d);
+  } catch {
+    regime = null;
+  }
   if (o.appendAfterPublished === true) {
     const existing = await loadPublished(db, o.market, o.d);
     const skipped: SkipTally = {};
@@ -121,6 +134,7 @@ export async function runPicksNight(
         universe,
         createdAt: o.now,
         existing,
+        regime,
       },
       undefined,
       skipped,
@@ -135,6 +149,7 @@ export async function runPicksNight(
       noPicksLine: null,
       tracking,
       checks,
+      regime,
       appended: {
         kept: [...existing.values()].reduce((n, l) => n + l.length, 0),
         added: published,
@@ -178,6 +193,7 @@ export async function runPicksNight(
       picks: o.params.picks,
       universe,
       createdAt: o.now,
+      regime,
     },
     { inputs: candidates, perProfile: candidates.length },
   );
@@ -200,5 +216,6 @@ export async function runPicksNight(
     noPicksLine,
     tracking,
     checks,
+    regime,
   };
 }

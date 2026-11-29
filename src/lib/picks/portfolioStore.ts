@@ -29,6 +29,7 @@ import {
   profileParams,
   type MyProfileName,
 } from "./portfolioConfig";
+import { loadRegimeRows } from "./regimeLoad";
 import { strategyNames } from "./portfolioWords";
 import { pickActions } from "./track";
 import { trialVerdict, unprovenAllowed, type TrialResult } from "./unprovenTrial";
@@ -197,6 +198,8 @@ export async function runPickPortfolio(
       ),
     );
   }
+  // D-1866: the market regime of the window (one bounded query); a missing row leaves buys unchanged
+  const regimeRows = await loadRegimeRows(db, o.market, from, o.d);
   const confirmed = await loadConfirmedActions(db, o.market, o.d);
   const actions = new Map(codes.map((c) => [c, pickActions(confirmed, c, firstD)]));
   const costProfile = getCostProfile(settings.costProfile);
@@ -212,6 +215,7 @@ export async function runPickPortfolio(
         actions,
         advMicro,
         asOfD: o.d,
+        regimeRows,
       },
       {
         seedMicro: BigInt(settings.seedAud) * MICRO,

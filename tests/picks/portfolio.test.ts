@@ -90,6 +90,7 @@ type Extra = {
   p?: Partial<PortfolioParams>;
   profile?: Partial<ProfileParams>;
   asOfD?: string;
+  regimeRows?: { d: string; state: string }[];
 };
 const run = (picks: PortfolioPick[], barsBy: Record<string, DatedBar[]>, x: Extra = {}) =>
   simulatePortfolio(
@@ -101,6 +102,7 @@ const run = (picks: PortfolioPick[], barsBy: Record<string, DatedBar[]>, x: Extr
       closeSignals: new Map(Object.entries(x.close ?? {}).map(([k, v]) => [k, new Set(v)])),
       advMicro: new Map(),
       asOfD: x.asOfD ?? DAYS[last]!,
+      regimeRows: x.regimeRows,
     },
     { ...P, ...x.p, profile: { ...PROFILE, ...x.profile } },
   );
@@ -568,5 +570,52 @@ describe("determinism and the record", () => {
     expect(() =>
       run([pick({ code: "ZZA" })], { ZZA: flat() }, { profile: { holdings: 0 } }),
     ).toThrow(RangeError);
+  });
+});
+
+describe("risk-off halves the trend and breakout buys (D-1866)", () => {
+  const OFF = [{ d: DAYS[0]!, state: "RISK-OFF" }]; // known before the buy session DAYS[1]
+  const LOOSE = { costMaxPpm: 50_000 }; // a half-size parcel of A$120 must pass the cost limit
+  const qty = (picks: PortfolioPick[], x: Extra) =>
+    buys(run(picks, Object.fromEntries(picks.map((k) => [k.code, flat()])), x)).map((t) => t.qty);
+
+  it("halves an SL and an F1 buy on a RISK-OFF session and says so; other strategies are unchanged", () => {
+    expect(qty([pick({ code: "ZZA", strategy: "SL" })], {})).toEqual([25n]);
+    expect(qty([pick({ code: "ZZA", strategy: "SL" })], { regimeRows: OFF, p: LOOSE })).toEqual([
+      12n,
+    ]);
+    expect(qty([pick({ code: "ZZA", strategy: "F1" })], { regimeRows: OFF, p: LOOSE })).toEqual([
+      12n,
+    ]);
+    expect(qty([pick({ code: "ZZA", strategy: "F2" })], { regimeRows: OFF, p: LOOSE })).toEqual([
+      25n,
+    ]);
+    const r = run(
+      [pick({ code: "ZZA", strategy: "SL" })],
+      { ZZA: flat() },
+      { regimeRows: OFF, p: LOOSE },
+    );
+    expect(buys(r)[0]!.words).toContain("The market was risk-off, so half the usual size.");
+    expect(buys(run([pick({ code: "ZZA" })], { ZZA: flat() }))[0]!.words).not.toContain("risk-off");
+  });
+
+  it("halves only the buys on RISK-OFF sessions", () => {
+    const rows = [
+      { d: DAYS[0]!, state: "RISK-OFF" },
+      { d: DAYS[2]!, state: "NEUTRAL" },
+    ];
+    const picks = [
+      pick({ code: "ZZA", strategy: "SL" }),
+      pick({ code: "ZZB", strategy: "SL", pubD: DAYS[2]!, entryD: DAYS[3]! }),
+    ];
+    expect(qty(picks, { regimeRows: rows, p: LOOSE })).toEqual([12n, 24n]);
+  });
+
+  it("a missing regime, or one dated on or after the buy session (no look-ahead), changes nothing", () => {
+    const sl = [pick({ code: "ZZA", strategy: "SL" })];
+    expect(qty(sl, { regimeRows: [] })).toEqual([25n]);
+    expect(qty(sl, { regimeRows: [{ d: DAYS[1]!, state: "RISK-OFF" }] })).toEqual([25n]);
+    expect(qty(sl, { regimeRows: [{ d: DAYS[2]!, state: "RISK-OFF" }] })).toEqual([25n]);
+    expect(qty(sl, { regimeRows: [{ d: DAYS[0]!, state: "unknown" }] })).toEqual([25n]);
   });
 });

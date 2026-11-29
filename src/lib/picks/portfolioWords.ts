@@ -48,9 +48,12 @@ export function buyWords(
   sizePpm: number,
   targetPpm: number,
   p: WordsParams,
+  /** D-1866: the budget was halved because the market was risk-off. */
+  halved = false,
 ): string {
   const name = p.names[strategy];
-  return `Bought as a ${name} pick: ${pct(sizePpm)} of the money (${name}'s share is ${pct(targetPpm)}).`;
+  const base = `Bought as a ${name} pick: ${pct(sizePpm)} of the money (${name}'s share is ${pct(targetPpm)}).`;
+  return halved ? `${base} The market was risk-off, so half the usual size.` : base;
 }
 
 export type ExitKind =

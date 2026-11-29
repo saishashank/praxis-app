@@ -167,7 +167,13 @@ function selectOn(all: readonly Series[], d: string, take: number): Setup[] {
     .slice(0, take);
 }
 
-type Outcome = { netPpm: number; hold: number; dropPpm: number };
+type Outcome = {
+  netPpm: number;
+  hold: number;
+  dropPpm: number;
+  /** D-1866: the stop's distance below the buy price, ppm of the buy price (null when not positive). */
+  stopPpm: number | null;
+};
 
 /** One evidence trade: buy at the next open (if at or below the buy limit), stop or time limit. */
 function replayTrade(
@@ -195,12 +201,21 @@ function replayTrade(
           : k === i + TIME_LIMIT
             ? b.closeMicro
             : null;
-    if (out !== null) return net(buy, out, k - i, low, profile);
+    if (out !== null) {
+      const stopPpm = buy > x.stopMicro ? Number(((buy - x.stopMicro) * BigInt(PPM)) / buy) : null; // money-float-ok: ppm of exact micro amounts
+      return { ...net(buy, out, k - i, low, profile), stopPpm };
+    }
   }
   return null; // still open at D: not counted
 }
 
-function net(buy: bigint, sell: bigint, hold: number, low: bigint, profile: CostProfile): Outcome {
+function net(
+  buy: bigint,
+  sell: bigint,
+  hold: number,
+  low: bigint,
+  profile: CostProfile,
+): Omit<Outcome, "stopPpm"> {
   const qty = NOTIONAL_MICRO / buy || 1n;
   const cost = qty * buy + feeFor(profile, qty * buy, "buy", { quantity: qty });
   const back = qty * sell - feeFor(profile, qty * sell, "sell", { quantity: qty });
@@ -213,6 +228,45 @@ function net(buy: bigint, sell: bigint, hold: number, low: bigint, profile: Cost
 
 const pct = (xs: number[], q: number): number =>
   xs[Math.min(xs.length - 1, Math.floor(q * (xs.length - 1)))]!;
+
+/** D-1866: one finished evidence trade of the shortlist rule with the day it was decided (validation only). */
+export type EvidenceTrade = {
+  /** The decision day (the close the rule picked on). */
+  readonly d: string;
+  readonly code: string;
+  readonly netPpm: number;
+  readonly hold: number;
+  readonly dropPpm: number;
+  /** Stop distance below the buy price, ppm; null when not positive. */
+  readonly stopPpm: number | null;
+};
+
+/**
+ * D-1866: every finished evidence trade of rule SL.v1 over the bars, with its decision day, built as the
+ * nightly evidence builds them (same selection, same trade replay), cut at `lastD`: no trade still open at
+ * `lastD` is counted. Decision days are those before `lastD`. Pure; used by the regime split validation.
+ */
+export function shortlistEvidence(
+  codes: readonly ShortlistCode[],
+  o: {
+    readonly costProfile: CostProfile;
+    readonly advMicro: ReadonlyMap<string, bigint>;
+    readonly lastD: string;
+  },
+): EvidenceTrade[] {
+  const all = codes.map(series);
+  const days = [...new Set(codes.flatMap((c) => c.bars.map((b) => b.d)))]
+    .filter((d) => d < o.lastD)
+    .sort();
+  const out: EvidenceTrade[] = [];
+  for (const d of days) {
+    for (const x of selectOn(all, d, TAKE_PER_DAY)) {
+      const r = replayTrade(x, o.costProfile, o.advMicro.get(x.s.code) ?? 0n, o.lastD);
+      if (r !== null) out.push({ d, code: x.s.code, ...r });
+    }
+  }
+  return out;
+}
 
 export type ShortlistOptions = {
   readonly d: string;

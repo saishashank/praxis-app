@@ -10,9 +10,10 @@
 // time frame = their median holding time, size = the smaller of the profile cap and the risk cap.
 import { slippageFill } from "@/lib/arena/slippage";
 import { addDays, isTradingDay, type CalendarRow } from "@/lib/data/calendar";
-import { divCeil, divFloor, parseRational } from "@/lib/money/rational";
+import { divCeil, divFloor, parseRational, type Rational } from "@/lib/money/rational";
 import type { PicksParams } from "@/lib/agents/params";
 import { canonicalJson, sha256Hex } from "./canonical";
+import { isMomentumPick, momentumScale, RISK_OFF_BASED_ON } from "./momentumScale";
 import { firstBlock, type BlockReason } from "./noPicks";
 import type { Pick, PickInput, Tier, UniverseCode } from "./types";
 
@@ -129,6 +130,12 @@ export type GenerateContext = {
    * as taken. The published picks themselves are never produced again, so never changed.
    */
   readonly existing?: ReadonlyMap<string, readonly ExistingPick[]>;
+  /**
+   * D-1866: the market regime label known at the night's cut-off (regime_daily: the row for D or the latest
+   * row before it). RISK-OFF halves the size of the trend and breakout picks (SL rules, family F1). Absent,
+   * null or any other label leaves every size as it was.
+   */
+  readonly regime?: string | null;
 };
 
 /** D-1856: one published pick of the session (rank, company, family). */
@@ -332,11 +339,19 @@ export function sizeForAmount(
   caps: { amountMicro: bigint; maxPct: string; riskPct: string },
   buyMax: bigint,
   perShareRisk: bigint,
+  /** D-1866: a rational scale on both caps (1/2 on a RISK-OFF night for the momentum picks); default 1. */
+  scale: Rational = { num: 1n, den: 1n },
 ): { size: bigint; risk: bigint } | null {
   const maxPct = parseRational(caps.maxPct);
   const riskPct = parseRational(caps.riskPct);
-  const sizeCap = divFloor(caps.amountMicro * maxPct.num, maxPct.den * PERCENT);
-  const riskBudget = divFloor(caps.amountMicro * riskPct.num, riskPct.den * PERCENT);
+  const sizeCap = divFloor(
+    caps.amountMicro * maxPct.num * scale.num,
+    maxPct.den * PERCENT * scale.den,
+  );
+  const riskBudget = divFloor(
+    caps.amountMicro * riskPct.num * scale.num,
+    riskPct.den * PERCENT * scale.den,
+  );
   const sizeByRisk = divFloor(riskBudget * buyMax, perShareRisk);
   const size = sizeCap < sizeByRisk ? sizeCap : sizeByRisk;
   if (size <= 0n) return null;
@@ -365,7 +380,10 @@ function build(
       : un!.aimMicro;
   const perShareRisk = buyMax - stop;
   if (perShareRisk <= 0n || aimRaw <= ref) return null;
-  const sized = sizeForAmount(caps, buyMax, perShareRisk);
+  // D-1866: a RISK-OFF market halves the size cap and the risk budget of the trend and breakout picks
+  const scale = isMomentumPick(inp.family, inp.ruleVersion) ? momentumScale(ctx.regime) : null;
+  const halved = scale !== null && scale.num !== scale.den;
+  const sized = sizeForAmount(caps, buyMax, perShareRisk, scale ?? undefined);
   if (sized === null) return null;
   const { size, risk } = sized;
   const base = {
@@ -396,7 +414,9 @@ function build(
     sizeMicro: size,
     riskMicro: risk,
     factors: inp.factors,
-    basedOn: inp.basedOn.slice(0, BASED_ON_MAX),
+    basedOn: halved
+      ? [...inp.basedOn.slice(0, BASED_ON_MAX - 1), RISK_OFF_BASED_ON]
+      : inp.basedOn.slice(0, BASED_ON_MAX),
   };
   const pickSha = sha256Hex(canonicalJson(pickContent(base)));
   return {
