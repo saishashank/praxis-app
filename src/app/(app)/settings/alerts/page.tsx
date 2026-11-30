@@ -62,6 +62,13 @@ export default async function AlertSettingsPage() {
               : "Information only: you manage your own stop with your broker."
           }
         />
+        <Select
+          name="preopen_digest"
+          label={ALERT_SETTING_WORDS.preopen}
+          value={s.preopenDigest}
+          options={ON_OFF}
+          hint="Off unless you turn it on. One e-mail before the open: the picks still waiting to be bought, and price-sensitive announcements since the cut-off on stocks you watch. It counts toward the daily e-mail limit."
+        />
         <p data-testid="daily-cap" className="m-0 text-sm">
           {ALERT_SETTING_WORDS.cap}:{" "}
           <strong>{s.dailyCap === null ? "not available" : s.dailyCap}</strong> (set by the Owner in

@@ -254,6 +254,50 @@ describe("outcomes from the ledger (D-1422)", () => {
     expect(out.unsettled).toBe(2);
     expect(out.lateExit).toBe(1);
   });
+
+  it("D-1870: leaves out settled signals the judge model's cut-off does not clear, and names the model and its cut-off", async () => {
+    const specs: Spec[] = [
+      { night: 0, rating: "approve", net: 200 }, // 2026-01: after the 2024-06 cut-off: counts
+      { night: 0, rating: "reject", net: -50 },
+      { night: 1, rating: "approve", net: 999, d: "2024-06-28" }, // inside the cut-off month: does not count
+      { night: 1, rating: "reject", net: -999, d: "2024-06-28" },
+      { night: 2, rating: "approve", net: 777, d: "2024-07-01" }, // the day after the cut-off month: counts
+      { night: 3, rating: "reject", net: 5, judge: "zz-not-in-roster" }, // no cut-off can be found: does not count
+    ];
+    const db = await build(specs);
+    const out = await readOutcomes(db, { market: "AU", trialId: TRIAL, horizonSessions: 5 });
+    expect(out.settled.map((s) => [s.rating, s.netPpm])).toEqual([
+      ["approve", 777],
+      ["approve", 200],
+      ["reject", -50],
+    ]);
+    expect(out.uncounted).toBe(3);
+    expect(out.models).toEqual([
+      {
+        modelId: "openai/gpt-oss-120b",
+        cutoff: "2024-06",
+        reason: "after_cutoff",
+        kept: 3,
+        dropped: 2,
+      },
+      { modelId: "zz-not-in-roster", cutoff: null, reason: "not_in_roster", kept: 0, dropped: 1 },
+    ]);
+  });
+
+  it("D-1870: the stored interim result carries the uncounted figure and each judge model with its cut-off", async () => {
+    const db = await build(
+      [...winning(3), { night: 4, rating: "approve", net: 1, d: "2024-06-03" }],
+      { frozen: frozenSmall },
+    );
+    await switchOn(db);
+    await trialNight(db, stepOpts(dayOf(3)));
+    const interim = (await results(db)).find((r) => String(r.kind) === "interim")!;
+    const stats = JSON.parse(String(interim.stats_json)) as Record<string, unknown>;
+    expect(stats.uncounted).toBe(1);
+    expect(stats.lookahead).toEqual([
+      { model: "openai/gpt-oss-120b", cutoff: "2024-06", kept: 9, dropped: 1 },
+    ]);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

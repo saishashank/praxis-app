@@ -1,7 +1,8 @@
 // D-950 "My portfolio" (Owner 2026-11-11, replaces D-913 "Follow the picks"): three practice
 // portfolios, one per risk profile, each starting with the same practice money, that buy from the
 // picks of EVERY strategy (the families and the nightly shortlist) and share the money between the
-// strategies by their evidence (./allocation.ts, D-951).
+// strategies by their evidence (./allocation.ts, D-951; D-1864: the shares always add up to 100 %, a weak record
+// or the cap only moves money between strategies, so cash is what the buys cannot use).
 //
 //   Buy   a pick on the day its paper trade is bought (the pick tracking's entry day and fill,
 //         ./track.ts), when its strategy still has room in its share: the strategies of the day go
@@ -40,6 +41,7 @@ import {
   type AllocationProfile,
   type StrategyKey,
 } from "./allocation";
+import { momentumScale, regimeAsOf, RISK_OFF_LABEL, type RegimeRow } from "./momentumScale";
 import {
   buyWords,
   exitWords,
@@ -127,6 +129,12 @@ export type PortfolioInput = {
   readonly advMicro: ReadonlyMap<string, Micro>;
   /** The night: nothing after it is used. */
   readonly asOfD: string;
+  /**
+   * D-1866: the stored market regime rows (date, label), oldest first. A buy of the trend and breakout
+   * strategies (SL, F1) on a session whose latest regime row BEFORE that session says RISK-OFF has its
+   * budget halved. No row, or no rows, leaves every budget as it was.
+   */
+  readonly regimeRows?: readonly RegimeRow[];
 };
 
 export type PortfolioTrade = {
@@ -258,6 +266,7 @@ export function simulatePortfolio(input: PortfolioInput, p: PortfolioParams): Po
     barAt.set(code, m);
   }
   const sessions = [...sessionSet].sort(cmp);
+  const regimeRows = input.regimeRows;
   const entriesOn = new Map<string, PortfolioPick[]>();
   const pickedOn = new Map<string, PortfolioPick[]>(); // by `${code}|${pubD}`
   for (const k of picks) {
@@ -497,7 +506,19 @@ export function simulatePortfolio(input: PortfolioInput, p: PortfolioParams): Po
       }
       const cap = k.tier === "U3" ? prof.smallStockCapPpm : prof.stockCapPpm;
       const risk = divFloor(v * BigInt(prof.riskPpm) * entry, BIG_PPM * (entry - k.stopMicro));
-      const budget = min(room, divFloor(v, BigInt(prof.holdings)), part(v, cap), risk, cash);
+      let budget = min(room, divFloor(v, BigInt(prof.holdings)), part(v, cap), risk, cash);
+      // D-1866: a risk-off market (known at the previous close) halves the trend and breakout budgets
+      const halved =
+        (k.strategy === "SL" || k.strategy === "F1") &&
+        regimeRows !== undefined &&
+        (() => {
+          const sc = momentumScale(regimeAsOf(regimeRows, d, true));
+          return sc.num !== sc.den;
+        })();
+      if (halved) {
+        const scale = momentumScale(RISK_OFF_LABEL);
+        budget = divFloor(budget * scale.num, scale.den);
+      }
       let qty = divFloor(budget, entry);
       let fee = qty > 0n ? feeFor(p.costProfile, qty * entry, "buy", { quantity: qty }) : 0n;
       while (qty > 0n && qty * entry + fee > cash) {
@@ -550,7 +571,7 @@ export function simulatePortfolio(input: PortfolioInput, p: PortfolioParams): Po
         netMicro: null,
         reason: "pick",
         closes: false,
-        words: buyWords(k.strategy, ppmOf(amount, v), target, p),
+        words: buyWords(k.strategy, ppmOf(amount, v), target, p, halved),
       });
       // the buy session's own range can already reach the stop or the aim (as the pick tracking)
       if (!exitOnBar(pos, d, at.bar)) open.push(pos);

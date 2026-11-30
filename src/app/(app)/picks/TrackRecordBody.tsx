@@ -22,7 +22,14 @@ import {
   POSITION_WORDS,
   profileRules,
   profileSentence,
+  SCOREBOARD_CAPPED,
+  SCOREBOARD_TITLE,
+  scoreboardCounts,
+  scoreboardIntro,
+  scoreboardVsLine,
   trackStateText,
+  UNPROVEN_TAG,
+  UNPROVEN_TAG_HELP,
   VS_MARKET_CAPTION,
   VS_MARKET_HELP,
   vsMarketRowText,
@@ -107,7 +114,24 @@ export async function TrackRecordBody({
   );
   const columns: Column<TrackRow>[] = [
     { key: "when", header: "Published", cell: (r) => (model.masked ? r.d : formatDay(r.d)) },
-    { key: "stock", header: "Stock", cell: (r) => r.stock },
+    {
+      key: "stock",
+      header: "Stock",
+      cell: (r) => (
+        <>
+          {r.stock}
+          {r.unproven ? (
+            <span
+              className="ml-1 italic text-text-muted"
+              title={UNPROVEN_TAG_HELP}
+              data-testid="unproven-tag"
+            >
+              {UNPROVEN_TAG}
+            </span>
+          ) : null}
+        </>
+      ),
+    },
     {
       key: "levels",
       header: "Buy up to / stop / aim (as published)",
@@ -149,6 +173,33 @@ export async function TrackRecordBody({
 
       {model.success ? (
         <SuccessStrip success={model.success} profile={model.profile} linkToRecord={false} />
+      ) : null}
+
+      {model.rows.length > 0 ? (
+        <section
+          aria-label={SCOREBOARD_TITLE}
+          data-testid="scoreboard"
+          className="min-w-0 rounded-lg border border-border bg-surface p-3 text-sm"
+        >
+          <p className="m-0 font-semibold break-words" data-testid="scoreboard-intro">
+            {scoreboardIntro(model.scoreboard, model.scoreboard.since, model.masked)}
+          </p>
+          <p className="m-0 mt-1" data-testid="scoreboard-counts">
+            {scoreboardCounts(model.scoreboard)}
+          </p>
+          <p className="m-0 mt-1" data-testid="scoreboard-vs">
+            {scoreboardVsLine(model.scoreboard)}
+          </p>
+          {model.scoreboard.unproven > 0 ? (
+            <p className="m-0 mt-1 text-text-muted" data-testid="scoreboard-unproven">
+              {model.scoreboard.unproven} of them {model.scoreboard.unproven === 1 ? "is" : "are"}{" "}
+              marked {UNPROVEN_TAG}: {UNPROVEN_TAG_HELP}.
+            </p>
+          ) : null}
+          {model.scoreboard.capped ? (
+            <p className="m-0 mt-1 text-text-muted">{SCOREBOARD_CAPPED}</p>
+          ) : null}
+        </section>
       ) : null}
 
       {model.vsMarket ? (

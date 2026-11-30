@@ -65,7 +65,7 @@ const ROW: Record<string, (m: string) => string> = {
 describe("0041_m21_owner_tools", () => {
   it("is migration 41 and its generated guard region is current", async () => {
     const ms = await loadMigrations(MIGRATIONS("main"));
-    expect(ms).toHaveLength(43);
+    expect(ms.length).toBeGreaterThanOrEqual(43);
     expect(ms[40]).toMatchObject({ version: 41, name: "m21_owner_tools" });
     const text = readFileSync(M21_MIGRATION_PATH, "utf8");
     expect(regionOf(text, M21_REGION)).toBe(renderM21Region());
@@ -367,11 +367,11 @@ describe("0041_m21_owner_tools", () => {
     const ms = await loadMigrations(MIGRATIONS("main"));
     await migrateUp(d2, ms);
     const after = await schemaOf(d2);
-    expect(await migrateDown(d2, ms, 3)).toEqual({ rolledBack: 3, version: 40 });
+    expect(await migrateDown(d2, ms, 4)).toEqual({ rolledBack: 4, version: 40 });
     const names = (await schemaOf(d2)).join("\n");
     for (const t of ALL_NEW) expect(names).not.toContain(`table:${t}:`);
     expect(names).not.toContain("owner_trade");
-    expect(await migrateUp(d2, ms)).toEqual({ applied: 3, version: 43 });
+    expect(await migrateUp(d2, ms)).toEqual({ applied: 4, version: 44 });
     expect(await schemaOf(d2)).toEqual(after);
   });
 });

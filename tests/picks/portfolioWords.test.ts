@@ -144,7 +144,9 @@ describe("sentences", () => {
         ],
         W,
       ),
-    ).toContain("Good company, good news has no holding or pick now; its money waits as cash.");
+    ).toContain(
+      "Good company, good news has no holding or pick now; its share goes to the other strategies.",
+    );
     const more = splitWords(
       [row("F1", 400_000, { n: 12, mean: 0.031, capped: true }), row("F2", 200_000)],
       400_000,
@@ -155,7 +157,7 @@ describe("sentences", () => {
       W,
     );
     expect(more).toContain(
-      "More for Follow the trend: 12 finished picks averaging +3.1% after costs; capped at 40%.",
+      "More for Follow the trend: 12 finished picks averaging +3.1% after costs; its share is held to 40% by the cap, the rest goes to the other strategies.",
     );
     const less = splitWords(
       [row("F1", 100_000, { n: 1, mean: -0.05, weak: true })],
@@ -164,7 +166,7 @@ describe("sentences", () => {
       W,
     );
     expect(less).toContain(
-      "Less for Follow the trend: 1 finished pick averaging -5.0% after costs; part kept as cash while its record is a loss.",
+      "Less for Follow the trend: 1 finished pick averaging -5.0% after costs; a smaller share while its record is a loss, the rest goes to the other strategies.",
     );
     expect(
       splitWords([row("F1", 400_000)], 600_000, [{ strategy: "F1", targetPpm: 400_000 }], W),

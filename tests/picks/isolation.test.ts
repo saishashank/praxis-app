@@ -95,6 +95,14 @@ describe("picks are never read by ranking or sizing", () => {
       // D-1062 (O-84): the pick scorecard replays the nightly picks on past data as a report; it is
       // outside the trading folders and writes only its own two tables and one report-only look.
       f.startsWith("src/lib/scorecard/") ||
+      // D-1867, D-1868: the universe score and the shadow ML ranker are derived data: they read the session helper and the
+      // bar types of the picks folder and the SL pick codes for a report, and write only their own table and run_record rows.
+      f.startsWith("src/lib/scores/") ||
+      // D-1869: the pre-open shadow trial reads the session helper of the picks folder (the 5th-session rule) and writes
+      // only run_record rows; it publishes no pick, order, alert or email.
+      f.startsWith("src/lib/preopenShadow/") ||
+      // D-1872: the announcement-tone shadow trial reads the same session helper and bar types and writes only run_record rows.
+      f.startsWith("src/lib/sentiment/") ||
       f.startsWith("src/app/");
     expect(importers.filter((f) => !allowed(f))).toEqual([]);
     // and the review import exists, so this guard is not vacuous

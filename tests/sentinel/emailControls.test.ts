@@ -1000,7 +1000,7 @@ describe("the actions (Owner guard, form parsing, server-side item state)", () =
               id: "security",
               items: [
                 { key: "red_one", state: "down" },
-                { key: "amber_one", state: "attention", deadline_d: "2026-12-01" },
+                { key: "amber_one", state: "attention", deadline_d: "2099-12-01" },
                 { key: "soon_one", state: "attention", deadline_d: "2026-10-30" },
               ],
             },

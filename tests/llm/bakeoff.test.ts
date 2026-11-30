@@ -151,6 +151,60 @@ describe("scoring maths", () => {
   });
 });
 
+describe("D-1870: golden items built from a real dated event", () => {
+  const runDated = async (asOfs: readonly string[], model = "openai/gpt-oss-120b") => {
+    const dated = items.map((it, i) => (i < asOfs.length ? { ...it, asOf: asOfs[i]! } : it));
+    return runBakeoff({
+      runId: "run-d",
+      date: "2026-10-20",
+      items: dated,
+      candidates: [
+        {
+          provider: createOracleProvider(dated, { id: "groq", model }),
+          trainsOnPromptsCheckedD: "2026-10-01",
+        },
+      ],
+      mode: "mock",
+      now: NOW,
+    });
+  };
+
+  it("an item dated after the model's cut-off counts: the candidate can still pass and the report names the cut-off", async () => {
+    const r = await runDated(["2024-07-01", "2025-03-03"]);
+    expect(r.results[0]!.lookahead).toEqual({ cutoff: "2024-06", dated: 2, notCounted: 0 });
+    expect(r.results[0]!.passes).toBe(true);
+    expect(r.report).toContain(
+      "Look-ahead guard (D-1870): cut-off 2024-06; 2 dated items, 0 not after the cut-off",
+    );
+  });
+
+  it("an item dated on or before the cut-off month cannot pass, however well the model answers (it may remember it)", async () => {
+    const r = await runDated(["2024-06-30", "2025-03-03"]);
+    expect(r.results[0]!.lookahead).toEqual({ cutoff: "2024-06", dated: 2, notCounted: 1 });
+    expect(r.results[0]!.thresholdsMet).toBe(true);
+    expect(r.results[0]!.passes).toBe(false);
+    expect(Object.values(r.results[0]!.roleVerdicts).every((v) => v === false)).toBe(true);
+    expect(r.report).toContain("1 not after the cut-off (cannot pass)");
+  });
+
+  it("a dated item with no recorded cut-off cannot pass; an undated golden set is untouched", async () => {
+    const r = await runDated(["2026-09-01"], "qwen/qwen3.8-27b");
+    expect(r.results[0]!.lookahead).toEqual({ cutoff: null, dated: 1, notCounted: 1 });
+    expect(r.results[0]!.passes).toBe(false);
+    const none = await run();
+    expect(none.results[0]!.lookahead).toEqual({ cutoff: null, dated: 0, notCounted: 0 });
+    expect(none.report).not.toContain("Look-ahead guard");
+  });
+
+  it("asOf must be a date, and is part of the golden hash only when present", () => {
+    expect(() => parseGolden([[{ ...items[0]!, asOf: "last spring" }]])).toThrow(/asOf/);
+    expect(goldenSha(parseGolden([[items[0]!]]))).toBe(goldenSha([items[0]!]));
+    expect(goldenSha(parseGolden([[{ ...items[0]!, asOf: "2025-01-02" }]]))).not.toBe(
+      goldenSha([items[0]!]),
+    );
+  });
+});
+
 describe("runner with a perfect fake provider", () => {
   it("passes every category and the overall row", async () => {
     const r = await run();

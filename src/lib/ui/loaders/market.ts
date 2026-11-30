@@ -33,6 +33,7 @@ import {
   readLatestQuotes,
 } from "@/lib/data/quotes/latest";
 import { soft } from "./common";
+import { loadScoreColumn, type ScoreStatus } from "./score";
 
 const MEMO_MS = 600_000; // threshold-ok: design 2.9, 10-minute ceiling
 const UNIVERSE_ROWS = 5000; // threshold-ok: bounded read of one day of bars
@@ -374,6 +375,8 @@ export type MarketRow = {
    * (and always for a masked viewer). No request is made for it.
    */
   live: { price: MoneyView; changePpm: number; at: string } | null;
+  /** D-1867: the Praxis score (0-100) of the latest scored night and whether its forward check has passed; absent = none. */
+  score?: { value: number; status: ScoreStatus } | null;
 };
 export type SectorRow = { sector: string; count: number; avgChangePpm: number };
 /** One page of a list. */
@@ -507,6 +510,7 @@ export async function loadMarket(env: LoaderEnv, q: MarketQuery): Promise<Market
     all: pageOf(filtered, q.page, pageSize),
   };
   if (!masked) await withLive(env, day.d, Object.values(lists));
+  if (!masked) await withScores(env, Object.values(lists));
   return {
     ...empty,
     state: pool.length === 0 ? "empty" : stale.state === "stale" ? "stale" : "ok",
@@ -537,6 +541,19 @@ async function withLive(env: LoaderEnv, closeD: string, lists: MarketList[]): Pr
       changePpm: quoteChangePpm(q.lastMicro, close, q.prevCloseMicro) ?? 0,
       at: quoteTimeMelbourne(q.quoteAt),
     };
+  }
+}
+
+/** D-1867: attach the latest stored Praxis score of each listed code (one bounded read, codes in chunks of 200). */
+async function withScores(env: LoaderEnv, lists: MarketList[]): Promise<void> {
+  const rows = lists.flatMap((l) => l.rows);
+  const codes = [...new Set(rows.map((r) => r.slug))];
+  if (codes.length === 0) return;
+  const col = await soft(() => loadScoreColumn(env.main, { market: env.market, codes }), null);
+  if (col === null) return;
+  for (const r of rows) {
+    const v = col.scores.get(r.slug);
+    if (v !== undefined) r.score = { value: v, status: col.status };
   }
 }
 

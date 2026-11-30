@@ -98,7 +98,12 @@ describe("POST /api/internal/morning", () => {
     const r = await h(post(body()));
     expect(r.status).toBe(200);
     expect(r.headers.get("cache-control")).toBe("no-store");
-    expect(await r.json()).toEqual({ reminder: "sent", brief: "skipped", reminder_items: 1 });
+    expect(await r.json()).toEqual({
+      reminder: "sent",
+      brief: "skipped",
+      preopen: "skipped:no_auth", // D-1873: no auth database in this fixture
+      reminder_items: 1,
+    });
     expect(mock.outbox).toHaveLength(1);
     const r2 = await h(post(body()));
     expect(await r2.json()).toMatchObject({ reminder: "duplicate" });
@@ -124,9 +129,32 @@ describe("POST /api/internal/morning", () => {
     expect(mock.outbox).toHaveLength(0);
   });
 
+  it("a failing pre-open step never fails the reminder or the brief (D-1873)", async () => {
+    const r = await createMorningHandler({
+      ...deps(),
+      auth: () => {
+        throw new Error("auth database down");
+      },
+    })(post(body()));
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ reminder: "none", preopen: "failed" });
+  });
+
+  it("with an auth database but no opted-in user the pre-open step sends nothing (D-1873)", async () => {
+    const auth = await freshDb("auth");
+    const r = await createMorningHandler({ ...deps(), auth: () => auth })(post(body()));
+    expect(await r.json()).toMatchObject({ preopen: expect.stringMatching(/^skipped:/) });
+    expect(mock.outbox).toHaveLength(0);
+  });
+
   it("all green: 200, no email", async () => {
     const r = await createMorningHandler(deps())(post(body()));
-    expect(await r.json()).toEqual({ reminder: "none", brief: "skipped", reminder_items: 0 });
+    expect(await r.json()).toEqual({
+      reminder: "none",
+      brief: "skipped",
+      preopen: "skipped:no_auth",
+      reminder_items: 0,
+    });
     expect(mock.outbox).toHaveLength(0);
   });
 

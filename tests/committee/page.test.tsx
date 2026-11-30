@@ -171,7 +171,9 @@ describe("a running trial", () => {
     expect(t).toContain("The debate");
     expect(t).toContain("The case for");
     expect(t).toContain("bull: a plain point about the evidence");
-    expect(t).toContain("Models: for zz-bull, against zz-bear, risks zz-bull, judge zz-judge");
+    expect(t).toContain(
+      "Models: for zz-bull, against zz-bear, risks zz-bull, judge openai/gpt-oss-120b",
+    );
     expect(t).toContain("ZZ3X1: Skipped: no model available");
     expect(t).toContain("ZZ4X1: Skipped: out of budget");
     expect(t).toContain("Nothing was rated this night.");

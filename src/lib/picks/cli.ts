@@ -110,6 +110,34 @@ export async function picksMain(
         ` checked=${p.checks.checked} withdrawn=${p.checks.withdrawn} shortlist=${p.shortlist}` +
         ` candidate=${p.candidateMeasures}`,
     );
+    // D-1867: the universe score of the night (no line when it did not run; a failure is reported and never stops the picks)
+    if (p.universeScore === "failed") {
+      out(`arena-score ${market} ${d}: failed`);
+    } else if (p.universeScore !== undefined && p.universeScore !== null) {
+      const u = p.universeScore;
+      out(
+        `arena-score ${market} ${d}: scored=${u.scored} short_history=${u.left.short_history}` +
+          ` price_break=${u.left.price_break} written=${u.written} trial=${u.trial}`,
+      );
+    }
+    // D-1868: the machine-learning ranker in shadow (same rule: a failure is reported, never stops the picks)
+    if (p.mlShadow === "failed") {
+      out(`arena-ml ${market} ${d}: failed`);
+    } else if (p.mlShadow !== undefined && p.mlShadow !== null) {
+      const m = p.mlShadow;
+      out(
+        `arena-ml ${market} ${d}: variant=${m.variant} scored=${m.scored} train_dates=${m.trainDates}` +
+          ` train_rows=${m.trainRows} written=${m.written} trial=${m.trial}`,
+      );
+    }
+    // D-1869: the pre-open shadow pass's forward trial (nothing live reads it)
+    if (
+      p.preopenShadow !== undefined &&
+      p.preopenShadow !== null &&
+      p.preopenShadow !== "pending 0" // nothing collected yet: no line (the stored rows show a missing feed)
+    ) {
+      out(`arena-preopen-shadow ${market} ${d}: trial=${p.preopenShadow}`);
+    }
     if (p.noPicksLine !== null) {
       out(
         `arena-picks ${market} ${d}: no_picks blocked=${JSON.stringify(p.blocked)} ${p.noPicksLine}`,

@@ -11,6 +11,7 @@
 import type { Client } from "@libsql/client";
 import { addDays } from "@/lib/data/calendar";
 import { agreement, type AgreementResult } from "@/lib/labels/agreement";
+import { filterCountedEvidence, modelsForStore, type CountedModel } from "@/lib/llm/lookahead";
 import { goldenCount } from "@/lib/labels/golden";
 import { goldenMin } from "@/lib/labels/store";
 import {
@@ -61,12 +62,20 @@ const MAX_LABELS = 20000; // threshold-ok: a bound on the machine labels read at
 const INDEX_LEAD_DAYS = 10; // threshold-ok: calendar days before the first announcement that the index read starts
 const LOG_MAX = 500; // threshold-ok: an app_log line is cut at 500 characters
 
+/** D-1870: the matured observations that count, how many the look-ahead guard left out, and the label models' cut-offs. */
+export type LabelRead = {
+  readonly obs: LabelObs[];
+  readonly uncounted: number;
+  readonly models: readonly CountedModel[];
+};
+
+/** A reader may return the bare observations (tests, no guard figures) or a LabelRead. */
 export type LabelReader = (
   db: Client,
   market: string,
   kind: LabelKind,
   d: string,
-) => Promise<LabelObs[]>;
+) => Promise<LabelObs[] | LabelRead>;
 
 export type LabelsDeps = {
   readonly io?: LedgerIo;
@@ -91,17 +100,18 @@ export async function firstSessionOfMonth(db: Client, market: string, d: string)
 }
 
 /** The matured, labelled announcements of one kind with their outcomes (the default reader; read only inside the one look). */
-export const dbLabelReader: LabelReader = async (db, market, kind, d) => {
+export const dbLabelReader: LabelReader = async (db, market, kind, d): Promise<LabelRead> => {
+  const none: LabelRead = { obs: [], uncounted: 0, models: [] };
   const cut = await sessionBack(db, market, d, LABEL_HORIZON + 1);
-  if (cut === null) return [];
+  if (cut === null) return none;
   // rows-ok: the newest machine label of each announcement for one kind, grouped by announcement, LIMIT 20000
   const labels = await db.execute({
     sql:
-      "SELECT announcement_id, value, MAX(produced_at) AS p FROM text_label WHERE market = ? AND label_kind = ? " +
+      "SELECT announcement_id, value, model_id, MAX(produced_at) AS p FROM text_label WHERE market = ? AND label_kind = ? " +
       "GROUP BY announcement_id ORDER BY announcement_id LIMIT ?",
     args: [market, kind, MAX_LABELS],
   });
-  type Ev = { session: string; code: string; label: number };
+  type Ev = { session: string; code: string; label: number; model: string };
   const events: Ev[] = [];
   for (const x of labels.rows) {
     const value = LABEL_VALUE[kind][str(x.value)];
@@ -116,9 +126,19 @@ export const dbLabelReader: LabelReader = async (db, market, kind, d) => {
     });
     const row = a.rows[0];
     if (row === undefined || str(row.session_d) > cut) continue;
-    events.push({ session: str(row.session_d), code: str(row.code), label: value });
+    events.push({
+      session: str(row.session_d),
+      code: str(row.code),
+      label: value,
+      model: str(x.model_id),
+    });
   }
-  if (events.length === 0) return [];
+  // D-1870: a label counts only when its model's cut-off is before the announcement it read (the announcement session)
+  const guard = filterCountedEvidence(events, (e) => ({ modelId: e.model, evidenceD: e.session }));
+  events.length = 0;
+  events.push(...guard.kept);
+  if (events.length === 0)
+    return { obs: [], uncounted: guard.dropped.length, models: guard.models };
   const first = events.reduce((m, e) => (e.session < m ? e.session : m), events[0]!.session);
   const idx = await indexFrom(db, market, addDays(first, -INDEX_LEAD_DAYS), d);
   const out: LabelObs[] = [];
@@ -150,7 +170,7 @@ export const dbLabelReader: LabelReader = async (db, market, kind, d) => {
         ar: Math.round(ar * PPM),
       });
   }
-  return out;
+  return { obs: out, uncounted: guard.dropped.length, models: guard.models };
 };
 
 async function ownerLine(db: Client, now: string, message: string): Promise<void> {
@@ -224,7 +244,11 @@ export async function runLabels(
         caller: "labelEval",
         now: o.now,
         compute: async (): Promise<LookComputed> => {
-          const res = evaluateLabel(kind, await reader(db, o.market, kind, o.d));
+          const read = await reader(db, o.market, kind, o.d);
+          const got: LabelRead = Array.isArray(read)
+            ? { obs: read, uncounted: 0, models: [] }
+            : (read as LabelRead);
+          const res = evaluateLabel(kind, got.obs);
           if (res.status === "below_sample") return { status: "below_sample", reason: res.reason };
           const ag = (await agree(db, o.market)).byLabel.find((x) => x.kind === kind);
           const clears = ag?.clears === true;
@@ -242,6 +266,9 @@ export async function runLabels(
               lowerIc: res.lowerIc,
               statistic: res.verdict,
               goldenItems: n,
+              // D-1870: labels left out by the look-ahead guard, and each label model's id and roster cut-off
+              uncounted: got.uncounted,
+              lookahead: modelsForStore(got.models),
               agreementN: ag?.n ?? null,
               agreeShare: ag === undefined ? null : Math.round(ag.rate * 1e6) / 1e6, // threshold-ok: 6 places
               agreementLower: ag === undefined ? null : Math.round(ag.lower * 1e6) / 1e6, // threshold-ok: 6 places

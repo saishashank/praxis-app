@@ -444,6 +444,8 @@ export type AlertSettingsModel = {
   stopHitEmails: "on" | "off";
   /** True while the user never chose it (the config default applies). */
   stopHitIsDefault: boolean;
+  /** D-1873: the opt-in pre-open e-mail; off unless the user chose on. */
+  preopenDigest: "on" | "off";
   picksSort: "chance" | "expected_gain";
   /** True while the user never chose `pick_alerts` (the default applies). */
   alertsIsDefault: boolean;
@@ -485,6 +487,7 @@ export async function loadAlertSettings(env: LoaderEnv): Promise<AlertSettingsMo
     candidateEmails: v.intraday_candidate_emails === "off" ? "off" : "on",
     stopHitEmails: effectiveStopHitEmails(storedStopHit, stopDefault),
     stopHitIsDefault: storedStopHit === null,
+    preopenDigest: v.preopen_digest === "on" ? "on" : "off",
     picksSort: v.picks_sort === "expected_gain" ? "expected_gain" : "chance",
     alertsIsDefault: stored === null,
     dailyCap: cap < 0 ? null : cap,

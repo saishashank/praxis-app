@@ -53,6 +53,8 @@ export const NOT_CONFIG = new Set([
   "PR_BASE_SHA",
   "PUSH_BEFORE_SHA",
   "PRAXIS_COVERAGE_RUN", // timing slack for two tests under coverage (M8 T17), set only by the coverage job
+  "SHARD", // mutation.yml matrix: the shard index and count of scripts/ci/mutation-shard.mjs (D-1865), not configuration
+  "SHARD_COUNT",
   "E2E_WALK", // ci.yml walks lane: the capture folder of e2e/walks.spec.ts (M18 TST-134), not configuration
   "E2E_WALK_ONLY", // ci.yml walks lane: the page filter of e2e/walks.spec.ts
   "E2E_STATES", // ci.yml rich lane: which seeded states to load (M18 TST-135), not configuration

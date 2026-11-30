@@ -5,6 +5,7 @@
 // left out (the ledger holds no mark at the horizon, and none is invented here). Read-only, one bounded statement for the
 // ratings and one for the calendar. Money is exact (bigint micro amounts); only the final ppm integer leaves.
 import { sessionsBetween, type CalendarRow } from "@/lib/data/calendar";
+import { filterCountedEvidence, type CountedModel } from "@/lib/llm/lookahead";
 import type { Exec } from "./store";
 
 export type RatedOutcome = {
@@ -23,6 +24,13 @@ export type OutcomeRead = {
   unsettled: number;
   /** Rated signals whose family exit came after the horizon. */
   lateExit: number;
+  /**
+   * D-1870: settled signals left out because the judge model's cut-off does not clear the rating day (the evidence dated on
+   * or before the last day of the cut-off month, no recorded cut-off, or a model that is not in the roster).
+   */
+  uncounted: number;
+  /** Per judge model: its roster cut-off and how many settled signals counted or did not (name order). */
+  models: CountedModel[];
 };
 
 const PPM = 1_000_000n; // threshold-ok: parts per million
@@ -126,5 +134,7 @@ export async function readOutcomes(
       netPpm: netPpmOf(x as Parameters<typeof netPpmOf>[0]),
     });
   }
-  return { settled, unsettled, lateExit };
+  // D-1870: only evidence dated after the judge model's training cut-off counts (the rating day is the evidence's date).
+  const f = filterCountedEvidence(settled, (s) => ({ modelId: s.judgeModel, evidenceD: s.d }));
+  return { settled: f.kept, unsettled, lateExit, uncounted: f.dropped.length, models: f.models };
 }

@@ -161,12 +161,12 @@ describe("meterOf", () => {
 
 async function steelmanWorld(
   db: Client,
-  rows: readonly { lean: "for" | "against"; net: number | null; model: string }[],
+  rows: readonly { lean: "for" | "against"; net: number | null; model: string; d?: string }[],
 ): Promise<void> {
   let i = 0;
   for (const r of rows) {
     i += 1;
-    const d = dayOf(i);
+    const d = r.d ?? dayOf(i);
     const id = `steelman:ZZ${i}:${d}:aaaaaaaa`;
     const value =
       r.lean === "for"
@@ -209,11 +209,11 @@ describe("loadMeters on a database", () => {
   it("steelman: counts settled cases with a net result, leans from the points, versions from the author model", async () => {
     const db = await freshDb("main");
     await steelmanWorld(db, [
-      { lean: "for", net: 300, model: "m1" },
-      { lean: "for", net: 100, model: "m1" },
-      { lean: "against", net: 0, model: "m2" },
-      { lean: "against", net: 100, model: "m2" },
-      { lean: "for", net: null, model: "m1" }, // not settled: not counted
+      { lean: "for", net: 300, model: "openai/gpt-oss-120b" },
+      { lean: "for", net: 100, model: "openai/gpt-oss-120b" },
+      { lean: "against", net: 0, model: "openai/gpt-oss-20b" },
+      { lean: "against", net: 100, model: "openai/gpt-oss-20b" },
+      { lean: "for", net: null, model: "openai/gpt-oss-120b" }, // not settled: not counted
     ]);
     // a settled pick that was missed has no net result: settled but not counted
     await db.execute(
@@ -232,8 +232,47 @@ describe("loadMeters on a database", () => {
       againstN: 2,
     });
     expect(s!.versions).toEqual([
-      { model: "m1", n: 2, liftPpm: null },
-      { model: "m2", n: 2, liftPpm: null },
+      { model: "openai/gpt-oss-120b", n: 2, liftPpm: null },
+      { model: "openai/gpt-oss-20b", n: 2, liftPpm: null },
+    ]);
+  });
+
+  it("D-1870: steelman cases the author model's cut-off does not clear are left out, with the model and its cut-off recorded", async () => {
+    const db = await freshDb("main");
+    await steelmanWorld(db, [
+      { lean: "for", net: 300, model: "openai/gpt-oss-120b" },
+      { lean: "against", net: 100, model: "openai/gpt-oss-120b" },
+      { lean: "for", net: 9000, model: "openai/gpt-oss-120b", d: "2024-06-28" }, // inside the cut-off month
+      { lean: "for", net: 9000, model: "qwen/qwen3.8-27b" }, // no cut-off recorded
+      { lean: "for", net: 9000, model: "zz-unknown" }, // not in the roster
+    ]);
+    const [s] = await loadMeters(db, "AU", 2);
+    expect(s).toMatchObject({ kind: "steelman", settled: 2, uncounted: 3 });
+    expect(s!.guard).toEqual([
+      {
+        modelId: "openai/gpt-oss-120b",
+        cutoff: "2024-06",
+        reason: "after_cutoff",
+        kept: 2,
+        dropped: 1,
+      },
+      { modelId: "qwen/qwen3.8-27b", cutoff: null, reason: "no_cutoff", kept: 0, dropped: 1 },
+      { modelId: "zz-unknown", cutoff: null, reason: "not_in_roster", kept: 0, dropped: 1 },
+    ]);
+  });
+
+  it("D-1870: committee cases come through the trial reader, so a model with no cut-off counts nothing", async () => {
+    const specs = [];
+    for (let i = 0; i < 4; i++) {
+      specs.push({ night: i, rating: "approve" as const, net: 1000, judge: "qwen/qwen3.8-27b" });
+      specs.push({ night: i, rating: "reject" as const, net: 0, judge: "qwen/qwen3.8-27b" });
+    }
+    const db = await build(specs);
+    const [, cm] = await loadMeters(db, "AU", 2);
+    expect(cm).toMatchObject({ kind: "committee", settled: 0, uncounted: 8 });
+    expect(cm!.lift).toBeNull();
+    expect(cm!.guard).toEqual([
+      { modelId: "qwen/qwen3.8-27b", cutoff: null, reason: "no_cutoff", kept: 0, dropped: 8 },
     ]);
   });
 
@@ -244,16 +283,21 @@ describe("loadMeters on a database", () => {
         night: i,
         rating: "approve" as const,
         net: 1000 + i * 10,
-        judge: i < 3 ? "j1" : "j2",
+        judge: i < 3 ? "openai/gpt-oss-120b" : "openai/gpt-oss-20b",
       });
-      specs.push({ night: i, rating: "reject" as const, net: i * 10, judge: i < 3 ? "j1" : "j2" });
-      specs.push({ night: i, rating: "neutral" as const, net: 5000, judge: "j1" });
+      specs.push({
+        night: i,
+        rating: "reject" as const,
+        net: i * 10,
+        judge: i < 3 ? "openai/gpt-oss-120b" : "openai/gpt-oss-20b",
+      });
+      specs.push({ night: i, rating: "neutral" as const, net: 5000, judge: "openai/gpt-oss-120b" });
     }
     const db = await build(specs);
     const [, cm] = await loadMeters(db, "AU", 12);
     expect(cm).toMatchObject({ kind: "committee", settled: 18 });
     // approve mean 1025, reject mean 25: gap 1000
     expect(cm!.lift).toMatchObject({ ppm: 1000, forN: 6, againstN: 6 });
-    expect(cm!.versions.map((v) => v.model)).toEqual(["j1", "j2"]);
+    expect(cm!.versions.map((v) => v.model)).toEqual(["openai/gpt-oss-120b", "openai/gpt-oss-20b"]);
   });
 });

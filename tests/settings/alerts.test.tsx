@@ -86,6 +86,21 @@ describe("Settings > Alerts: the stop-hit e-mail row (EML-043)", () => {
   });
 });
 
+describe("Pre-open e-mail switch (D-1873)", () => {
+  it("is off until the user turns it on; any role may choose; an unknown value is refused", async () => {
+    expect((await loadAlertSettings(envOf(w, "owner"))).preopenDigest).toBe("off");
+    const page = readFileSync("src/app/(app)/settings/alerts/page.tsx", "utf8");
+    expect(page).toContain('name="preopen_digest"');
+    expect(await updateAlertSettingsAction(form({ preopen_digest: "on" }))).toEqual({ ok: true });
+    expect((await loadAlertSettings(envOf(w, "owner"))).preopenDigest).toBe("on");
+    expect(await updateAlertSettingsAction(form({ preopen_digest: "off" }))).toEqual({ ok: true });
+    expect((await loadAlertSettings(envOf(w, "owner"))).preopenDigest).toBe("off");
+    expect(await updateAlertSettingsAction(form({ preopen_digest: "daily" }))).toEqual({
+      error: "invalid",
+    });
+  });
+});
+
 describe("My alerts: the Unmute offer (UXN-322)", () => {
   it("only an alert the user muted can be unmuted; every other clear is final", async () => {
     const base = {

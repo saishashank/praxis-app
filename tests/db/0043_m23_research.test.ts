@@ -71,7 +71,7 @@ const LOOK = (lineage: string, verdict: string, sha = SHA, market = "AU") =>
 describe("0043_m23_research", () => {
   it("is migration 43 and its generated guard region is current", async () => {
     const ms = await loadMigrations(MIGRATIONS("main"));
-    expect(ms).toHaveLength(43);
+    expect(ms.length).toBeGreaterThanOrEqual(43);
     expect(ms[42]).toMatchObject({ version: 43, name: "m23_research" });
     const text = readFileSync(M23_MIGRATION_PATH, "utf8");
     expect(regionOf(text, M23_REGION)).toBe(renderM23Region());
@@ -310,7 +310,7 @@ describe("0043_m23_research", () => {
 
   it("rolls back and comes back identical", async () => {
     const d2 = track(createClient({ url: tempDbUrl() }));
-    const ms = await loadMigrations(MIGRATIONS("main"));
+    const ms = (await loadMigrations(MIGRATIONS("main"))).slice(0, 43); // the tree up to 0043 (later migrations have their own test)
     await migrateUp(d2, ms);
     const after = await schemaOf(d2);
     expect(await migrateDown(d2, ms, 1)).toEqual({ rolledBack: 1, version: 42 });

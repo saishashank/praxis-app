@@ -14,6 +14,7 @@ import {
   readVersions,
   shaOf,
   STATISTIC_TEXT,
+  windowStartProblem,
 } from "@/lib/committee/prereg";
 import { trialMain } from "@/lib/committee/trialCli";
 import { trialNight } from "@/lib/committee/trial";
@@ -71,6 +72,16 @@ describe("the frozen text", () => {
 });
 
 describe("ensurePrereg: version 1 before the first rated night (D-1420)", () => {
+  it("D-1870: refuses a window that starts on or before a roster model's cut-off, and writes nothing", async () => {
+    const db = await build([], { prereg: false });
+    await switchOn(db);
+    expect(windowStartProblem("2024-06-30")).toMatch(/not after the knowledge cut-off/);
+    expect(windowStartProblem("2025-02-01")).toBeNull();
+    const r = await ensurePrereg(db, o("2024-06-30"));
+    expect(r).toEqual({ status: "refused" });
+    expect(await prereg(db)).toHaveLength(0);
+  });
+
   it("writes version 1 once, with the keys' figures and the sha, when the switch is on", async () => {
     const db = await build([], { prereg: false });
     await switchOn(db);
