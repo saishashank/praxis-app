@@ -19,6 +19,14 @@ const one = (profile: string, over: Partial<MyPortfolio> = {}): MyPortfolio => (
   cash: m("600000000"),
   gain: m("12300000"),
   sinceStartPpm: 12_300,
+  holdingsCount: 1,
+  invested: m("400000000"),
+  worthNow: m("420000000"),
+  investedGain: m("20000000"),
+  investedGainPpm: 50_000,
+  cashPpm: 588_235,
+  total: m("1020000000"),
+  totalSinceStartPpm: 20_000,
   liveLabel: null,
   closeValue: null,
   closeSinceStartPpm: null,
@@ -32,6 +40,9 @@ const one = (profile: string, over: Partial<MyPortfolio> = {}): MyPortfolio => (
       entry: m("10000000"),
       now: m("10500000"),
       changePpm: 50_000,
+      qty: 40,
+      cost: m("400000000"),
+      worth: m("420000000"),
     },
   ],
   split: "Follow the trend 40%, Nightly shortlist 25%, cash 35%",
@@ -69,6 +80,22 @@ describe("PortfolioCard (D-950)", () => {
     for (const p of ["conservative", "balanced", "aggressive"]) {
       const box = screen.getByTestId(`my-portfolio-${p}`);
       expect(box).toHaveTextContent("+A$12.30 (+1.2%)");
+      // D-1874: invested, worth now, cash not invested and the total as a small line
+      expect(within(box).getByTestId("portfolio-real")).toHaveTextContent(
+        "Invested A$400.00 in 1 stock",
+      );
+      expect(within(box).getByTestId("portfolio-real")).toHaveTextContent(
+        "Worth now A$420.00 ▲+A$20.00 (+5.0%)",
+      );
+      expect(within(box).getByTestId("portfolio-real")).toHaveTextContent(
+        "Cash not invested A$600.00 (59% of the total)",
+      );
+      expect(within(box).getByTestId("portfolio-total")).toHaveTextContent(
+        "Total A$1,020.00 of a A$1,000.00 start, +2.0%.",
+      );
+      expect(within(box).getByTestId("holding-money")).toHaveTextContent(
+        "40 shares, cost A$400.00, worth now A$420.00",
+      );
       expect(box).toHaveTextContent("Worst fall from a peak: -0.8%.");
       expect(within(box).getByTestId("portfolio-split")).toHaveTextContent(
         "Split: Follow the trend 40%, Nightly shortlist 25%, cash 35%",
@@ -95,6 +122,8 @@ describe("PortfolioCard (D-950)", () => {
             one("conservative", { started: false, asOfD: null, holdings: [] }),
             one("balanced", {
               holdings: [],
+              holdingsCount: 0,
+              total: m("1000000000"),
               closed: 0,
               wins: 0,
               worstFallPpm: 0,
@@ -113,7 +142,9 @@ describe("PortfolioCard (D-950)", () => {
       ),
     ).toBeInTheDocument();
     const bal = screen.getByTestId("my-portfolio-balanced");
-    expect(bal).toHaveTextContent("All in cash: waiting for a good pick.");
+    expect(within(bal).getByTestId("portfolio-nothing")).toHaveTextContent(
+      "Nothing invested yet: all A$1,000.00 in cash, waiting for a good pick.",
+    );
     expect(bal).toHaveTextContent("No holding sold in full yet.");
     expect(bal).toHaveTextContent("Worst fall from a peak: none yet.");
     expect(screen.getByTestId("my-portfolio-aggressive")).toHaveTextContent("-A$5.00 (-0.5%)");
@@ -127,6 +158,10 @@ describe("PortfolioCard (D-950)", () => {
         value: null,
         cash: null,
         gain: null,
+        invested: null,
+        worthNow: null,
+        investedGain: null,
+        total: null,
         holdings: [
           {
             stock: "Stock A",
@@ -136,6 +171,9 @@ describe("PortfolioCard (D-950)", () => {
             entry: null,
             now: null,
             changePpm: 50_000,
+            qty: null,
+            cost: null,
+            worth: null,
           },
         ],
         trades: [{ d: null, stock: "Stock A", company: null, words: "Sold at the aim." }],
@@ -155,6 +193,11 @@ describe("PortfolioCard (D-950)", () => {
     expect(text).toContain("Stock A");
     expect(text).toContain("+5.0%");
     expect(text).toContain("+1.2%");
+    // D-1874: the real picture shows percentages only: gain on the invested money, cash share, total
+    expect(text).toContain("in 1 stock");
+    expect(text).toContain("(+5.0%)");
+    expect(text).toContain("(59% of the total)");
+    expect(text).toContain("Total, +2.0%.");
     expect(text).not.toMatch(/A\$|\$\d/);
     expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}|Mar/);
   });
@@ -242,6 +285,9 @@ describe("PortfolioCard (D-950)", () => {
                   entry: m("20000000"),
                   now: null,
                   changePpm: null,
+                  qty: null,
+                  cost: null,
+                  worth: null,
                 },
               ],
               trades: [{ d: null, stock: "ZZB", company: null, words: "Sold at the stop." }],
@@ -253,11 +299,11 @@ describe("PortfolioCard (D-950)", () => {
       />,
     );
     const box = screen.getByTestId("my-portfolio-conservative");
-    expect(box).not.toHaveTextContent("Cash");
+    expect(box).not.toHaveTextContent("Cash not invested A$");
     expect(box).not.toHaveTextContent("+1.2%");
     expect(box).toHaveTextContent("ZZB (Nightly shortlist) bought at A$20.00");
     expect(box).not.toHaveTextContent(" on ");
-    expect(box).not.toHaveTextContent("now");
+    expect(box).not.toHaveTextContent(", now");
     expect(box).toHaveTextContent("ZZB. Sold at the stop.");
     expect(screen.getByTestId("pick-portfolio")).not.toHaveTextContent("each started with");
     // a gain-less balanced portfolio shows the percentage alone
