@@ -92,16 +92,6 @@ function One({ v }: { v: MyPortfolio }) {
               </p>
             </div>
           )}
-          <p className="m-0 mt-1 text-sm text-text-muted">
-            {v.value ? <Money micro={v.value.micro} currency={v.value.currency} /> : null}{" "}
-            {v.sinceStartPpm !== null ? (
-              <GainLoss value={v.sinceStartPpm}>
-                {v.gain
-                  ? `${formatMicro(v.gain.micro, currencyFormatFor(v.gain.currency), { sign: "always" })} (${pctText(v.sinceStartPpm)})`
-                  : `${pctText(v.sinceStartPpm)}`}
-              </GainLoss>
-            ) : null}
-          </p>
           {v.liveLabel ? (
             <p className="m-0 text-xs text-text-muted" data-testid="portfolio-live">
               {v.liveLabel}.
@@ -124,12 +114,6 @@ function One({ v }: { v: MyPortfolio }) {
               : "none yet"}
             .
           </p>
-          {v.cash ? (
-            <p className="m-0 text-text-muted">
-              Cash <Money micro={v.cash.micro} currency={v.cash.currency} />
-              {v.asOfD ? `, end of day ${formatDay(v.asOfD)}` : ""}.
-            </p>
-          ) : null}
           {v.split ? (
             <p className="m-0" data-testid="portfolio-split">
               <span className="font-medium">Split:</span> {v.split}

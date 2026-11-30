@@ -79,7 +79,6 @@ describe("PortfolioCard (D-950)", () => {
     expect(card).toHaveTextContent("at most 30% in one stock");
     for (const p of ["conservative", "balanced", "aggressive"]) {
       const box = screen.getByTestId(`my-portfolio-${p}`);
-      expect(box).toHaveTextContent("+A$12.30 (+1.2%)");
       // D-1874: invested, worth now, cash not invested and the total as a small line
       expect(within(box).getByTestId("portfolio-real")).toHaveTextContent(
         "Invested A$400.00 in 1 stock",
@@ -131,7 +130,7 @@ describe("PortfolioCard (D-950)", () => {
               splitWhy: null,
               trades: [],
             }),
-            one("aggressive", { gain: m("-5000000"), sinceStartPpm: -5_000 }),
+            one("aggressive", { total: m("995000000"), totalSinceStartPpm: -5_000 }),
           ],
         }}
       />,
@@ -147,7 +146,9 @@ describe("PortfolioCard (D-950)", () => {
     );
     expect(bal).toHaveTextContent("No holding sold in full yet.");
     expect(bal).toHaveTextContent("Worst fall from a peak: none yet.");
-    expect(screen.getByTestId("my-portfolio-aggressive")).toHaveTextContent("-A$5.00 (-0.5%)");
+    expect(screen.getByTestId("my-portfolio-aggressive")).toHaveTextContent(
+      "Total A$995.00 of a A$1,000.00 start, -0.5%.",
+    );
   });
 
   it("a masked viewer sees letters and percentages, no amounts or dates", () => {
@@ -192,7 +193,6 @@ describe("PortfolioCard (D-950)", () => {
     const text = (container.textContent ?? "").replace("at least A$500", "");
     expect(text).toContain("Stock A");
     expect(text).toContain("+5.0%");
-    expect(text).toContain("+1.2%");
     // D-1874: the real picture shows percentages only: gain on the invested money, cash share, total
     expect(text).toContain("in 1 stock");
     expect(text).toContain("(+5.0%)");
@@ -306,8 +306,5 @@ describe("PortfolioCard (D-950)", () => {
     expect(box).not.toHaveTextContent(", now");
     expect(box).toHaveTextContent("ZZB. Sold at the stop.");
     expect(screen.getByTestId("pick-portfolio")).not.toHaveTextContent("each started with");
-    // a gain-less balanced portfolio shows the percentage alone
-    expect(screen.getByTestId("my-portfolio-balanced")).toHaveTextContent("+1.2%");
-    expect(screen.getByTestId("my-portfolio-balanced")).not.toHaveTextContent("+A$12.30");
   });
 });
