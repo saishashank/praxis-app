@@ -79,6 +79,23 @@ describe("1. My portfolio: live value from the quotes", () => {
     expect(b.liveLabel).toBeNull();
     expect(b.closeValue).toBeNull();
     expect(b.value?.micro).toBe("1011500000");
+    // D-1874: 25 shares bought at 10.00 (cost 250.00), now 10.50 (262.50); cash 749.00
+    expect(b).toMatchObject({
+      holdingsCount: 1,
+      invested: { micro: "250000000" },
+      worthNow: { micro: "262500000" },
+      investedGain: { micro: "12500000" },
+      investedGainPpm: 50_000,
+      cash: { micro: "749000000" },
+      total: { micro: "1011500000" },
+      totalSinceStartPpm: 11_500,
+    });
+    expect(b.cashPpm).toBe(740_484);
+    expect(b.holdings[0]).toMatchObject({
+      qty: 25,
+      cost: { micro: "250000000" },
+      worth: { micro: "262500000" },
+    });
   });
 
   it("a newer quote gives cash plus shares at the quote, with the close kept beside it", async () => {
@@ -90,6 +107,9 @@ describe("1. My portfolio: live value from the quotes", () => {
       expect(b.value?.micro).toBe("1024000000");
       expect(b.gain?.micro).toBe("24000000");
       expect(b.sinceStartPpm).toBe(24_000);
+      expect(b.worthNow?.micro).toBe("275000000");
+      expect(b.investedGainPpm).toBe(100_000);
+      expect(b.total?.micro).toBe("1024000000");
       expect(b.liveLabel).toBe("Delayed, 13:05");
       expect(b.closeValue?.micro).toBe("1011500000");
       expect(b.closeSinceStartPpm).toBe(11_500);
@@ -99,6 +119,17 @@ describe("1. My portfolio: live value from the quotes", () => {
       expect(m.gain).toBeNull();
       expect(m.closeValue).toBeNull();
       expect(m.sinceStartPpm).toBe(24_000);
+      // D-1874: invested, worth and total are hidden; the counts and percentages stay
+      expect(m).toMatchObject({
+        holdingsCount: 1,
+        invested: null,
+        worthNow: null,
+        investedGain: null,
+        total: null,
+        investedGainPpm: 100_000,
+        totalSinceStartPpm: 24_000,
+      });
+      expect(m.holdings[0]).toMatchObject({ qty: null, cost: null, worth: null });
       expect(JSON.stringify(m)).not.toMatch(/1024000000|1011500000|11000000/);
     } finally {
       await noQuotes(w.main);
