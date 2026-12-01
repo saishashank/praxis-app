@@ -517,7 +517,11 @@ export function simulatePortfolio(input: PortfolioInput, p: PortfolioParams): Po
         })();
       if (halved) {
         const scale = momentumScale(RISK_OFF_LABEL);
-        budget = divFloor(budget * scale.num, scale.den);
+        // D-1875: halved, but never below the smallest buy (whole shares) the full budget allows, so
+        // a small portfolio still buys in a risk-off market instead of skipping every buy as too small
+        const floor = divCeil(p.minParcelMicro, entry) * entry;
+        const half = divFloor(budget * scale.num, scale.den);
+        budget = half >= floor ? half : min(floor, budget);
       }
       let qty = divFloor(budget, entry);
       let fee = qty > 0n ? feeFor(p.costProfile, qty * entry, "buy", { quantity: qty }) : 0n;
