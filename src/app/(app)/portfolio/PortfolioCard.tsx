@@ -159,9 +159,7 @@ function One({ v }: { v: MyPortfolio }) {
                 </li>
               ))}
             </ul>
-          ) : (
-            <p className="m-0 mt-1 text-text-muted">All in cash: waiting for a good pick.</p>
-          )}
+          ) : null}
           <p className="m-0 text-text-muted">
             {v.closed === 0
               ? "No holding sold in full yet."
