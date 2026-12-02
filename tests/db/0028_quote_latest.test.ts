@@ -27,14 +27,14 @@ describe("0028_quote_latest", () => {
     ).rejects.toThrow();
     await db.execute("DELETE FROM quote_latest");
 
-    expect(await migrateDown(db, ms, 16)).toEqual({ rolledBack: 16, version: 27 });
+    expect(await migrateDown(db, ms, 17)).toEqual({ rolledBack: 17, version: 27 });
     const tables = (
       await db.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'quote_latest'",
       )
     ).rows;
     expect(tables).toHaveLength(0);
-    expect(await migrateUp(db, ms)).toEqual({ applied: 16, version: 43 });
+    expect(await migrateUp(db, ms)).toEqual({ applied: 17, version: 44 });
     expect(await schemaOf(db)).toEqual(after);
   });
 });

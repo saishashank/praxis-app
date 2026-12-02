@@ -108,7 +108,9 @@ export default async function WhyThisPickPage({ params }: { params: Promise<{ id
             <strong>Past similar trades:</strong>{" "}
             {pick.scenario
               ? `bad case ${pct(pick.scenario.badPpm)}, typical ${pct(pick.scenario.typicalPpm)}, good case ${pct(pick.scenario.goodPpm)}. Historical range, not a forecast.`
-              : "not enough similar cases yet."}
+              : pick.unproven
+                ? "Unproven: no past similar trades yet."
+                : "not enough similar cases yet."}
           </li>
           <li>
             <strong>Size:</strong>{" "}

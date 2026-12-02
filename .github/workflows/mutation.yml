@@ -19,12 +19,22 @@ jobs:
   mutation:
     runs-on: ubuntu-latest
     # D-1854: the dry run takes minutes; every mutant then reruns only the unit tests that cover it.
+    # D-1865: one job over every file reached the 300-minute limit (23 and 28 Nov 2026), so the files are
+    # split into SHARD_COUNT disjoint shards by scripts/ci/mutation-shard.mjs; each shard is its own job
+    # with its own limit and its own summary, and each must reach the floor.
     timeout-minutes: 300
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     concurrency:
-      group: mutation
+      group: mutation-${{ matrix.shard }}
       cancel-in-progress: false
+    env:
+      SHARD: ${{ matrix.shard }}
+      SHARD_COUNT: "8"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,7 +51,7 @@ jobs:
             exit 1
           fi
       - name: Mutation run
-        run: node_modules/.bin/stryker run
+        run: node_modules/.bin/stryker run --mutate "$(node scripts/ci/mutation-shard.mjs "$SHARD" "$SHARD_COUNT")"
       - name: Summary
         if: ${{ always() }}
         run: node scripts/ci/mutation-summary.mjs reports/mutation/mutation.json

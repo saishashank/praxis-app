@@ -10,9 +10,10 @@
 // time frame = their median holding time, size = the smaller of the profile cap and the risk cap.
 import { slippageFill } from "@/lib/arena/slippage";
 import { addDays, isTradingDay, type CalendarRow } from "@/lib/data/calendar";
-import { divCeil, divFloor, parseRational } from "@/lib/money/rational";
+import { divCeil, divFloor, parseRational, type Rational } from "@/lib/money/rational";
 import type { PicksParams } from "@/lib/agents/params";
 import { canonicalJson, sha256Hex } from "./canonical";
+import { isMomentumPick, momentumScale, RISK_OFF_BASED_ON } from "./momentumScale";
 import { firstBlock, type BlockReason } from "./noPicks";
 import type { Pick, PickInput, Tier, UniverseCode } from "./types";
 
@@ -129,6 +130,12 @@ export type GenerateContext = {
    * as taken. The published picks themselves are never produced again, so never changed.
    */
   readonly existing?: ReadonlyMap<string, readonly ExistingPick[]>;
+  /**
+   * D-1866: the market regime label known at the night's cut-off (regime_daily: the row for D or the latest
+   * row before it). RISK-OFF halves the size of the trend and breakout picks (SL rules, family F1). Absent,
+   * null or any other label leaves every size as it was.
+   */
+  readonly regime?: string | null;
 };
 
 /** D-1856: one published pick of the session (rank, company, family). */
@@ -152,7 +159,7 @@ function cmpTail(a: PickInput, b: PickInput): number {
 /** Typical return per unit of risk: typicalPpm x reference / (reference - stop), as a fraction. */
 function perRisk(i: PickInput): { num: bigint; den: bigint } {
   return {
-    num: BigInt(i.scenario!.typicalPpm) * i.referenceMicro,
+    num: BigInt(i.scenario?.typicalPpm ?? 0) * i.referenceMicro,
     den: i.referenceMicro - i.stopMicro!,
   };
 }
@@ -165,6 +172,20 @@ function perRisk(i: PickInput): { num: bigint; den: bigint } {
  * Ties fall to the stored rank score, then code, family and variant.
  */
 export function cmpForProfile(profile: string): (a: PickInput, b: PickInput) => number {
+  const scored = cmpScored(profile);
+  // D-1862: scenario-backed inputs first (their order unchanged); unproven inputs (no scenario) after
+  // them, by rank score then code, family and variant
+  return (a, b) => {
+    if (a.scenario === null || b.scenario === null) {
+      if (a.scenario !== null) return -1;
+      if (b.scenario !== null) return 1;
+      return cmpTail(a, b);
+    }
+    return scored(a, b);
+  };
+}
+
+function cmpScored(profile: string): (a: PickInput, b: PickInput) => number {
   const label = (a: PickInput, b: PickInput) => labelRank(a.label) - labelRank(b.label);
   if (profile === "aggressive") {
     return (a, b) => label(a, b) || b.scenario!.goodPpm - a.scenario!.goodPpm || cmpTail(a, b);
@@ -318,11 +339,19 @@ export function sizeForAmount(
   caps: { amountMicro: bigint; maxPct: string; riskPct: string },
   buyMax: bigint,
   perShareRisk: bigint,
+  /** D-1866: a rational scale on both caps (1/2 on a RISK-OFF night for the momentum picks); default 1. */
+  scale: Rational = { num: 1n, den: 1n },
 ): { size: bigint; risk: bigint } | null {
   const maxPct = parseRational(caps.maxPct);
   const riskPct = parseRational(caps.riskPct);
-  const sizeCap = divFloor(caps.amountMicro * maxPct.num, maxPct.den * PERCENT);
-  const riskBudget = divFloor(caps.amountMicro * riskPct.num, riskPct.den * PERCENT);
+  const sizeCap = divFloor(
+    caps.amountMicro * maxPct.num * scale.num,
+    maxPct.den * PERCENT * scale.den,
+  );
+  const riskBudget = divFloor(
+    caps.amountMicro * riskPct.num * scale.num,
+    riskPct.den * PERCENT * scale.den,
+  );
   const sizeByRisk = divFloor(riskBudget * buyMax, perShareRisk);
   const size = sizeCap < sizeByRisk ? sizeCap : sizeByRisk;
   if (size <= 0n) return null;
@@ -338,14 +367,23 @@ function build(
   caps: { maxPct: string; riskPct: string; amountMicro: bigint },
   tiers: readonly string[],
 ): Pick | null {
-  const sc = inp.scenario!;
+  // D-1862: an unproven input (no scenario) takes its aim and time limit from the card's own plan
+  const sc = inp.scenario;
+  const un = sc === null ? (inp.unproven ?? null) : null;
+  if (sc === null && un === null) return null;
   const ref = inp.referenceMicro;
   const stop = inp.stopMicro!;
   const buyMax = slippageFill(ref, "buy", inp.advValueMicro).fillMicro;
-  const aimRaw = ref + (ref * BigInt(sc.goodPpm) + PPM / 2n) / PPM; // threshold-ok: half-up rounding
+  const aimRaw =
+    sc !== null
+      ? ref + (ref * BigInt(sc.goodPpm) + PPM / 2n) / PPM // threshold-ok: half-up rounding
+      : un!.aimMicro;
   const perShareRisk = buyMax - stop;
   if (perShareRisk <= 0n || aimRaw <= ref) return null;
-  const sized = sizeForAmount(caps, buyMax, perShareRisk);
+  // D-1866: a RISK-OFF market halves the size cap and the risk budget of the trend and breakout picks
+  const scale = isMomentumPick(inp.family, inp.ruleVersion) ? momentumScale(ctx.regime) : null;
+  const halved = scale !== null && scale.num !== scale.den;
+  const sized = sizeForAmount(caps, buyMax, perShareRisk, scale ?? undefined);
   if (sized === null) return null;
   const { size, risk } = sized;
   const base = {
@@ -359,7 +397,7 @@ function build(
     ruleVersion: inp.ruleVersion,
     signalId: inp.signalId,
     cardId: inp.cardId,
-    label: inp.label,
+    label: sc === null ? "UNVALIDATED" : inp.label,
     referenceMicro: ref,
     buyMaxMicro: buyMax,
     // D-187: no session window; the stored date is the first session it can be bought, and the
@@ -367,16 +405,18 @@ function build(
     validUntilD: nthSessionAfter(ctx.d, 1, ctx.calendar),
     stopMicro: stop,
     aimMicro: aimRaw,
-    aimReachPpm: inp.aimReachPpm,
-    nSimilar: sc.n,
-    badPpm: sc.badPpm,
-    typicalPpm: sc.typicalPpm,
-    goodPpm: sc.goodPpm,
-    timeFrameSessions: inp.holdMedianSessions!,
+    aimReachPpm: sc === null ? null : inp.aimReachPpm,
+    nSimilar: sc === null ? 0 : sc.n,
+    badPpm: sc === null ? null : sc.badPpm,
+    typicalPpm: sc === null ? null : sc.typicalPpm,
+    goodPpm: sc === null ? null : sc.goodPpm,
+    timeFrameSessions: sc === null ? un!.holdSessions : inp.holdMedianSessions!,
     sizeMicro: size,
     riskMicro: risk,
     factors: inp.factors,
-    basedOn: inp.basedOn.slice(0, BASED_ON_MAX),
+    basedOn: halved
+      ? [...inp.basedOn.slice(0, BASED_ON_MAX - 1), RISK_OFF_BASED_ON]
+      : inp.basedOn.slice(0, BASED_ON_MAX),
   };
   const pickSha = sha256Hex(canonicalJson(pickContent(base)));
   return {

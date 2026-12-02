@@ -20,6 +20,7 @@
 import type { CostProfile } from "@/lib/arena/costs";
 import { feeFor } from "@/lib/arena/costs";
 import { slippageFill } from "@/lib/arena/slippage";
+import { PRICE_BREAK, PRICE_BREAK_WORDS } from "@/lib/data/adjustBars";
 import type { PickInput, Tier } from "./types";
 
 export const SHORTLIST_RULE = "SL.v1";
@@ -166,7 +167,13 @@ function selectOn(all: readonly Series[], d: string, take: number): Setup[] {
     .slice(0, take);
 }
 
-type Outcome = { netPpm: number; hold: number; dropPpm: number };
+type Outcome = {
+  netPpm: number;
+  hold: number;
+  dropPpm: number;
+  /** D-1866: the stop's distance below the buy price, ppm of the buy price (null when not positive). */
+  stopPpm: number | null;
+};
 
 /** One evidence trade: buy at the next open (if at or below the buy limit), stop or time limit. */
 function replayTrade(
@@ -194,12 +201,21 @@ function replayTrade(
           : k === i + TIME_LIMIT
             ? b.closeMicro
             : null;
-    if (out !== null) return net(buy, out, k - i, low, profile);
+    if (out !== null) {
+      const stopPpm = buy > x.stopMicro ? Number(((buy - x.stopMicro) * BigInt(PPM)) / buy) : null; // money-float-ok: ppm of exact micro amounts
+      return { ...net(buy, out, k - i, low, profile), stopPpm };
+    }
   }
   return null; // still open at D: not counted
 }
 
-function net(buy: bigint, sell: bigint, hold: number, low: bigint, profile: CostProfile): Outcome {
+function net(
+  buy: bigint,
+  sell: bigint,
+  hold: number,
+  low: bigint,
+  profile: CostProfile,
+): Omit<Outcome, "stopPpm"> {
   const qty = NOTIONAL_MICRO / buy || 1n;
   const cost = qty * buy + feeFor(profile, qty * buy, "buy", { quantity: qty });
   const back = qty * sell - feeFor(profile, qty * sell, "sell", { quantity: qty });
@@ -210,8 +226,77 @@ function net(buy: bigint, sell: bigint, hold: number, low: bigint, profile: Cost
   };
 }
 
+/** D-1871: brokerage both ways of one evidence-size position (A$1,000), as the evidence replay costs it. */
+export function evidenceTradeCost(
+  buy: bigint,
+  sell: bigint,
+  profile: CostProfile,
+): { readonly netPpm: number; readonly costPpm: number } {
+  const qty = NOTIONAL_MICRO / buy || 1n;
+  const feeBuy = feeFor(profile, qty * buy, "buy", { quantity: qty });
+  const feeSell = feeFor(profile, qty * sell, "sell", { quantity: qty });
+  const cost = qty * buy + feeBuy;
+  const back = qty * sell - feeSell;
+  return {
+    netPpm: Number(((back - cost) * BigInt(PPM)) / cost), // money-float-ok: ppm of exact micro amounts
+    costPpm: Number(((feeBuy + feeSell) * BigInt(PPM)) / cost), // money-float-ok: ppm of exact micro amounts
+  };
+}
+
+/** D-1871: the rule's series and nightly selection for the offline stop-variant replay (read only, pure). */
+export type ReplaySetup = Setup;
+export function shortlistReplayKit(codes: readonly ShortlistCode[]): {
+  readonly select: (d: string, take: number) => Setup[];
+  readonly days: readonly string[];
+} {
+  const all = codes.map(series);
+  return {
+    select: (d, take) => selectOn(all, d, take),
+    days: [...new Set(codes.flatMap((c) => c.bars.map((b) => b.d)))].sort(),
+  };
+}
+
 const pct = (xs: number[], q: number): number =>
   xs[Math.min(xs.length - 1, Math.floor(q * (xs.length - 1)))]!;
+
+/** D-1866: one finished evidence trade of the shortlist rule with the day it was decided (validation only). */
+export type EvidenceTrade = {
+  /** The decision day (the close the rule picked on). */
+  readonly d: string;
+  readonly code: string;
+  readonly netPpm: number;
+  readonly hold: number;
+  readonly dropPpm: number;
+  /** Stop distance below the buy price, ppm; null when not positive. */
+  readonly stopPpm: number | null;
+};
+
+/**
+ * D-1866: every finished evidence trade of rule SL.v1 over the bars, with its decision day, built as the
+ * nightly evidence builds them (same selection, same trade replay), cut at `lastD`: no trade still open at
+ * `lastD` is counted. Decision days are those before `lastD`. Pure; used by the regime split validation.
+ */
+export function shortlistEvidence(
+  codes: readonly ShortlistCode[],
+  o: {
+    readonly costProfile: CostProfile;
+    readonly advMicro: ReadonlyMap<string, bigint>;
+    readonly lastD: string;
+  },
+): EvidenceTrade[] {
+  const all = codes.map(series);
+  const days = [...new Set(codes.flatMap((c) => c.bars.map((b) => b.d)))]
+    .filter((d) => d < o.lastD)
+    .sort();
+  const out: EvidenceTrade[] = [];
+  for (const d of days) {
+    for (const x of selectOn(all, d, TAKE_PER_DAY)) {
+      const r = replayTrade(x, o.costProfile, o.advMicro.get(x.s.code) ?? 0n, o.lastD);
+      if (r !== null) out.push({ d, code: x.s.code, ...r });
+    }
+  }
+  return out;
+}
 
 export type ShortlistOptions = {
   readonly d: string;
@@ -299,6 +384,8 @@ export type ShortlistNote = {
   readonly note: string;
   readonly onShortlist: boolean;
   readonly kind?: ShortlistNoteKind;
+  /** D-1863: the fixed reason code when the share was left out for an unexplained price break. */
+  readonly reason?: typeof PRICE_BREAK;
 };
 
 const PCT = 100; // threshold-ok: percent
@@ -312,8 +399,10 @@ export function shortlistNotes(
   codes: readonly ShortlistCode[],
   d: string,
   wanted: readonly string[],
+  /** D-1863: codes with an unexplained price break; left out of the ranking and noted `price_break`. */
+  broken: ReadonlySet<string> = new Set(),
 ): Map<string, ShortlistNote> {
-  const all = codes.map(series);
+  const all = codes.filter((c) => !broken.has(c.code)).map(series);
   const liquid = all.filter((s) => s.tier !== "U3");
   const rises = liquid
     .map((s) => {
@@ -327,6 +416,15 @@ export function shortlistNotes(
   const ranked = selectOn(liquid, d, liquid.length).map((x) => x.s.code);
   const out = new Map<string, ShortlistNote>();
   for (const code of wanted) {
+    if (broken.has(code)) {
+      out.set(code, {
+        note: PRICE_BREAK_WORDS,
+        onShortlist: false,
+        kind: "excluded",
+        reason: PRICE_BREAK,
+      });
+      continue;
+    }
     const s = all.find((x) => x.code === code);
     const i = s?.index.get(d);
     if (s === undefined || i === undefined) {

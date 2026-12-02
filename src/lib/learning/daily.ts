@@ -126,7 +126,12 @@ export type PickHooks = {
     shares: readonly { code: string; tier: string; bars: readonly LBar[] }[],
     prev: string,
     codes: readonly string[],
-  ): ReadonlyMap<string, { note: string; onShortlist: boolean; kind?: "close" | "excluded" }>;
+    /** D-1863: codes with an unexplained price break (left out, noted `price_break`). */
+    broken?: ReadonlySet<string>,
+  ): ReadonlyMap<
+    string,
+    { note: string; onShortlist: boolean; kind?: "close" | "excluded"; reason?: "price_break" }
+  >;
 };
 
 type Opts = {
@@ -496,6 +501,7 @@ export async function runDailyLearning(db: Client, o: Opts): Promise<DailyLearni
           ),
         prev,
         moverCodes,
+        w.broken,
       )
     : new Map<string, { note: string; onShortlist: boolean; kind?: "close" | "excluded" }>();
   const { movers, explain } = buildMovers(w, o, { picked, notes }, prepared, newsAfter);

@@ -7,7 +7,9 @@
 // Runs after the picks step; a failure is reported and never stops the picks.
 import type { Client, InStatement } from "@libsql/client";
 import { getCostProfile } from "@/lib/arena/costs";
+import { loadCalendar } from "@/lib/arena/closeBooks";
 import { loadConfirmedActions } from "@/lib/arena/corpActionWriter";
+import { nowIso } from "@/lib/db/time";
 import { priceMicro } from "@/lib/arena/marketData";
 import { addDays } from "@/lib/data/calendar";
 import { divFloor } from "@/lib/money/rational";
@@ -27,8 +29,10 @@ import {
   profileParams,
   type MyProfileName,
 } from "./portfolioConfig";
+import { loadRegimeRows } from "./regimeLoad";
 import { strategyNames } from "./portfolioWords";
 import { pickActions } from "./track";
+import { trialVerdict, unprovenAllowed, type TrialResult } from "./unprovenTrial";
 
 const MICRO = 1_000_000n; // threshold-ok: micro-AUD per dollar
 const CHUNK = 200; // threshold-ok: codes per batched query
@@ -50,14 +54,14 @@ type PickRow = PortfolioPick & { profile: MyProfileName };
 
 export async function runPickPortfolio(
   db: Client,
-  o: { market: string; d: string },
+  o: { market: string; d: string; now?: string },
 ): Promise<PortfolioRun> {
   const settings = await loadPortfolioSettings(db);
   const names = strategyNames(await familyNames(db));
   const marks = MY_PROFILES.map(() => "?").join(", ");
   const rows = await db.execute({
     sql: `SELECT p.profile, p.d, p.rank, p.code, p.family, p.rule_version, p.tier, p.reference_micro,
-                 p.stop_micro, p.aim_micro, p.time_frame_sessions,
+                 p.stop_micro, p.aim_micro, p.time_frame_sessions, p.n_similar,
                  o.entry_d, o.entry_micro, o.state, o.exit_d, o.net_ppm
           FROM pick p LEFT JOIN pick_outcome o ON o.market = p.market AND o.d = p.d
             AND o.profile = p.profile AND o.rank = p.rank AND o.kind = 'pick'
@@ -66,11 +70,24 @@ export async function runPickPortfolio(
     args: [o.market, ...MY_PROFILES, settings.startD, o.d],
   });
   const picks: PickRow[] = [];
+  // D-1862: unproven picks (no past similar trades) are bought only after the pre-registered trial passed
+  let trial: TrialResult | null = null;
   const finished = new Map<MyProfileName, FinishedPick[]>();
   for (const r of rows.rows) {
     const strategy = strategyOf(text(r.family), text(r.rule_version));
     if (strategy === null) continue; // a candidate-measure pick is never in the portfolio
     const profile = text(r.profile) as MyProfileName;
+    if (strategy !== "SL" && Number(r.n_similar) === 0) {
+      // money-float-ok: SQL integer column
+      trial ??= await trialVerdict(db, {
+        market: o.market,
+        fromD: settings.startD,
+        asOfD: o.d,
+        calendar: await loadCalendar(db, o.market),
+        now: o.now ?? nowIso(),
+      });
+      if (!unprovenAllowed(trial, text(r.d))) continue;
+    }
     picks.push({
       profile,
       pubD: text(r.d),
@@ -181,6 +198,8 @@ export async function runPickPortfolio(
       ),
     );
   }
+  // D-1866: the market regime of the window (one bounded query); a missing row leaves buys unchanged
+  const regimeRows = await loadRegimeRows(db, o.market, from, o.d);
   const confirmed = await loadConfirmedActions(db, o.market, o.d);
   const actions = new Map(codes.map((c) => [c, pickActions(confirmed, c, firstD)]));
   const costProfile = getCostProfile(settings.costProfile);
@@ -196,6 +215,7 @@ export async function runPickPortfolio(
         actions,
         advMicro,
         asOfD: o.d,
+        regimeRows,
       },
       {
         seedMicro: BigInt(settings.seedAud) * MICRO,

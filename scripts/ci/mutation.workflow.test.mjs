@@ -28,7 +28,7 @@ test("the shared hardening rules hold (permissions, pinned SHAs, no artifact or 
 
 test("Stryker runs from node_modules only: no npx download, a clear failure while it is not installed", () => {
   const runs = job.steps.map((s) => s.run).filter(Boolean);
-  assert.ok(runs.includes("node_modules/.bin/stryker run"));
+  assert.ok(runs.some((r) => r.startsWith("node_modules/.bin/stryker run")));
   assert.ok(!runs.some((r) => /npx\s+(-y\s+)?(--yes\s+)?@?stryker/.test(r)));
   const check = job.steps.find((s) => s.name?.startsWith("Check that Stryker is installed"));
   assert.match(check.run, /node_modules\/\.bin\/stryker/);
@@ -39,4 +39,20 @@ test("the summary step runs even when the mutation step failed and reads the con
   const summary = job.steps.find((s) => s.name === "Summary");
   assert.equal(summary.if, "${{ always() }}");
   assert.equal(summary.run, "node scripts/ci/mutation-summary.mjs reports/mutation/mutation.json");
+});
+
+test("D-1865: the run is sharded; each shard mutates its own part of the files and must reach the floor", () => {
+  const shards = job.strategy.matrix.shard;
+  assert.equal(job.strategy["fail-fast"], false);
+  assert.deepEqual(
+    shards,
+    Array.from({ length: Number(job.env.SHARD_COUNT) }, (_, i) => i),
+  );
+  assert.equal(job.env.SHARD, "${{ matrix.shard }}");
+  const run = job.steps.find((s) => s.name === "Mutation run").run;
+  assert.equal(
+    run,
+    String.raw`node_modules/.bin/stryker run --mutate "$(node scripts/ci/mutation-shard.mjs "$SHARD" "$SHARD_COUNT")"`,
+  );
+  assert.match(job.concurrency.group, /matrix.shard/);
 });

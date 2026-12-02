@@ -10,9 +10,15 @@ import type { CalendarRow } from "@/lib/data/calendar";
 import { isTradingDay } from "@/lib/data/calendar";
 import { generatePicks, type ExistingPick, type SkipTally } from "./generate";
 import { loadPickInputs } from "./inputs";
+import { loadRegimeLabel } from "./regimeLoad";
 import { countBlocks, noPicksSentence, type BlockCounts } from "./noPicks";
 import { writePicks } from "./store";
-import { loadShortlistInputs } from "./shortlistLoad";
+import { loadShortlistInputs, type LoadedBars } from "./shortlistLoad";
+import { preopenTrialVerdict } from "@/lib/preopenShadow/trial";
+import { runToneShadow } from "@/lib/sentiment/toneNight";
+import { toneTrialVerdict } from "@/lib/sentiment/toneTrial";
+import { runMlShadowNight, type MlShadowNight } from "@/lib/scores/mlShadowNight";
+import { runUniverseScoreNight, type UniverseScoreNight } from "@/lib/scores/universeScoreNight";
 import { loadCandidateInputs } from "./candidates";
 import type { PickInput } from "./types";
 import { trackPicks, type TrackSummary } from "./track";
@@ -31,6 +37,22 @@ export type PicksNightResult = {
   readonly candidateMeasures: number;
   readonly tracking: TrackSummary;
   readonly checks: CheckSummary;
+  /**
+   * D-1866: the market regime label the night's sizes used (RISK-OFF halves trend and breakout picks);
+   * null when no regime row was found, which is recorded here and never blocks the night.
+   */
+  readonly regime?: string | null;
+  /**
+   * D-1867: tonight's universe score (every liquid company, with drivers); null when the shortlist bars were
+   * not read (a rerun, a non-trading day or a failed shortlist); "failed" when the score step threw: it never stops the picks.
+   */
+  readonly universeScore?: UniverseScoreNight | "failed" | null;
+  /** D-1868: the machine-learning ranker in shadow (nothing live reads it); "failed" never stops the picks. */
+  readonly mlShadow?: MlShadowNight | "failed" | null;
+  /** D-1869: the pre-open shadow pass's forward trial ("pending 3", "PASS", "FAIL"); "failed" never stops the picks. */
+  readonly preopenShadow?: string | null;
+  /** D-1872: the announcement-tone shadow ("3 up 2 down, trial pending 4", "... PASS"); "failed" never stops the picks. */
+  readonly toneShadow?: string | null;
   /** D-1856: on a dated rerun, the published picks kept and the strategy picks added after them. */
   readonly appended?: {
     readonly kept: number;
@@ -108,6 +130,13 @@ export async function runPicksNight(
     params: o.params,
     calendar: o.calendar,
   });
+  // D-1866: the regime known at the cut-off (the row for D or the latest before it); missing = full size
+  let regime: string | null = null;
+  try {
+    regime = await loadRegimeLabel(db, o.market, o.d);
+  } catch {
+    regime = null;
+  }
   if (o.appendAfterPublished === true) {
     const existing = await loadPublished(db, o.market, o.d);
     const skipped: SkipTally = {};
@@ -121,6 +150,7 @@ export async function runPicksNight(
         universe,
         createdAt: o.now,
         existing,
+        regime,
       },
       undefined,
       skipped,
@@ -135,6 +165,7 @@ export async function runPicksNight(
       noPicksLine: null,
       tracking,
       checks,
+      regime,
       appended: {
         kept: [...existing.values()].reduce((n, l) => n + l.length, 0),
         added: published,
@@ -145,12 +176,16 @@ export async function runPicksNight(
   // D-920: the nightly shortlist fills the places the strategy signals leave empty (never blocks them)
   let shortlist: PickInput[] = [];
   let shortlistCount = 0;
+  const shared: { loaded: LoadedBars | null } = { loaded: null };
   try {
     shortlist = await loadShortlistInputs(db, {
       market: o.market,
       d: o.d,
       exclude: new Set(inputs.map((x) => x.code)),
       costProfile: o.costProfile,
+      share: (l) => {
+        shared.loaded = l;
+      },
     });
     shortlistCount = shortlist.length;
   } catch {
@@ -178,10 +213,74 @@ export async function runPicksNight(
       picks: o.params.picks,
       universe,
       createdAt: o.now,
+      regime,
     },
     { inputs: candidates, perProfile: candidates.length },
   );
   const published = await writePicks(db, picks);
+  // D-1867: the universe score, after the picks, on the bars the shortlist already read; a failure never stops them
+  let universeScore: UniverseScoreNight | "failed" | null = null;
+  if (shared.loaded !== null) {
+    try {
+      universeScore = await runUniverseScoreNight(db, {
+        market: o.market,
+        d: o.d,
+        loaded: shared.loaded,
+        now: o.now,
+        calendar: o.calendar,
+      });
+    } catch {
+      universeScore = "failed";
+    }
+  }
+  // D-1868: the ML ranker in shadow, after the universe score, on the same bars; a failure never stops anything
+  let mlShadow: MlShadowNight | "failed" | null = null;
+  if (shared.loaded !== null) {
+    try {
+      mlShadow = await runMlShadowNight(db, {
+        market: o.market,
+        d: o.d,
+        loaded: shared.loaded,
+        now: o.now,
+        calendar: o.calendar,
+      });
+    } catch {
+      mlShadow = "failed";
+    }
+  }
+  // D-1869: the forward trial of the pre-open shadow pass (needs tonight's bars); reads stored rows only
+  let preopenShadow: string | null = null;
+  try {
+    const t = await preopenTrialVerdict(db, {
+      market: o.market,
+      asOfD: o.d,
+      calendar: o.calendar,
+      now: o.now,
+    });
+    preopenShadow = t.state === "decided" ? t.verdict : `pending ${t.sessions}`;
+  } catch {
+    preopenShadow = "failed";
+  }
+  // D-1872: the announcement-tone shadow (stores tonight's tone codes once) and its forward trial; stored rows only
+  let toneShadow: string | null = null;
+  try {
+    const n = await runToneShadow(db, {
+      market: o.market,
+      d: o.d,
+      calendar: o.calendar,
+      params: o.params,
+      now: o.now,
+    });
+    const t = await toneTrialVerdict(db, {
+      market: o.market,
+      asOfD: o.d,
+      calendar: o.calendar,
+      now: o.now,
+    });
+    toneShadow = `${n.positive} up ${n.negative} down, trial ${t.state === "decided" ? t.verdict : `pending ${t.sessions}`}`;
+  } catch {
+    toneShadow = "failed";
+  }
   const blocked = countBlocks([...inputs, ...shortlist]);
   const noPicksLine =
     published > 0
@@ -200,5 +299,10 @@ export async function runPicksNight(
     noPicksLine,
     tracking,
     checks,
+    regime,
+    universeScore,
+    mlShadow,
+    preopenShadow,
+    toneShadow,
   };
 }

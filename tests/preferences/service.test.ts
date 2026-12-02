@@ -39,6 +39,7 @@ describe("defaults and merge", () => {
       intraday_candidate_emails: "on",
       picks_sort: "chance",
       stop_hit_emails: "off", // M21 (D-1226): the effective default is the config key
+      preopen_digest: "off", // D-1873: opt-in, off for everyone
       real_capital: 0, // M21 (D-1217)
       broker_links: [], // M21 (D-1218)
     });

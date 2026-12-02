@@ -6,6 +6,7 @@
 // The write is a pure evidence function plus two single statements, so the nightly job (task L4/Z) calls one entry.
 import { getConfig } from "@/lib/config/store";
 import { insertIgnore, jsonText, type Exec } from "@/lib/cortex/store/common";
+import { modelsForStore } from "@/lib/llm/lookahead";
 import { loadMeters, type Meter, type MeterKind } from "./meter";
 
 /** The one warning line (D-1428). */
@@ -27,6 +28,9 @@ export function evidenceOf(m: Meter): Record<string, unknown> {
     versions: m.versions
       .slice(0, 20)
       .map((v) => ({ model: v.model.slice(0, 128), n: v.n, lift_ppm: v.liftPpm })), // threshold-ok: at most 20 versions, 128 characters each
+    // D-1870: cases left out by the look-ahead guard, and each model's roster cut-off
+    uncounted: m.uncounted,
+    lookahead: modelsForStore(m.guard),
   };
 }
 

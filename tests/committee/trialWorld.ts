@@ -31,6 +31,8 @@ export type Spec = {
   /** The ledger net in ppm; null = no ledger row (unsettled); a number = closed within the horizon. */
   net: number | null;
   judge?: string;
+  /** Rating day, replacing the night's day (the look-ahead guard tests need days on or before a cut-off). */
+  d?: string;
   /** Close this many calendar days after the entry instead of one (to test the horizon). */
   exitDays?: number;
   /** An open ledger row (no exit). */
@@ -67,7 +69,7 @@ export async function build(
   for (const s of specs) {
     const k = (perNight.get(s.night) ?? 0) + 1;
     perNight.set(s.night, k);
-    const d = dayOf(s.night);
+    const d = s.d ?? dayOf(s.night);
     const id = `ZZ-${trialId}-${d}-${k}`;
     await db.execute({
       sql: `INSERT INTO signal (id, market, d, family, rule_version, variant, code, regime, rank_score, rules_json,
@@ -85,7 +87,7 @@ export async function build(
         trialId,
         `zz-pack-${id}`,
         s.rating,
-        s.judge ?? "zz-judge",
+        s.judge ?? "openai/gpt-oss-120b",
         `${d}T08:00:00.000Z`,
       ],
     });
@@ -116,7 +118,7 @@ export async function build(
 export function grid(
   nights: number,
   outcome: (night: number, label: "approve" | "neutral" | "reject") => number,
-  judge: (night: number) => string = () => "zz-judge",
+  judge: (night: number) => string = () => "openai/gpt-oss-120b",
 ): Spec[] {
   const out: Spec[] = [];
   for (let n = 0; n < nights; n++)

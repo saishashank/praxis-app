@@ -42,6 +42,7 @@ const view = (over: Partial<PickRowView> = {}): PickRowView => ({
   validUntil: "2026-10-21",
   scenario: null,
   aimReachPpm: null,
+  unproven: false,
   timeFrameSessions: 20,
   basedOn: ["From the candidate measure: heavy trading without news — being tested, not proven."],
   cardHref: null,

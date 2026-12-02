@@ -12,6 +12,7 @@
 // universe_snapshot PK, signal and blocked_trade (market, d), announcement (market, code, ...)).
 import type { CalendarRow } from "@/lib/data/calendar";
 import { addDays, isTradingDay } from "@/lib/data/calendar";
+import { adjustedMoves, eveningCutoff, loadRebases } from "@/lib/data/adjustLoad";
 import { homeProfile } from "@/lib/market/staticProfile.mjs";
 import type { Ctx } from "./sections";
 import { companyNames, familyNames } from "./names";
@@ -19,6 +20,7 @@ import { companyNames, familyNames } from "./names";
 export const MOVERS_LISTED = 10; // threshold-ok: gainers and losers listed in the review
 const LIQUID_TIERS = ["U1", "U2"] as const;
 const PPM = 1_000_000; // threshold-ok: parts per million
+const REBASE_LOOKBACK_DAYS = 10; // threshold-ok: D-1863 calendar days before the previous session in which a confirmed re-base can explain a break
 /** The home market opens its continuous session at this time of its own zone; an announcement before it was knowable at the open. */
 const OPEN_HHMM = homeProfile().sessionOpen!;
 const MARKET_TZ = homeProfile().tz!;
@@ -127,9 +129,24 @@ export async function readMissedMovers(c: Ctx): Promise<MissedMoversFacts | null
             AND u.tier IN (${LIQUID_TIERS.map(() => "?").join(",")})`,
     args: [prev, c.market, c.d, c.market, c.d, ...LIQUID_TIERS],
   });
-  const all = moves.rows
-    .map((r) => ({ code: str(r.code), c: num(r.c), pc: num(r.pc) }))
-    .filter((r) => r.pc > 0 && r.c > 0)
+  // D-1863: the previous close is on the basis of d (a re-base going ex on d adjusts d-1) and a code with
+  // an unexplained price break on d (likely a consolidation not yet recorded) is left out of both lists
+  const rebases = await loadRebases(c.db, {
+    market: c.market,
+    d: c.d,
+    fromD: addDays(prev, -REBASE_LOOKBACK_DAYS),
+    cutoffIso: eveningCutoff(c.d),
+  });
+  const adj = await adjustedMoves(c.db, {
+    market: c.market,
+    d: c.d,
+    prev,
+    rebases,
+    pairs: moves.rows
+      .map((r) => ({ code: str(r.code), c: num(r.c), pc: num(r.pc) }))
+      .filter((r) => r.pc > 0 && r.c > 0),
+  });
+  const all = adj.pairs
     .map((r) => ({ code: r.code, movePpm: Math.round(((r.c - r.pc) * PPM) / r.pc) }))
     .sort((a, b) => b.movePpm - a.movePpm || (a.code < b.code ? -1 : 1));
   if (all.length === 0) return null;

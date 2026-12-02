@@ -176,8 +176,8 @@ export function PortfolioCard({
         <ul className="m-0 mt-1 list-disc pl-5">
           <li>
             Each strategy gets a share by its finished picks, close to equal while its record is
-            short, less when its results swing more, at most {v.strategyMaxPct}% each; the rest
-            waits as cash.
+            short, less when its results swing more, at most {v.strategyMaxPct}% each, a losing
+            record counts for less; what that takes off goes to the other strategies.
           </li>
           <li>
             Buys a strategy&apos;s best picks that fit its share, at most {v.stockMaxPct}% in one

@@ -95,8 +95,8 @@ describe("AGT-113 acceptance (ch.16 section 16.21)", () => {
         expect(p.buyMaxMicro).toBeGreaterThanOrEqual(p.referenceMicro);
         expect(p.stopMicro).toBeLessThan(p.referenceMicro);
         expect(p.aimMicro).toBeGreaterThan(p.referenceMicro);
-        expect(p.badPpm).toBeLessThan(p.typicalPpm);
-        expect(p.typicalPpm).toBeLessThan(p.goodPpm);
+        expect(p.badPpm!).toBeLessThan(p.typicalPpm!);
+        expect(p.typicalPpm!).toBeLessThan(p.goodPpm!);
         expect(p.timeFrameSessions).toBe(15);
         expect(p.sizeMicro).toBeGreaterThan(0n);
         expect(p.riskMicro).toBeGreaterThan(0n);

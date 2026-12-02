@@ -68,7 +68,7 @@ beforeAll(async () => {
     });
     await addCard(run, id, 9_200_000n);
   }
-  // ZZE1 has an F4 signal, but F4 has no development history: it must not become a pick
+  // ZZE1 has an F4 signal but F4 has no development history: D-1862 makes it an Unproven pick
   const f4 = await addSignal(run, {
     d: D,
     family: "F4",
@@ -106,12 +106,25 @@ describe("AGT-113 publication", () => {
     const picks = await rows("SELECT * FROM pick ORDER BY profile, rank");
     expect(res.published).toBe(picks.length);
     const aggressive = picks.filter((p) => p.profile === "aggressive");
-    // all F1: at most 2 per family; ZZE1 (F4, no history) is never picked
+    // all F1: at most 2 per family; D-1862: ZZE1 (F4, no history) is no longer blocked, it is an Unproven pick
     expect(aggressive.map((p) => p.code)).toEqual(["ZZA1", "ZZB1"]);
-    expect(picks.some((p) => p.code === "ZZE1")).toBe(false);
     // D-1000: disjoint risk bands, each stock in one profile only (Conservative = calm large
     // ZZF1; ZZE1 has no history for its family; Balanced = mid-size ZZC2)
-    expect(picks.filter((p) => p.profile === "conservative").map((p) => p.code)).toEqual(["ZZF1"]);
+    // D-1862: ZZE1 (no history) follows ZZF1 as an Unproven pick: no cases, n_similar 0
+    expect(picks.filter((p) => p.profile === "conservative").map((p) => p.code)).toEqual([
+      "ZZF1",
+      "ZZE1",
+    ]);
+    const unproven = picks.find((p) => p.code === "ZZE1")!;
+    expect(Number(unproven.n_similar)).toBe(0);
+    expect(unproven.bad_ppm).toBeNull();
+    expect(unproven.typical_ppm).toBeNull();
+    expect(unproven.good_ppm).toBeNull();
+    expect(unproven.aim_reach_ppm).toBeNull();
+    expect(unproven.label).toBe("UNVALIDATED");
+    expect(JSON.parse(String(unproven.based_on_json))[0]).toMatch(
+      /^Unproven: no past similar trades yet/,
+    );
     expect(picks.filter((p) => p.profile === "balanced").map((p) => p.code)).toEqual(["ZZC2"]);
     expect(new Set(picks.map((p) => p.code)).size).toBe(picks.length);
     const top = aggressive[0]!;

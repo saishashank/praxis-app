@@ -5,6 +5,11 @@
 //   bakeoff [--golden DIR] [--date YYYY-MM-DD] [--run-id ID] [--report-out FILE] [--pause-ms N]
 //           [--reports DIR]
 //           [--candidate KIND:MODEL]... [--trains KIND=yes|no]... [--checked KIND=YYYY-MM-DD]...
+//   bakeoff --recall-probe --candidate KIND:MODEL... [--date YYYY-MM-DD] [--run-id ID] [--report-out FILE] [--pause-ms N]
+//           D-1870: the opt-in date-only recall probe (src/lib/llm/recallProbe.ts): 40 fixed dates, no names or prices, the
+//           ASX 200 over the next 5 sessions, scored before vs after each model's roster cut-off. Needs a live candidate and
+//           TURSO_MAIN_URL (the realised answers come from the stored index bars). Prints the report; stores nothing.
+//           Never scheduled, never run in CI.
 //
 // KIND is google | groq | openrouter (OpenRouter models must end in ":free", LLM-003).
 // A candidate already run on this golden set and roster day (a committed report under --reports, default
@@ -34,6 +39,17 @@ import {
   type PriorRun,
 } from "./bakeoff";
 import { createLiveProvider, KEY_ENV, type LiveKind, type LlmProvider } from "./providers";
+import {
+  PROBE_DATES,
+  realisedMoves,
+  renderProbeReport,
+  runRecallProbe,
+  scoreProbe,
+  type IndexBar,
+  type ProbeScore,
+} from "./recallProbe";
+import { staticProfile } from "@/lib/market/staticProfile.mjs";
+import { HOME_MARKET } from "@/lib/market/homeMarket.mjs";
 import { isRetired } from "./roster";
 
 const DEFAULT_GOLDEN = "tests/fixtures/llm/golden-zz";
@@ -58,6 +74,8 @@ export type CliDeps = {
   readonly cwd?: string;
   /** Earlier runs, replacing the reports folder and the stored rows (tests). */
   readonly prior?: readonly PriorRun[];
+  /** The index closes the recall probe is scored against, replacing the database read (tests). */
+  readonly probeBars?: readonly IndexBar[];
 };
 
 class Usage extends Error {}
@@ -115,6 +133,18 @@ function pairs(values: readonly string[], sep: string): Map<string, string> {
     m.set(v.slice(0, i), v.slice(i + 1));
   }
   return m;
+}
+
+/** The stored benchmark-index closes around the probe dates (one bounded range read by primary key, no paging). */
+async function probeBars(db: Client): Promise<IndexBar[]> {
+  const first = PROBE_DATES[0]!;
+  const last = PROBE_DATES[PROBE_DATES.length - 1]!;
+  // rows-ok: index_bar primary key (market, index_code, d) range of about 26 months, LIMIT 800, no OFFSET
+  const r = await db.execute({
+    sql: "SELECT d, c_micro FROM index_bar WHERE market = ? AND index_code = ? AND d >= ? AND d <= ? ORDER BY d LIMIT 800",
+    args: [HOME_MARKET, staticProfile(HOME_MARKET).benchmarkIndex, first, `${last.slice(0, 7)}-31`],
+  });
+  return r.rows.map((x) => ({ d: String(x.d), cMicro: Number(x.c_micro) }));
 }
 
 function loadGolden(dir: string) {
@@ -185,6 +215,56 @@ export async function bakeoffMain(
           throw new Usage(`${kind}: ${KEY_ENV[kind as LiveKind]} is not set`);
         candidates.push({ provider, trainsOnPromptsCheckedD: checked.get(kind) ?? null });
       }
+    }
+
+    if (argv.includes("--recall-probe")) {
+      // D-1870: the opt-in recall probe; a live candidate is required, nothing is stored, a refusal never touches the golden run
+      if (!live) throw new Usage("--recall-probe needs at least one --candidate");
+      const probeId = flags(argv, "--run-id")[0] ?? `recall-probe-${date}`;
+      const purl = env.TURSO_MAIN_URL;
+      const pdb =
+        deps.probeBars === undefined && purl && purl.trim() !== ""
+          ? (deps.openDb ?? ((u, t) => scriptDb({ url: u, token: t })))(purl, env.TURSO_MAIN_TOKEN)
+          : null;
+      if (deps.probeBars === undefined && pdb === null)
+        throw new Usage(
+          "--recall-probe needs TURSO_MAIN_URL (the realised answers come from the stored index bars)",
+        );
+      try {
+        const realised = realisedMoves(deps.probeBars ?? (await probeBars(pdb!)));
+        const scores: ProbeScore[] = [];
+        for (const cand of candidates) {
+          const ran = await runRecallProbe({
+            runId: probeId,
+            date,
+            provider: cand.provider,
+            mode: "live",
+            pauseMs,
+            sleep: deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
+            now: deps.now,
+          });
+          scores.push(
+            scoreProbe({
+              provider: ran.provider,
+              modelId: ran.modelId,
+              answers: ran.answers,
+              realised,
+            }),
+          );
+        }
+        const report = renderProbeReport({
+          runId: probeId,
+          date,
+          dates: PROBE_DATES.length,
+          scores,
+        });
+        out(report);
+        const reportOut = flags(argv, "--report-out")[0];
+        if (reportOut) writeFileSync(reportOut, report);
+      } finally {
+        pdb?.close();
+      }
+      return 0;
     }
 
     const runId = flags(argv, "--run-id")[0] ?? `bakeoff-${date}-${goldenSha(items).slice(0, 8)}`;

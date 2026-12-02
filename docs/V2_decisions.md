@@ -1348,3 +1348,15 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1859 | (Owner, Mon 23 Nov 2026: two fixes to the Evening Review after reading it, page and email.) (1) "Near miss" was printed on every top gainer and loser that ha... |
 | D-1860 | (Owner, Mon 23 Nov 2026: "All 3": back-score the past four weeks with the not-yet-proven angles too, as trial evidence, so the learning Cortex has context.)... |
 | D-1861 | (Owner, Tue 24 Nov 2026, reported "Ingest batch 1 (AU EOD) / production Failed in 5 minutes and 34 seconds".) GitHub started the 07:15 UTC fallback line of M... |
+| D-1862 | (Owner, Sun 29 Nov 2026, approved the performance-review fixes: "yes do that".) On 23 Nov all 43 of 43 strategy candidates were blocked as no_history (firstB... |
+| D-1863 | (Owner, Sun 29 Nov 2026, approved the performance-review fixes: "yes do that".) price_bar holds RAW (unadjusted) bars, so a share consolidation reads as a hu... |
+| D-1864 | (Owner, Sun 29 Nov 2026, approved the performance-review fixes: "yes do that".) My portfolio held about 24 % in one stock and 76 % cash. |
+| D-1865 | (follow-up of D-1855.) With the D-1855 runner fix every mutant runs its tests, but one job over the whole mutate list (about 14,000 mutants) reached GitHub's... |
+| D-1866 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) The momentum strategies had no crash filter: the nightly shortlist (rule SL.v1, trend continuatio... |
+| D-1867 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) Praxis showed 5 to 10 picks a night or nothing, and a user could not see a score for a share they... |
+| D-1868 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) The D-1867 score is a hand-written equal-weight rule; the research finding (Gu, Kelly and Xiu 202... |
+| D-1869 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) The performance review found that 58 % of the tradeable top gainers had a price-sensitive announc... |
+| D-1870 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) Finding: when an LLM scores PAST news or past market situations (a replay, a back-test, a warm st... |
+| D-1871 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) Finding: in the falling market after 10 Nov the nightly shortlist (rule SL.v1, trend continuation... |
+| D-1872 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) Research finding: sentiment and attention signals are the best-supported alternative data, but LL... |
+| D-1873 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) Research finding: |

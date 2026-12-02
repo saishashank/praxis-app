@@ -12,6 +12,8 @@ import { Banner, EmptyState } from "@/components/ui/States";
 import { BAND_BG, hueStyle } from "@/components/ui/hue";
 import { Masked } from "@/components/ui/Values";
 import { loadCompany } from "@/lib/ui/loaders/company";
+import { loadScoreView } from "@/lib/ui/loaders/score";
+import { soft } from "@/lib/ui/loaders/common";
 import { loadCandidateForCode, loadChipsForCode } from "@/lib/ui/loaders/pickAlerts";
 import { AlertChip } from "../../picks/AlertChip";
 import { INTRADAY_UNRATED } from "../../picks/text";
@@ -25,6 +27,7 @@ import {
 } from "@/lib/view/format";
 import { toggleWatchlistAction } from "../actions";
 import { CompanyChart } from "../CompanyChart";
+import { ScoreBlock } from "../ScoreBlock";
 import { Change, Dash, FIG, Tile } from "../Figures";
 import { RowActions, watchModeOf } from "../RowActions";
 import { sectorHueOf } from "../sectorHue";
@@ -71,6 +74,10 @@ export default async function CompanyPage({ params }: { params: Promise<{ code: 
   // UXN-306: the alert chip and, for an intraday candidate, its catalyst line (unmasked callers: the code is known).
   const chips = c.masked ? [] : await loadChipsForCode(env, c.stock);
   const candidate = c.masked ? null : await loadCandidateForCode(env, c.stock);
+  // D-1867: the Praxis score (a masked viewer sees no code, so no score); a failed read leaves the block out
+  const score = c.masked
+    ? null
+    : await soft(() => loadScoreView(env.main, { market: env.market, code: c.stock }), null);
   const mode = watchModeOf(user.role, c.masked);
   const title = c.name ?? c.stock;
   const hue = c.masked ? null : sectorHueOf(c.sector);
@@ -179,6 +186,8 @@ export default async function CompanyPage({ params }: { params: Promise<{ code: 
           />
         </section>
       ) : null}
+
+      {score ? <ScoreBlock view={score} /> : null}
 
       <section aria-labelledby="key-h" className="order-1 min-w-0 sm:order-3">
         <h2 id="key-h" className="m-0 mb-2 text-lg font-semibold">

@@ -1,7 +1,8 @@
 // @vitest-environment node
 // D-908: a family with no live development rows publishes picks from a full replay's stored
 // development record (replay_stat `pick_history:<family>|<rule version>|<variant>`); the live ledger
-// still wins when it has enough rows; an insufficient or missing record publishes nothing.
+// still wins when it has enough rows. D-1862: with an insufficient or missing record the signals become
+// Unproven picks (no past cases) instead of being blocked.
 import type { Client } from "@libsql/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runPicksNight } from "@/lib/picks/nightly";
@@ -63,13 +64,13 @@ const putSummary = (runId: string, d: string, v: PickHistorySummary, variant = "
     JSON.stringify(v),
   ]);
 
-beforeAll(async () => {
-  ({ db, run } = await world());
-  for (const s of specs) await addBars(run, s, 0, 60);
-  await addUniverse(run, D, specs);
-  await addExecutionAndLabel(run, "F4", "F4.v1", "PASSED-BACKTEST");
+async function seed(): Promise<{ db: Client; run: Sql }> {
+  const w = await world();
+  for (const s of specs) await addBars(w.run, s, 0, 60);
+  await addUniverse(w.run, D, specs);
+  await addExecutionAndLabel(w.run, "F4", "F4.v1", "PASSED-BACKTEST");
   for (const s of specs) {
-    const id = await addSignal(run, {
+    const id = await addSignal(w.run, {
       d: D,
       family: "F4",
       rv: "F4.v1",
@@ -78,17 +79,36 @@ beforeAll(async () => {
       closeMicro: 10_000_000n,
       rank: s.code === "ZZA1" ? "9/1" : "8/1",
     });
-    await addCard(run, id, 9_200_000n);
+    await addCard(w.run, id, 9_200_000n);
   }
+  return w;
+}
+
+beforeAll(async () => {
+  ({ db, run } = await seed());
 });
 
 afterAll(cleanupTempDbs);
 
 describe("D-908 picks from the replay's development record", () => {
-  it("no live rows and no record: nothing is published (as before)", async () => {
-    const r = await runPicksNight(db, { market: MARKET, d: D, params, calendar: [], now: NOW });
-    expect(r.published).toBe(0);
+  it("no live rows and no record: the signals become Unproven picks with no past cases (D-1862)", async () => {
+    // its own world: published picks are immutable, so this night must not be the one the record test reads
+    const own = await seed();
+    const r = await runPicksNight(own.db, { market: MARKET, d: D, params, calendar: [], now: NOW });
     expect(r.candidates).toBe(2);
+    expect(r.published).toBeGreaterThan(0);
+    const picks = (
+      await own.db.execute({
+        sql: "SELECT n_similar, good_ppm, label FROM pick WHERE market = ? AND d = ?",
+        args: [MARKET, D],
+      })
+    ).rows;
+    expect(picks.length).toBe(r.published);
+    for (const p of picks) {
+      expect(Number(p.n_similar)).toBe(0);
+      expect(p.good_ppm).toBeNull();
+      expect(p.label).toBe("UNVALIDATED");
+    }
   });
 
   it("reads the newest record of the group; an insufficient one gives no scenario", async () => {

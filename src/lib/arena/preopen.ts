@@ -40,6 +40,7 @@ import type { CardBreaker } from "@/lib/agents/thesisBreakers";
 import { alertKeys } from "@/lib/alerts/tiers";
 import { cortexOpenGuard } from "@/lib/cortex/stage";
 import { loadAsxTokenView } from "@/lib/data/asxToken";
+import { runPreopenShadow } from "@/lib/preopenShadow/store";
 import {
   gateDayStatus,
   localToUtc,
@@ -651,6 +652,15 @@ export async function runPreopen(db: Client, o: PreopenOptions): Promise<Preopen
       cancelled,
       update: existing !== null,
     });
+    // D-1869: the news-after-the-cut-off SHADOW pass. After the re-check, its own try/catch, never in a replay: it
+    // only stores candidates (one run_record row); it can neither change nor fail the re-check above.
+    if (o.replay !== true) {
+      try {
+        await runPreopenShadow(db, { market, d, calendar, params, asOf, now: o.now() });
+      } catch {
+        // shadow evidence only: a failure leaves no row and the re-check result stands
+      }
+    }
     return { status: "ok", attempt, checked, cancelled, reasons };
   } catch {
     try {

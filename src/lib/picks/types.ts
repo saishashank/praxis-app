@@ -47,6 +47,12 @@ export type PickInput = {
   } | null;
   /** Share of past similar trades that reached the good-case return, ppm. */
   readonly aimReachPpm: number | null;
+  /**
+   * D-1862: when there is no scenario (no past similar trades), the plan taken from the strategy's own
+   * Decision Card: the aim price and the time limit in sessions. Such a pick is "Unproven": no cases.
+   * Absent or null = not an unproven input.
+   */
+  readonly unproven?: { readonly aimMicro: bigint; readonly holdSessions: number } | null;
   /** Median holding time of past similar trades in sessions (entry session = 1). */
   readonly holdMedianSessions: number | null;
   /** Median drop-from-peak of past similar trades, ppm (attribution MAE); null = unknown. */
@@ -82,9 +88,10 @@ export type Pick = {
   readonly aimMicro: bigint;
   readonly aimReachPpm: number | null;
   readonly nSimilar: number;
-  readonly badPpm: number;
-  readonly typicalPpm: number;
-  readonly goodPpm: number;
+  /** D-1862: bad / typical / good case are null for an unproven pick (nSimilar 0). */
+  readonly badPpm: number | null;
+  readonly typicalPpm: number | null;
+  readonly goodPpm: number | null;
   readonly timeFrameSessions: number;
   readonly sizeMicro: bigint;
   readonly riskMicro: bigint;

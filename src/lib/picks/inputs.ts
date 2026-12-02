@@ -95,6 +95,47 @@ export function stopFromCard(cardJson: string): bigint | null {
   return best;
 }
 
+/** D-1862: the time limit of an unproven pick when no time stop is on the card (as the shortlist's 20 sessions). */
+export const UNPROVEN_DEFAULT_SESSIONS = 20; // threshold-ok: D-1862 default time limit
+const UNPROVEN_AIM_R = 2n; // threshold-ok: D-1862 fallback aim = 2R (twice the distance to the stop-loss)
+
+/**
+ * D-1862: the plan of a strategy signal with no past similar trades, from its own Decision Card. Stop = the
+ * card's initial stop; aim = the card's target price when above the reference, else reference + 2 x
+ * (reference - stop) (2R, exact micro); time limit = the smallest session count of the card's time-stop
+ * rules, else 20. Null when the card gives no usable stop below the reference. Pure.
+ */
+export function unprovenPlan(
+  cardJson: string,
+  referenceMicro: bigint,
+): { aimMicro: bigint; holdSessions: number } | null {
+  const stop = stopFromCard(cardJson);
+  if (stop === null || stop <= 0n || stop >= referenceMicro) return null;
+  const card = JSON.parse(cardJson) as { exit_plan?: unknown };
+  let aim: bigint | null = null;
+  let hold: number | null = null;
+  for (const e of Array.isArray(card.exit_plan) ? (card.exit_plan as Row[]) : []) {
+    if (e.tag !== "CS") continue;
+    const detail = (e.detail ?? {}) as Row;
+    if (e.kind === "target" && typeof detail.target_at_close_micro === "string") {
+      const v = BigInt(detail.target_at_close_micro);
+      if (v > referenceMicro && (aim === null || v < aim)) aim = v; // the nearest target
+    }
+    if (e.kind === "time_stop" && typeof detail.sessions === "number") {
+      const n = Math.floor(detail.sessions);
+      if (n >= 1 && (hold === null || n < hold)) hold = n; // threshold-ok: at least one session
+    }
+  }
+  return {
+    aimMicro: aim ?? referenceMicro + UNPROVEN_AIM_R * (referenceMicro - stop),
+    holdSessions: hold ?? UNPROVEN_DEFAULT_SESSIONS,
+  };
+}
+
+/** D-1862: the first "based on" line of an unproven pick, exactly. */
+export const UNPROVEN_BASED_ON =
+  "Unproven: no past similar trades yet; plan from the strategy's own rules (stop-loss, aim and time limit).";
+
 type History = {
   readonly scenario: PickInput["scenario"];
   readonly aimReachByGood: (goodPpm: number) => number | null;
@@ -300,6 +341,11 @@ export async function loadPickInputs(
         ? []
         : await readFactorRows(db, { market, family, ruleVersion, splitVersion: h.splitVersion });
     const pts = bars.get(str(s.code)) ?? [];
+    const cardJson = card.rows.length === 0 ? null : str(card.rows[0]!.card_json);
+    const referenceMicro = BigInt(evidence.close_micro);
+    // D-1862: no scenario but a card with a usable plan -> an unproven pick instead of "no_history"
+    const unproven =
+      h.scenario === null && cardJson !== null ? unprovenPlan(cardJson, referenceMicro) : null;
     inputs.push({
       signalId: str(s.id),
       cardId: card.rows.length === 0 ? null : str(card.rows[0]!.id),
@@ -310,18 +356,20 @@ export async function loadPickInputs(
       tier,
       rankScore: str(s.rank_score),
       label: labels.get(lk)!,
-      referenceMicro: BigInt(evidence.close_micro),
-      stopMicro: card.rows.length === 0 ? null : stopFromCard(str(card.rows[0]!.card_json)),
+      referenceMicro,
+      stopMicro: cardJson === null ? null : stopFromCard(cardJson),
       advValueMicro: advValueOf(pts, p.windows.adv),
       vol: volOf(pts, p.windows.vol),
       scenario: h.scenario,
       aimReachPpm: h.scenario === null ? null : h.aimReachByGood(h.scenario.goodPpm),
+      unproven,
       holdMedianSessions: h.holdMedian,
       medianDropPpm: h.medianDropPpm,
       factors: factorLines(today, rows, p.picks.factorMinBucketN),
       basedOn: [
         // D-908: first (BASED_ON_MAX keeps 3): what the three cases rest on and how often it worked
         ...(h.scenario !== null ? [historyLine(h.scenario.n, h.source, h.winRatePpm)] : []),
+        ...(unproven !== null ? [UNPROVEN_BASED_ON] : []),
         ...rules.filter((r) => r.pass).map((r) => `${r.rule}: ${r.value} (needed ${r.threshold})`),
       ],
     });
