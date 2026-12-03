@@ -1362,10 +1362,10 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1873 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) Research finding: |
 | D-1874 | (Owner, Tue 1 Dec 2026: "show amount invested and current amount. The total budget ... is 5k and 1k, doesn't mean you show that. I need real picture.") The m... |
 | D-1875 | (Owner, Tue 1 Dec 2026: option 1, "keep the halving, never below the minimum".) Finding: after D-1866 went live, the first rebuild of My portfolio (1 Dec) ma... |
-| D-1876 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 1: two SHADOW challengers that read news and turnover. A fall that comes wi... |
-| D-1877 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 2: residual momentum and volatility sizing, SHADOW ONLY (Blitz, Huij and Ma... |
-| D-1882 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 7: the US overnight move as an entry gate, SHADOW ONLY (Firstlinks "Night m... |
-| D-1878 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 3: calendar flags, expected dividend month and expected report month, SHADOW and research only. `divMonth` reads `vendor_action` dividend ex-dates 350 to 395 days before the... |
-| D-1879 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 4: ML5 (six factors plus residual momentum, frog in the pan, turnover x return, calendar flags) and ML6 (industry-relative label), registry rows at the end, OFFLINE only... |
-| D-1880 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 5: take-or-skip model on published picks (meta-labelling), SHADOW ONLY: gbt 30 trees depth 2, trained on picks closed before D, "waiting: N closed" under 100, one `meta-label` run_record row per night, coverage against hit rate report by regime... |
-| D-1881 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 6: probabilistic Sharpe, minimum track record and a Wald sequential boundary; futility ends ONLY the SL.res trial early (FAIL, stored once), an upper crossing is a note, the 20-night rule decides PASS... |
+| D-1876 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 1: two SHADOW challengers that read news and turnover. |
+| D-1877 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 2: residual momentum and volatility sizing, SHADOW ONLY (Blitz, Huij and Martens;... |
+| D-1878 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 3: calendar flags, expected dividend month and expected report month, SHADOW ONLY,... |
+| D-1879 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 4: two more machine-learning variants, SHADOW ONLY and OFFLINE. |
+| D-1880 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 5: a take-or-skip model on published picks (meta-labelling: Chalkidis and Savani 2... |
+| D-1881 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 6: probabilistic Sharpe ratio, minimum track record length and a sequential bounda... |
+| D-1882 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 7: the US overnight move as an entry gate, SHADOW ONLY (Firstlinks "Night moves":... |
