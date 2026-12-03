@@ -97,7 +97,7 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
-export function runTrial(inp: TrialInput): TrialResult {
+export function runTrial(inp: TrialInput, seed: number = TRIAL_SEED): TrialResult {
   // our counted picks by night
   const byNight = new Map<string, number[]>();
   for (const p of [...inp.picks].sort((x, y) => (x.d + x.code < y.d + y.code ? -1 : 1))) {
@@ -123,7 +123,7 @@ export function runTrial(inp: TrialInput): TrialResult {
     }
     return rs;
   });
-  const rand = mulberry32(TRIAL_SEED);
+  const rand = mulberry32(seed); // D-1877: the sl-res trial passes its own fixed seed; D-1862 keeps TRIAL_SEED
   let below = 0;
   for (let i = 0; i < TRIAL_DRAWS; i += 1) {
     let sum = 0;

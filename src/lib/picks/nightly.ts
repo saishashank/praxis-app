@@ -18,6 +18,9 @@ import { preopenTrialVerdict } from "@/lib/preopenShadow/trial";
 import { runToneShadow } from "@/lib/sentiment/toneNight";
 import { toneTrialVerdict } from "@/lib/sentiment/toneTrial";
 import { runMlShadowNight, type MlShadowNight } from "@/lib/scores/mlShadowNight";
+import { loadNightIndexBars, type NightIndexBars } from "./nightIndex";
+import { runOvernightGateNight, type OvernightNight } from "./overnightNight";
+import { runSlResShadow, type SlResNight } from "./slResNight";
 import { runUniverseScoreNight, type UniverseScoreNight } from "@/lib/scores/universeScoreNight";
 import { loadCandidateInputs } from "./candidates";
 import type { PickInput } from "./types";
@@ -49,6 +52,10 @@ export type PicksNightResult = {
   readonly universeScore?: UniverseScoreNight | "failed" | null;
   /** D-1868: the machine-learning ranker in shadow (nothing live reads it); "failed" never stops the picks. */
   readonly mlShadow?: MlShadowNight | "failed" | null;
+  /** D-1877: the SL.res residual-momentum shadow (nothing live reads it); "failed" never stops the picks. */
+  readonly slResShadow?: SlResNight | "failed" | null;
+  /** D-1882: the US overnight-move label of tonight (shadow, nothing live reads it); "failed" never stops the picks. */
+  readonly overnightGate?: OvernightNight | "failed" | null;
   /** D-1869: the pre-open shadow pass's forward trial ("pending 3", "PASS", "FAIL"); "failed" never stops the picks. */
   readonly preopenShadow?: string | null;
   /** D-1872: the announcement-tone shadow ("3 up 2 down, trial pending 4", "... PASS"); "failed" never stops the picks. */
@@ -248,6 +255,43 @@ export async function runPicksNight(
       mlShadow = "failed";
     }
   }
+  // D-1877 and D-1882: the SL.res shadow and the overnight gate, on the same bars and ONE small index read; a failure
+  // never stops anything (logged here as "failed")
+  let slResShadow: SlResNight | "failed" | null = null;
+  let overnightGate: OvernightNight | "failed" | null = null;
+  if (shared.loaded !== null) {
+    let index: NightIndexBars | null = null;
+    try {
+      index = await loadNightIndexBars(db, { market: o.market, d: o.d });
+    } catch {
+      slResShadow = "failed";
+      overnightGate = "failed";
+    }
+    if (index !== null) {
+      try {
+        slResShadow = await runSlResShadow(db, {
+          market: o.market,
+          d: o.d,
+          loaded: shared.loaded,
+          index,
+          now: o.now,
+          calendar: o.calendar,
+        });
+      } catch {
+        slResShadow = "failed";
+      }
+      try {
+        overnightGate = await runOvernightGateNight(db, {
+          market: o.market,
+          d: o.d,
+          index,
+          now: o.now,
+        });
+      } catch {
+        overnightGate = "failed";
+      }
+    }
+  }
   // D-1869: the forward trial of the pre-open shadow pass (needs tonight's bars); reads stored rows only
   let preopenShadow: string | null = null;
   try {
@@ -302,6 +346,8 @@ export async function runPicksNight(
     regime,
     universeScore,
     mlShadow,
+    slResShadow,
+    overnightGate,
     preopenShadow,
     toneShadow,
   };
