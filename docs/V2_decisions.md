@@ -1362,3 +1362,4 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1873 | (Owner, Sun 29 Nov 2026: "Build every miss one after one".) Research finding: |
 | D-1874 | (Owner, Tue 1 Dec 2026: "show amount invested and current amount. The total budget ... is 5k and 1k, doesn't mean you show that. I need real picture.") The m... |
 | D-1875 | (Owner, Tue 1 Dec 2026: option 1, "keep the halving, never below the minimum".) Finding: after D-1866 went live, the first rebuild of My portfolio (1 Dec) ma... |
+| D-1876 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 1: two SHADOW challengers that read news and turnover. A fall that comes wi... |

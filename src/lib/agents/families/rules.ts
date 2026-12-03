@@ -34,6 +34,7 @@ import {
   type EventGroupFact,
 } from "./context";
 import { f1Plan, f2Plan, f3Plan, f4Plan, f5Plan, f6Plan, gapCancelLevel } from "./exits";
+import { relReturn, turnoverRatio } from "./relative";
 import type {
   BlockedCandidate,
   Candidate,
@@ -52,6 +53,15 @@ const EVIDENCE_CLASSES = 4; // threshold-ok: F6 has four evidence classes (a)-(d
 /** KB-081 F4 `reversal5_u2`: look-back sessions and the fall (10 %) that counts as oversold. */
 const F4_REVERSAL_SESSIONS = 5; // threshold-ok: KB-081 five-session reversal
 const F4_REVERSAL_DROP = makeRational(1n, 10n); // threshold-ok: KB-081 reversal fall of 10 %
+/** D-1876 `rebound_rel` (F4) and `turnover_cont` (F1): pre-registered, never tuned after a result. */
+const REL_SHORT = 5; // threshold-ok: D-1876 five-session relative return
+const REL_LONG = 20; // threshold-ok: D-1876 twenty-session relative return
+const REBOUND_SHORT_FALL = makeRational(8n, 100n); // threshold-ok: D-1876 relative fall of 8 % over 5 sessions
+const REBOUND_LONG_FALL = makeRational(15n, 100n); // threshold-ok: D-1876 relative fall of 15 % over 20 sessions
+const REBOUND_QUIET_MAX = makeRational(5n, 4n); // threshold-ok: D-1876 quiet turnover ratio at most 1.25
+const REBOUND_NEWS_SESSIONS = 20; // threshold-ok: D-1876 no price-sensitive event in the last 20 sessions
+const CONT_RISE = makeRational(8n, 100n); // threshold-ok: D-1876 relative rise of 8 % over 5 sessions
+const CONT_HEAVY_MIN = ratFromInt(2n); // threshold-ok: D-1876 heavy turnover ratio at least 2.0
 /** O-49 (D-221): variant label of the descriptive U3 run; never traded, never validated. */
 export const F5_STRESS_VARIANT = "F5-U3-stress";
 
@@ -191,6 +201,7 @@ const allPass = (rules: readonly RuleTrace[]): boolean => rules.every((r) => r.p
 
 export function evaluateF1(ctx: EvalContext): Evaluated[] {
   const p = ctx.p;
+  if (p.f1.momentumVariant === "turnover_cont") return evaluateF1TurnoverCont(ctx);
   const variant = ctx.restrictToU1 ? "F1-U1" : "F1";
   // KB-081 `skip_month_u2`: the challenger trades U2 only (the validation variant F1-U1 stays U1)
   const tiers: Tier[] = ctx.restrictToU1
@@ -234,6 +245,58 @@ export function evaluateF1(ctx: EvalContext): Evaluated[] {
         c,
         ctx,
         rank: [p.f1.rankVariant === "v1" ? pct : ctx.variantRank("F1", p.f1.rankVariant, c.code)],
+        plan: f1Plan(p, c.ind.atrMicro),
+        rules,
+      }),
+    );
+  }
+  return out;
+}
+
+/**
+ * D-1876 `turnover_cont`: continuation on a heavy-volume relative rise with no bad news. Replaces the
+ * F1 entry rules for that challenger; the exit plan is F1's. U1 and U2 (U1 only for the validation variant).
+ */
+function evaluateF1TurnoverCont(ctx: EvalContext): Evaluated[] {
+  const p = ctx.p;
+  const variant = ctx.restrictToU1 ? "F1-U1" : "F1";
+  const tiers: Tier[] = ctx.restrictToU1 ? ["U1"] : ["U1", "U2"];
+  const out: Evaluated[] = [];
+  for (const c of ctx.codes) {
+    if (!inTiers(c, tiers)) continue;
+    const rel5 = relReturn(ctx.codes, c.code, REL_SHORT);
+    const turn = turnoverRatio(c.rawBars);
+    const groups = ctx.groupsByCode.get(c.code) ?? [];
+    const negEvent = groups.some((g) => g.sessionsAgo < p.windows.f4EventWindow && hasNegative(g));
+    const rules: RuleTrace[] = [
+      trace("atr_warm", atrUsable(c), String(c.ind.atrMicro), "ATR warm"),
+      trace(
+        "relative_rise",
+        rel5 !== null && cmpRat(rel5, CONT_RISE) >= 0,
+        `relret${REL_SHORT}=${ratOrNull(rel5)}`,
+        `${REL_SHORT}-session return minus industry median >= ${ratText(CONT_RISE)}`,
+      ),
+      trace(
+        "heavy_turnover",
+        turn !== null && cmpRat(turn, CONT_HEAVY_MIN) >= 0,
+        ratOrNull(turn),
+        `turnover ratio >= ${ratText(CONT_HEAVY_MIN)}`,
+      ),
+      trace(
+        "no_negative_event",
+        !negEvent,
+        String(negEvent),
+        `no - polarity event in last ${p.windows.f4EventWindow} sessions`,
+      ),
+    ];
+    if (!allPass(rules)) continue;
+    out.push(
+      build({
+        family: "F1",
+        variant,
+        c,
+        ctx,
+        rank: [rel5],
         plan: f1Plan(p, c.ind.atrMicro),
         rules,
       }),
@@ -357,8 +420,68 @@ export function evaluateF3(ctx: EvalContext): Evaluated[] {
 
 // ---- F4 mean reversion / validated patterns ----
 
+/**
+ * D-1876 `rebound_rel`: a quiet fall relative to the industry with no news. No SMA200 rule. Without
+ * event coverage "no news" cannot be checked, so the variant emits nothing. Exit plan = F4's.
+ */
+function evaluateF4ReboundRel(ctx: EvalContext): Evaluated[] {
+  const p = ctx.p;
+  const covered = ctx.inputs.eventCoverage && ctx.inputs.sources.asx === "on";
+  if (!covered) return [];
+  const out: Evaluated[] = [];
+  for (const c of ctx.codes) {
+    if (c.tier !== "U1" && c.tier !== "U2") continue;
+    const rel5 = relReturn(ctx.codes, c.code, REL_SHORT);
+    const rel20 = relReturn(ctx.codes, c.code, REL_LONG);
+    const turn = turnoverRatio(c.rawBars);
+    const groups = ctx.groupsByCode.get(c.code) ?? [];
+    const news = groups.some(
+      (g) => g.sessionsAgo < REBOUND_NEWS_SESSIONS && g.members.some((m) => m.priceSensitive),
+    );
+    const fell =
+      (rel5 !== null && cmpRat(rel5, negRat(REBOUND_SHORT_FALL)) <= 0) ||
+      (rel20 !== null && cmpRat(rel20, negRat(REBOUND_LONG_FALL)) <= 0);
+    const rules: RuleTrace[] = [
+      trace("atr_warm", atrUsable(c), String(c.ind.atrMicro), "ATR warm"),
+      trace(
+        "relative_fall",
+        fell,
+        `relret${REL_SHORT}=${ratOrNull(rel5)} relret${REL_LONG}=${ratOrNull(rel20)}`,
+        `relative ${REL_SHORT}-session return <= -${ratText(REBOUND_SHORT_FALL)} or ${REL_LONG}-session <= -${ratText(REBOUND_LONG_FALL)}`,
+      ),
+      trace(
+        "quiet_turnover",
+        turn !== null && cmpRat(turn, REBOUND_QUIET_MAX) <= 0,
+        ratOrNull(turn),
+        `turnover ratio <= ${ratText(REBOUND_QUIET_MAX)}`,
+      ),
+      trace(
+        "no_news",
+        !news,
+        String(news),
+        `no price-sensitive event (either polarity) in last ${REBOUND_NEWS_SESSIONS} sessions`,
+      ),
+    ];
+    if (!allPass(rules)) continue;
+    out.push(
+      build({
+        family: "F4",
+        variant: "F4",
+        c,
+        ctx,
+        rank: [rel5 === null ? null : negRat(rel5)],
+        plan: f4Plan(p, c.ind.atrMicro),
+        rules,
+        halfSize: ctx.inputs.regime === "SHOCK",
+      }),
+    );
+  }
+  return out;
+}
+
 export function evaluateF4(ctx: EvalContext): Evaluated[] {
   const p = ctx.p;
+  if (p.f4.entryVariant === "rebound_rel") return evaluateF4ReboundRel(ctx);
   const covered = ctx.inputs.eventCoverage && ctx.inputs.sources.asx === "on";
   const variant = covered ? "F4" : "F4-no-event-filter";
   const passed = ctx.inputs.passedPatterns ?? new Set();

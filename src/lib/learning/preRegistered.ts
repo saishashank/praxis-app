@@ -109,6 +109,19 @@ export const PRE_REGISTERED: readonly PreRegistered[] = [
     }),
     matches: (p) => weights(p).director_sale === 0.25, // threshold-ok: KB-081 pre-registered value
   },
+  // D-1876 (research round 2): appended at the end; the list only grows
+  {
+    id: "R2-F4-rebound-rel",
+    family: "F4",
+    label: "F4: quiet relative fall with no news (rebound, D-1876)",
+    ...set("f4_entry_variant", "rebound_rel"),
+  },
+  {
+    id: "R2-F1-turnover-cont",
+    family: "F1",
+    label: "F1: heavy-volume relative rise, no bad news (continuation, D-1876)",
+    ...set("f1_momentum_variant", "turnover_cont"),
+  },
 ];
 
 /** Listed in the pre-registration but not buildable on the stored data (D-233): never created, never charged. */

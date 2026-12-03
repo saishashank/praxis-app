@@ -107,7 +107,7 @@ Who may change a key: Owner (any valid value), Owner within bounds (Lane B, beco
 | `f1_initial_stop_atr` | `2` | x ATR | Owner, within bounds (Lane B) | number, 1.5 to 3 | no | ch.15 15.3 F1 initial_stop_atr |
 | `f1_max_hold` | `120` | sessions | Owner, within bounds (Lane B) | whole number, 60 to 120 | no | ch.15 15.3 F1 max_hold |
 | `f1_min_gain_pct` | `5` | % | Owner, within bounds (Lane B) | number, 0 to 10 percent | no | ch.15 15.3 F1 min_gain |
-| `f1_momentum_variant` | `"v1"` | choice | Owner, within bounds (Lane B) | one of v1, skip_month_u2 | no | KB-081, O-46 (D-235) |
+| `f1_momentum_variant` | `"v1"` | choice | Owner, within bounds (Lane B) | one of v1, skip_month_u2, turnover_cont | no | KB-081, O-46 (D-235) |
 | `f1_rank_variant` | `"v1"` | choice | Owner, within bounds (Lane B) | one of v1, composite3, vol_scaled | no | KB-081, O-46 (D-235) |
 | `f1_return_window_sessions` | `126` | sessions | Owner, within bounds (Lane B) | whole number, 126 to 252 | no | KB-081, O-46 (D-235) |
 | `f1_rs_top_fraction` | `0.2` | fraction | Owner, within bounds (Lane B) | number, 0.1 to 0.3 | no | ch.15 15.3 F1 rs_top_fraction |
@@ -125,7 +125,7 @@ Who may change a key: Owner (any valid value), Owner within bounds (Lane B, beco
 | `f3_trail_after_pct` | `10` | % | Owner, within bounds (Lane B) | number, 5 to 20 percent | no | ch.15 15.3 F3 trail_after |
 | `f3_trail_atr` | `2.5` | x ATR | Owner, within bounds (Lane B) | number, 1.5 to 4 | no | ch.15 15.3 F3 trail_atr |
 | `f3_volume_ratio_min` | `2` | x | Owner, within bounds (Lane B) | number, 1.5 to 4 | no | ch.15 15.3 F3 volume_ratio_min |
-| `f4_entry_variant` | `"v1"` | choice | Owner, within bounds (Lane B) | one of v1, reversal5_u2 | no | KB-081, O-46 (D-235) |
+| `f4_entry_variant` | `"v1"` | choice | Owner, within bounds (Lane B) | one of v1, reversal5_u2, rebound_rel | no | KB-081, O-46 (D-235) |
 | `f4_event_window_sessions` | `3` | sessions | nobody (fixed) | fixed | no | F4, spec 07 l.55 (no negative event in the last 3 sessions) |
 | `f4_rank_variant` | `"v1"` | choice | Owner, within bounds (Lane B) | one of v1, composite3, vol_scaled | no | KB-081, O-46 (D-235) |
 | `f4_rsi14_max` | `30` | RSI | Owner, within bounds (Lane B) | number, 20 to 35 | no | ch.15 15.3 F4 rsi14_max |
