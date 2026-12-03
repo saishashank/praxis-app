@@ -17,6 +17,7 @@ import {
 import { SL_RES_SHADOW_JOB, type StoredSlRes } from "@/lib/picks/slResNight";
 import { barKey, runTrial, TRIAL_SEED, type TrialBar } from "@/lib/picks/unprovenTrial";
 import { recordSuccessOnce } from "@/lib/runs/runRecord";
+import { sequentialVerdict } from "@/lib/scores/sequential";
 import { cleanupTempDbs } from "../db/helpers";
 import { MARKET, NOW, SESSIONS, addBars, world, type Sql } from "./harness";
 
@@ -183,5 +184,67 @@ describe("slResTrialVerdict store (D-1877)", () => {
     expect(await rows("SELECT 1 FROM run_record WHERE job = ?", [SL_RES_TRIAL_JOB])).toHaveLength(
       1,
     );
+  });
+});
+
+describe("the D-1881 sequential hook ends the SL.res trial early on futility only", () => {
+  const seq = (x: readonly number[]): string => sequentialVerdict(x).text;
+  it("decides FAIL (futile) before 20 nights when the boundary says STOP: futile", () => {
+    const inp = input(-0.2, 12, LATE);
+    expect(runSlResTrial(inp).result.state).toBe("pending"); // no hook: the fixed rule waits
+    const s = runSlResTrial(inp, { sequential: seq });
+    expect(s.result).toMatchObject({ state: "decided", verdict: "FAIL", reason: "futile" });
+    expect(s.result.state === "decided" && s.result.nights).toBe(12);
+    expect(s.sequential).toContain("STOP: futile");
+  });
+  it("an upper crossing is only a note: the trial stays pending until the 20-night rule", () => {
+    const s = runSlResTrial(input(0.2, 12, LATE), { sequential: seq });
+    expect(s.sequential).toContain("early PASS candidate");
+    expect(s.result.state).toBe("pending");
+    expect(runSlResTrial(input(0.2, 22, LATE), { sequential: seq }).result).toEqual(
+      runSlResTrial(input(0.2, 22, LATE)).result,
+    );
+  });
+  it("a decided 20-night verdict is not changed by the hook", () => {
+    const a = runSlResTrial(input(-0.2, 22, LATE)).result;
+    const b = runSlResTrial(input(-0.2, 22, LATE), { sequential: () => "STOP: futile" }).result;
+    expect(b).toEqual(a);
+  });
+});
+
+describe("slResTrialVerdict stores a futile stop once and it never changes", () => {
+  it("stores the early FAIL, then keeps it on later runs", async () => {
+    const { db: fdb, run: frun } = await world();
+    const q = { market: MARKET, asOfD: SESSIONS[40]!, calendar: [], now: NOW };
+    const fall = Object.fromEntries(
+      Array.from({ length: 60 }, (_, i) => [i, { c: 10_000_000n - 60_000n * BigInt(i) }]),
+    );
+    await addBars(frun, { code: "OUR", tier: "U1", base: 10_000_000n, step: 0n }, 0, 60, fall);
+    for (let i = 0; i < 10; i += 1)
+      await addBars(frun, { code: `PP${i}`, tier: "U2", base: 10_000_000n, step: 0n }, 0, 60);
+    const pool = Array.from({ length: 10 }, (_, i) => `PP${i}`);
+    const put = (d: string, code: string) =>
+      recordSuccessOnce(fdb, {
+        job: SL_RES_SHADOW_JOB,
+        market: MARKET,
+        concurrencyKey: `${SL_RES_SHADOW_JOB}:${MARKET}:${d}`,
+        scheduledFor: d,
+        now: NOW,
+        itemsProcessed: 1,
+        details: { version: "t", d, codes: [code], v1: ["PP0"], pool } satisfies StoredSlRes,
+      });
+    for (const d of SESSIONS.slice(0, 12)) await put(d, "OUR");
+    const hooks = { sequential: (x: readonly number[]) => sequentialVerdict(x).text };
+    const first = await slResTrialVerdict(fdb, q, hooks);
+    expect(first.result).toMatchObject({ state: "decided", verdict: "FAIL", reason: "futile" });
+    expect(await readSlResVerdict(fdb, MARKET)).toMatchObject({ reason: "futile" });
+    for (const d of SESSIONS.slice(12, 22)) await put(d, "PP1");
+    const again = await slResTrialVerdict(fdb, { ...q, now: "2031-01-01T00:00:00.000Z" }, hooks);
+    expect(again.result).toEqual(first.result);
+    const n = await fdb.execute({
+      sql: "SELECT 1 FROM run_record WHERE job = ?",
+      args: [SL_RES_TRIAL_JOB],
+    });
+    expect(n.rows).toHaveLength(1);
   });
 });

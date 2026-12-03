@@ -19,6 +19,7 @@ import { runToneShadow } from "@/lib/sentiment/toneNight";
 import { toneTrialVerdict } from "@/lib/sentiment/toneTrial";
 import { runMlShadowNight, type MlShadowNight } from "@/lib/scores/mlShadowNight";
 import { loadNightIndexBars, type NightIndexBars } from "./nightIndex";
+import { runMetaLabelNight, type MetaLabelNight } from "./metaLabelNight";
 import { runOvernightGateNight, type OvernightNight } from "./overnightNight";
 import { runSlResShadow, type SlResNight } from "./slResNight";
 import { runUniverseScoreNight, type UniverseScoreNight } from "@/lib/scores/universeScoreNight";
@@ -56,6 +57,8 @@ export type PicksNightResult = {
   readonly slResShadow?: SlResNight | "failed" | null;
   /** D-1882: the US overnight-move label of tonight (shadow, nothing live reads it); "failed" never stops the picks. */
   readonly overnightGate?: OvernightNight | "failed" | null;
+  /** D-1880: the take-or-skip model's night line ("waiting: 37 closed", shadow, nothing live reads it); "failed" never stops the picks. */
+  readonly metaLabel?: MetaLabelNight | "failed" | null;
   /** D-1869: the pre-open shadow pass's forward trial ("pending 3", "PASS", "FAIL"); "failed" never stops the picks. */
   readonly preopenShadow?: string | null;
   /** D-1872: the announcement-tone shadow ("3 up 2 down, trial pending 4", "... PASS"); "failed" never stops the picks. */
@@ -292,6 +295,14 @@ export async function runPicksNight(
       }
     }
   }
+  // D-1880: the take-or-skip model in shadow, on tonight's published picks and the closed picks (bounded reads); a
+  // failure never stops anything
+  let metaLabel: MetaLabelNight | "failed" | null = null;
+  try {
+    metaLabel = await runMetaLabelNight(db, { market: o.market, d: o.d, now: o.now });
+  } catch {
+    metaLabel = "failed";
+  }
   // D-1869: the forward trial of the pre-open shadow pass (needs tonight's bars); reads stored rows only
   let preopenShadow: string | null = null;
   try {
@@ -348,6 +359,7 @@ export async function runPicksNight(
     mlShadow,
     slResShadow,
     overnightGate,
+    metaLabel,
     preopenShadow,
     toneShadow,
   };

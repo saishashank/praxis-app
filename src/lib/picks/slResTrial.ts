@@ -9,11 +9,14 @@
 // Report only: SL.v1's own top picks of the same nights (stored with each night) on the same return rule.
 // D-1881 hook: \`nightlyExcess\` is the per-night series (our mean minus the pool mean, i.e. the expected random-draw
 // mean) the sequential futility boundary reads; \`slResTrialVerdict(..., { sequential })\` passes it through. Nothing
-// here ends a trial early by itself.
+// here ends a trial early by itself. D-1881 wiring: when the hook's text starts with FUTILE_TEXT and the fixed rule is
+// still pending, the trial is decided FAIL (reason "futile", stored once, never changes); an early-PASS text is only
+// carried in `sequential` (stored with a decided verdict, shown in the night log): the 20-night rule alone decides PASS.
 import type { Client } from "@libsql/client";
 import { priceMicro } from "@/lib/arena/marketData";
 import type { CalendarRow } from "@/lib/data/calendar";
 import { recordSuccessOnce } from "@/lib/runs/runRecord";
+import { FUTILE_TEXT } from "@/lib/scores/sequential";
 import { nthSessionAfter } from "./generate";
 import { SL_RES_SHADOW_JOB, type StoredSlRes } from "./residualMomentum";
 import {
@@ -93,8 +96,25 @@ export function runSlResTrial(
   inp: SlResTrialInput,
   hooks: { readonly sequential?: (excess: readonly number[]) => string } = {},
 ): SlResTrialState {
-  const result = runTrial(inp, SL_RES_TRIAL_SEED);
+  const fixed = runTrial(inp, SL_RES_TRIAL_SEED);
   const excess = nightlyExcess(inp);
+  const sequential = hooks.sequential?.(excess.map((x) => x.excess)) ?? null;
+  // D-1881: only futility ends the trial early (decided FAIL, reason "futile"); the fixed rule decides everything else
+  let result: TrialResult = fixed;
+  if (fixed.state === "pending" && sequential !== null && sequential.startsWith(FUTILE_TEXT)) {
+    const n = excess.reduce((a, x) => a + x.picks, 0);
+    const futile: Extract<TrialResult, { state: "decided" }> & { readonly reason: "futile" } = {
+      state: "decided",
+      verdict: "FAIL",
+      nights: excess.length,
+      picks: n,
+      meanPpm: Math.round((excess.reduce((a, x) => a + x.ours * x.picks, 0) / n) * PPM),
+      percentile: 0, // threshold-ok: D-1881 no random-draw percentile is computed for a futile stop
+      decidedD: inp.asOfD,
+      reason: "futile",
+    };
+    result = futile;
+  }
   const window = new Set(excess.slice(0, TRIAL_NIGHTS).map((x) => x.d));
   const v1: number[] = [];
   for (const p of inp.v1Picks) {
@@ -105,7 +125,7 @@ export function runSlResTrial(
   return {
     result,
     excess,
-    sequential: hooks.sequential?.(excess.map((x) => x.excess)) ?? null,
+    sequential,
     v1:
       v1.length === 0
         ? null

@@ -16,6 +16,7 @@ import {
 } from "./residualMomentum";
 import { shortlistReplayKit, shortlistResidualKit, TAKE_PER_DAY } from "./shortlist";
 import { prepareCodes, type LoadedBars } from "./shortlistLoad";
+import { EARLY_PASS_TEXT, sequentialVerdict } from "@/lib/scores/sequential";
 import { slResTrialVerdict } from "./slResTrial";
 import type { Tier } from "./types";
 
@@ -89,13 +90,22 @@ export async function runSlResShadow(
   }
   let trial = "error";
   try {
-    const t = await slResTrialVerdict(db, {
-      market: o.market,
-      asOfD: o.d,
-      calendar: o.calendar,
-      now: o.now,
-    });
-    trial = t.result.state === "decided" ? t.result.verdict : `pending ${t.result.nights}`;
+    const t = await slResTrialVerdict(
+      db,
+      {
+        market: o.market,
+        asOfD: o.d,
+        calendar: o.calendar,
+        now: o.now,
+      },
+      // D-1881: the sequential boundary; futility ends the trial early, an upper crossing is only noted
+      { sequential: (x) => sequentialVerdict(x).text },
+    );
+    trial =
+      t.result.state === "decided"
+        ? `${t.result.verdict}${"reason" in t.result ? " (futile)" : ""}`
+        : `pending ${t.result.nights}`;
+    if (t.sequential?.startsWith(EARLY_PASS_TEXT) === true) trial += `, ${EARLY_PASS_TEXT}`;
   } catch {
     trial = "error";
   }
