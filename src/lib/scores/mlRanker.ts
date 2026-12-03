@@ -15,6 +15,7 @@ import {
   type BarIndex,
   type CrossSection,
 } from "./mlFeatures";
+import { crossSectionExt, type ExtraInputs } from "./mlFeaturesExt";
 import { ML_LIVE, type MlVariant } from "./mlVariants";
 
 export const ML_MODEL_VERSION = "ML.v1"; // threshold-ok: D-1868 version of the feature set and the training rule
@@ -54,17 +55,24 @@ export function trainAndRank(o: {
   calendar: readonly CalendarRow[];
   /** Re-use of cross-sections between nights and variants (a date's features never depend on later bars). */
   cache?: CrossCache;
+  /** D-1879: inputs of the extended features (ML5, ML6); loaded by the OFFLINE runner only, never the nightly path. */
+  extra?: ExtraInputs;
 }): { ranking: MlRanking; model: GbtModel } | null {
   const variant = o.variant ?? ML_LIVE;
   const first = firstBarDate(o.index);
   if (first === null) return null;
   const dates = trainingDates(sessionsBetween(first, o.d, o.calendar), o.d);
   if (dates.length < MIN_TRAIN_DATES) return null;
+  const ext = variant.features === "ext";
+  if (ext && o.extra === undefined) throw new Error(`${variant.id} needs the extra inputs`);
+  const labelKind = variant.label ?? "market";
   const get = (t: string, label: boolean): CrossSection => {
-    const k = `${t}|${label ? 1 : 0}`;
+    const k = `${t}|${label ? 1 : 0}${ext ? `|ext|${labelKind}` : ""}`;
     const hit = o.cache?.get(k);
     if (hit !== undefined) return hit;
-    const cs = crossSection(o.index, o.codes, t, o.calendar, label);
+    const cs = ext
+      ? crossSectionExt(o.index, o.codes, t, o.calendar, label, o.extra!, labelKind)
+      : crossSection(o.index, o.codes, t, o.calendar, label);
     o.cache?.set(k, cs);
     return cs;
   };

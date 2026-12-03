@@ -8,6 +8,7 @@ import type { CalendarRow } from "@/lib/data/calendar";
 import type { DayBar } from "@/lib/picks/shortlist";
 import { deflatedSharpe, seriesStats } from "./deflatedSharpe";
 import { forwardReturn, indexBars } from "./mlFeatures";
+import type { ExtraInputs } from "./mlFeaturesExt";
 import { trainAndRank, type CrossCache } from "./mlRanker";
 import { ML_VARIANTS, type MlVariant } from "./mlVariants";
 
@@ -37,6 +38,8 @@ export function walkForwardResearch(o: {
   calendar: readonly CalendarRow[];
   nights: readonly string[];
   variants?: readonly MlVariant[];
+  /** D-1879: inputs of ML5 and ML6 (index closes, calendar history, industries); required when one of them runs. */
+  extra?: ExtraInputs;
 }): ResearchResult {
   const variants = o.variants ?? ML_VARIANTS;
   const index = indexBars(o.bars);
@@ -44,7 +47,15 @@ export function walkForwardResearch(o: {
   const series = variants.map((v) => {
     const spreads: number[] = [];
     for (const d of o.nights) {
-      const r = trainAndRank({ variant: v, d, codes: o.codes, index, calendar: o.calendar, cache });
+      const r = trainAndRank({
+        variant: v,
+        d,
+        codes: o.codes,
+        index,
+        calendar: o.calendar,
+        cache,
+        extra: o.extra,
+      });
       if (r === null) continue;
       const rows: { code: string; rank: number; ret: number }[] = [];
       for (const [code, rank] of r.ranking.ranks) {

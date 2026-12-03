@@ -1365,3 +1365,5 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1876 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 1: two SHADOW challengers that read news and turnover. A fall that comes wi... |
 | D-1877 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 2: residual momentum and volatility sizing, SHADOW ONLY (Blitz, Huij and Ma... |
 | D-1882 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 7: the US overnight move as an entry gate, SHADOW ONLY (Firstlinks "Night m... |
+| D-1878 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 3: calendar flags, expected dividend month and expected report month, SHADOW and research only. `divMonth` reads `vendor_action` dividend ex-dates 350 to 395 days before the... |
+| D-1879 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 4: ML5 (six factors plus residual momentum, frog in the pan, turnover x return, calendar flags) and ML6 (industry-relative label), registry rows at the end, OFFLINE only... |
