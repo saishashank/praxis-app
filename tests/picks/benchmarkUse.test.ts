@@ -37,6 +37,8 @@ const NON_COMPARISON_READERS = new Set([
   "lib/data/sources/us/index.mjs", // M20 US1 (D-1188): the US manual index CSV writer, ingest plumbing like indexBars.mjs, not a comparison
   "lib/replay/snapshotWorld.ts",
   "lib/llm/bakeoffCli.ts", // D-1870: the opt-in recall probe's realised answers (index direction over 5 sessions), not a comparison
+  "lib/picks/nightIndex.ts", // D-1877/D-1882: the night's one bounded index read for the SL.res and overnight shadows, not a comparison
+  "lib/scores/mlResearchLoad.ts", // D-1879: offline ML5/ML6 loader of ASX 200 closes, not a comparison
   "lib/data/sources/in/index.mjs", // M20 IN1: parses the manual index CSV into index_bar rows; a writer, not a comparison
   "lib/data/sources/in/day.mjs", // M20 IN1: the India batch 1 inserts those rows; a writer, not a comparison
   "lib/cortex/stageTables.mjs", // D-1116: names index_bar in the pinned schema-hash list; reads nothing

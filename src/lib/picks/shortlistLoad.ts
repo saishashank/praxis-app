@@ -40,6 +40,8 @@ export type LoadedBars = {
   readonly codes: readonly string[];
   readonly bars: ReadonlyMap<string, readonly DayBar[]>;
   readonly left: ReadonlySet<string>;
+  /** D-1877: the tier of each loaded code (U1 or U2). */
+  readonly tierOf?: ReadonlyMap<string, Tier>;
 };
 
 export async function loadShortlistInputs(
@@ -98,7 +100,7 @@ export async function loadShortlistInputs(
     cutoffIso: await decisionCutoffOf(db as never, o.market, o.d),
   });
   const kept = adjustForShortlist(codes, bars, rebases);
-  o.share?.({ codes, bars: kept.bars, left: new Set(kept.left) });
+  o.share?.({ codes, bars: kept.bars, left: new Set(kept.left), tierOf });
   return shortlistFromBars({
     market: o.market,
     d: o.d,

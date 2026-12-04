@@ -256,6 +256,65 @@ export function shortlistReplayKit(codes: readonly ShortlistCode[]): {
   };
 }
 
+/** D-1877: the rise measure and rank score SL.res puts in place of the 63-session rise and the rise / volatility. */
+export type ResidualMeasure = { readonly rise: number; readonly score: number };
+/** D-1877: one SL.res candidate: the SL.v1 filters, stop and buy limit, a residual rise and rank. */
+export type ResidualPick = {
+  readonly code: string;
+  readonly tier: Tier;
+  readonly rise: number;
+  readonly score: number;
+  readonly closeMicro: bigint;
+  readonly stopMicro: bigint;
+};
+
+/**
+ * D-1877: the SL.v1 selection with the rise filter and rank replaced by `measure` (pure; read only). The same
+ * universe, trend filters, stop and top-fifth cut (over the codes that have a measure that night), the same
+ * minimum rise; ranked by the measure's score, best first, then by code. `measure(code, bars, i)` sees the
+ * code's bars and the index of the decision day, so it can use that day and earlier only.
+ */
+export function shortlistResidualKit(codes: readonly ShortlistCode[]): {
+  readonly select: (
+    d: string,
+    take: number,
+    measure: (code: string, bars: readonly DayBar[], i: number) => ResidualMeasure | null,
+  ) => ResidualPick[];
+} {
+  const all = codes.map(series);
+  return {
+    select: (d, take, measure) => {
+      const m = new Map<string, ResidualMeasure>();
+      for (const s of all) {
+        const i = s.index.get(d);
+        const r = i === undefined ? null : measure(s.code, s.bars, i);
+        if (r !== null) m.set(s.code, r);
+      }
+      const rises = [...m.values()].map((x) => x.rise).sort((a, b) => b - a);
+      if (rises.length === 0) return [];
+      const cut = rises[Math.max(0, Math.ceil(rises.length * TOP_SHARE) - 1)]!;
+      return passing(all, d)
+        .flatMap((x) => {
+          const r = m.get(x.s.code);
+          return r !== undefined && r.rise >= cut && r.rise >= MIN_RISE
+            ? [
+                {
+                  code: x.s.code,
+                  tier: x.s.tier,
+                  rise: r.rise,
+                  score: r.score,
+                  closeMicro: x.s.bars[x.i]!.closeMicro,
+                  stopMicro: x.stopMicro,
+                },
+              ]
+            : [];
+        })
+        .sort((a, b) => b.score - a.score || (a.code < b.code ? -1 : 1))
+        .slice(0, take);
+    },
+  };
+}
+
 const pct = (xs: number[], q: number): number =>
   xs[Math.min(xs.length - 1, Math.floor(q * (xs.length - 1)))]!;
 

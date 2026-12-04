@@ -82,7 +82,7 @@ Optional structural switches (KB-081; absent = default = v1 behaviour; set only 
 | Key | Default | Allowed |
 |---|---|---|
 | `f1_return_window_sessions` | 126 | 126 to 252 sessions |
-| `f1_momentum_variant` | "v1" | v1, skip_month_u2 |
+| `f1_momentum_variant` | "v1" | v1, skip_month_u2, turnover_cont |
 | `f1_rank_variant` | "v1" | v1, composite3, vol_scaled |
 
 Target (FAM-010, D-1224; optional, set only by a pre-registered challenger; absent = no target = v1 behaviour; counted under the O-46 cap; give at most one):
@@ -566,7 +566,7 @@ Optional structural switches (KB-081; absent = default = v1 behaviour; set only 
 
 | Key | Default | Allowed |
 |---|---|---|
-| `f4_entry_variant` | "v1" | v1, reversal5_u2 |
+| `f4_entry_variant` | "v1" | v1, reversal5_u2, rebound_rel |
 | `f4_rank_variant` | "v1" | v1, composite3, vol_scaled |
 
 Target (FAM-010, D-1224; optional, set only by a pre-registered challenger; absent = no target = v1 behaviour; counted under the O-46 cap; give at most one):

@@ -17,12 +17,20 @@ const roomy = { ...LEARNING, maxChallengers: 20 };
 const input = { market: MARKET, d: D0, learning: roomy, stats: BASE.stats };
 
 describe("the fixed list", () => {
-  it("is F1 x3, F3 x3, F4 x3 and F6 x1 with unique ids; F2 and F5 have none", () => {
+  it("is F1 x4, F3 x3, F4 x4 and F6 x1 with unique ids; F2 and F5 have none", () => {
     const count = (f: string) => PRE_REGISTERED.filter((x) => x.family === f).length;
-    expect(PRE_REGISTERED).toHaveLength(10);
-    expect([count("F1"), count("F3"), count("F4"), count("F6")]).toEqual([3, 3, 3, 1]);
+    expect(PRE_REGISTERED).toHaveLength(12);
+    expect([count("F1"), count("F3"), count("F4"), count("F6")]).toEqual([4, 3, 4, 1]);
     expect(count("F2") + count("F5")).toBe(0);
-    expect(new Set(PRE_REGISTERED.map((x) => x.id)).size).toBe(10);
+    expect(new Set(PRE_REGISTERED.map((x) => x.id)).size).toBe(12);
+  });
+
+  it("registers the two D-1876 challengers at the END of the list, in a fixed order", () => {
+    expect(PRE_REGISTERED.slice(-2).map((x) => [x.id, x.family])).toEqual([
+      ["R2-F4-rebound-rel", "F4"],
+      ["R2-F1-turnover-cont", "F1"],
+    ]);
+    expect(PRE_REGISTERED[9]!.id).toBe("KB081-F6-director-sale-025");
   });
 
   it("lists the director trade-type split as BLOCKED-DATA, outside the list", () => {
@@ -34,21 +42,21 @@ describe("the fixed list", () => {
 });
 
 describe("releasePreRegistered", () => {
-  it("creates all ten as owner challengers, each charged one challenger trial, none for the split", async () => {
+  it("creates all twelve as owner challengers, each charged one challenger trial, none for the split", async () => {
     const { db } = await world([...FAMILIES]);
     const r = await releasePreRegistered(db, input);
-    expect(r.created).toHaveLength(10);
+    expect(r.created).toHaveLength(12);
     expect(r.skipped).toEqual([]);
     expect(r.stoppedBy).toBeNull();
     const ch = await rows(db, "SELECT origin FROM challenger");
     expect(ch.every((c) => c.origin === "owner")).toBe(true);
     const trials = await rows(db, "SELECT lineage_id FROM trial_ledger WHERE kind = 'challenger'");
-    expect(trials).toHaveLength(10);
+    expect(trials).toHaveLength(12);
     expect(trials.filter((t) => t.lineage_id === "AU:F6")).toHaveLength(1);
     const reasons = await rows(db, "SELECT reason FROM rule_version_status WHERE seq = 1");
     expect(
       reasons.filter((x) => String(x.reason).includes(PRE_REGISTERED_NOTE)).length,
-    ).toBeGreaterThanOrEqual(10);
+    ).toBeGreaterThanOrEqual(12);
   });
 
   it("each challenger is the incumbent plus its listed change, nothing else", async () => {
@@ -65,6 +73,8 @@ describe("releasePreRegistered", () => {
     expect(await v("F1.v2")).toEqual({ ...f1, f1_return_window_sessions: 252 });
     expect(await v("F1.v3")).toEqual({ ...f1, f1_momentum_variant: "skip_month_u2" });
     expect(await v("F1.v4")).toEqual({ ...f1, f1_rank_variant: "composite3" });
+    // D-1876 (research round 2), appended at the end of the list
+    expect(await v("F1.v5")).toEqual({ ...f1, f1_momentum_variant: "turnover_cont" });
     const f3 = await v("F3.v1");
     expect(await v("F3.v2")).toEqual({ ...f3, f3_time_exit: 40 });
     expect(await v("F3.v3")).toEqual({ ...f3, f3_time_exit: 60 });
@@ -74,6 +84,7 @@ describe("releasePreRegistered", () => {
     expect(await v("F4.v3")).toEqual({ ...f4, f4_rank_variant: "vol_scaled" });
     // the unscaled control arm names the default, so it is its own parameter set
     expect(await v("F4.v4")).toEqual({ ...f4, f4_rank_variant: "v1" });
+    expect(await v("F4.v5")).toEqual({ ...f4, f4_entry_variant: "rebound_rel" });
     const f6 = await v("F6.v1");
     const w = f6.insider_score_weights as Record<string, number>;
     expect(await v("F6.v2")).toEqual({
@@ -100,16 +111,16 @@ describe("releasePreRegistered", () => {
     await releasePreRegistered(db, input);
     const again = await releasePreRegistered(db, input);
     expect(again.created).toEqual([]);
-    expect(again.alreadyRegistered).toHaveLength(10);
+    expect(again.alreadyRegistered).toHaveLength(12);
     expect(await rows(db, "SELECT id FROM trial_ledger WHERE kind = 'challenger'")).toHaveLength(
-      10,
+      12,
     );
   });
 
   it("skips a family without a lineage split and goes on with the others", async () => {
     const { db } = await world(["F1"]);
     const r = await releasePreRegistered(db, { ...input, families: ["F1", "F3"] });
-    expect(r.created).toHaveLength(3);
+    expect(r.created).toHaveLength(4);
     expect(r.skipped.length).toBe(3);
     expect(r.skipped.every((s) => s.reason === "no_split")).toBe(true);
   });

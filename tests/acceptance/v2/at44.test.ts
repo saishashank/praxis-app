@@ -238,7 +238,7 @@ describe("AT-44 3: one lineage, 25 trials across two split versions", () => {
     const stopKeys = ["f1_initial_stop_atr", "f1_trail_atr"];
 
     // -- split version 1: 20 trials (the whole first-split budget m) --
-    // 3 KB-081 pre-registered F1 challengers, origin owner, charged at creation (D-233)
+    // 4 pre-registered F1 challengers (3 KB-081, 1 D-1876), origin owner, charged at creation (D-233)
     const rel = await releasePreRegistered(db, {
       market: MARKET,
       d: D0,
@@ -247,7 +247,7 @@ describe("AT-44 3: one lineage, 25 trials across two split versions", () => {
       families: ["F1"],
     });
     expect(rel.created).toHaveLength(PRE_REGISTERED.filter((x) => x.family === "F1").length);
-    expect(rel.created).toHaveLength(3);
+    expect(rel.created).toHaveLength(4);
     expect(rel.skipped).toEqual([]);
     // 3 stop / sizing variants (O-46 counts stop, trail and sizing keys; F1's sizing-side key is the
     // initial stop): 2 x trail, 1 x initial stop
@@ -260,8 +260,8 @@ describe("AT-44 3: one lineage, 25 trials across two split versions", () => {
     const fourth = await challenger(db, { f1_initial_stop_atr: 1.75 }, "2026-11-02");
     expect(fourth).toMatchObject({ status: "refused", reason: "variant_quarter_cap" });
     expect(VARIANT_QUARTER_CAP).toBe(3);
-    // 4 entry-key variants (not counted by the cap)
-    for (const v of [1.3, 1.7, 2.1, 2.4]) {
+    // 3 entry-key variants (not counted by the cap)
+    for (const v of [1.3, 1.7, 2.1]) {
       expect(await challenger(db, { f1_volume_ratio_min: v }, D0)).toMatchObject({
         status: "created",
       });
