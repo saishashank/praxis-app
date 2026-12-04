@@ -22,6 +22,61 @@ const MICRO_PER_CENT = 10_000; // threshold-ok: micro-AUD to cents
 const cents = (micro: number | undefined): number | undefined =>
   micro === undefined ? undefined : Math.round(micro / MICRO_PER_CENT);
 
+const pct = (ppm: number | null, sign = false) =>
+  ppm === null ? null : formatPpm(ppm, { digits: 1, ...(sign ? { sign: "always" as const } : {}) });
+
+/** D-1874: invested, worth now, cash not invested and the total beside the starting budget. */
+export function HoldingLines({
+  h,
+  currency,
+}: {
+  h: NonNullable<Tile["holding"]>;
+  currency: string;
+}) {
+  const fmt = currencyFormatFor(currency);
+  const amt = (m: { micro: number } | null, sign?: "always") =>
+    m ? formatMicro(m.micro, fmt, sign ? { sign } : {}) : null;
+  if (h.count === 0) {
+    return (
+      <p className="m-0 px-4 text-sm" data-testid="tile-holding">
+        Nothing invested yet
+        {h.seed ? <>: all {amt(h.seed)} in cash</> : <>: all in cash</>}, waiting for a good pick.
+      </p>
+    );
+  }
+  return (
+    <dl className="m-0 mx-4 grid grid-cols-2 gap-x-3 gap-y-1 text-sm" data-testid="tile-holding">
+      <dt className="text-text-muted">Invested</dt>
+      <dd className="m-0 text-right">
+        {h.invested ? <Money micro={h.invested.micro} currency={currency} /> : null}{" "}
+        <span className="text-text-muted">
+          in {h.count} {h.count === 1 ? "stock" : "stocks"}
+        </span>
+      </dd>
+      <dt className="text-text-muted">Worth now</dt>
+      <dd className="m-0 text-right">
+        {h.worth ? <Money micro={h.worth.micro} currency={currency} /> : null}{" "}
+        {h.gainPpm !== null ? (
+          <GainLoss value={h.gainPpm}>
+            {h.gain
+              ? `${amt(h.gain, "always")} (${pct(h.gainPpm, true)})`
+              : `${pct(h.gainPpm, true)}`}
+          </GainLoss>
+        ) : null}
+      </dd>
+      <dt className="text-text-muted">Cash not invested</dt>
+      <dd className="m-0 text-right">
+        {h.cash ? <Money micro={h.cash.micro} currency={currency} /> : null}
+        {h.cashPpm !== null ? ` (${pct(h.cashPpm)} of the total)` : ""}
+      </dd>
+      <dd className="col-span-2 m-0 text-xs text-text-muted">
+        {h.total ? `Total ${amt(h.total)}${h.seed ? ` of a ${amt(h.seed)} start` : ""}` : "Total"}
+        {h.sinceStartPpm !== null ? `, ${pct(h.sinceStartPpm, true)}` : ""}
+      </dd>
+    </dl>
+  );
+}
+
 export function StrategyTile({
   tile,
   name,
@@ -106,6 +161,7 @@ export function StrategyTile({
             Round {tile.round} · started {formatDate(tile.startD)} · {tile.sessions}{" "}
             {tile.sessions === 1 ? "session" : "sessions"} held
           </p>
+          {tile.holding ? <HoldingLines h={tile.holding} currency={tile.currency} /> : null}
           <NavBar
             label={tile.name}
             navCents={cents(tile.nav?.micro) ?? null}

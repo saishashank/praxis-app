@@ -195,7 +195,53 @@ export type StrategyTile = {
   attention: string[];
   /** Up to 60 NAV values (micro-AUD), oldest first. */
   spark: number[];
+  /**
+   * D-1874 (Owner): the real picture beside the starting budget. What is invested (cost of the open
+   * shares: price plus brokerage), what those shares are worth now, the cash not invested and the
+   * total. Amounts are null for a masked viewer (DAT-124); counts and percentages stay. null before a
+   * round has a valued session.
+   */
+  holding?: TileHolding | null;
 };
+
+export type TileHolding = {
+  /** Open stocks. */
+  count: number;
+  invested: Money | null;
+  worth: Money | null;
+  /** Worth now minus invested, and as ppm of invested; null when nothing is invested. */
+  gain: Money | null;
+  gainPpm: number | null;
+  cash: Money | null;
+  /** Cash as ppm of the total value. */
+  cashPpm: number | null;
+  /** Cash plus the shares at their latest value; `seed` is the starting budget. */
+  total: Money | null;
+  seed: Money | null;
+  sinceStartPpm: number | null;
+};
+
+/** The holding lines of a tile from its cost, share value and total (all micro, integers). */
+export function holdingOf(
+  p: { count: number; cost: number; worth: number; total: number; seed: number },
+  currency: string,
+  masked: boolean,
+): TileHolding {
+  const cash = p.total - p.worth;
+  const m = (x: number): Money | null => (masked ? null : money(x, currency));
+  return {
+    count: p.count,
+    invested: m(p.cost),
+    worth: m(p.worth),
+    gain: p.cost > 0 ? m(p.worth - p.cost) : null,
+    gainPpm: p.cost > 0 ? ratioPpm(p.worth - p.cost, p.cost) : null,
+    cash: m(cash),
+    cashPpm: p.total > 0 ? ratioPpm(cash, p.total) : null,
+    total: m(p.total),
+    seed: m(p.seed),
+    sinceStartPpm: p.seed > 0 ? ratioPpm(p.total - p.seed, p.seed) : null,
+  };
+}
 
 export type StrategiesView = {
   sort: StrategySort;
@@ -245,7 +291,8 @@ export async function loadStrategies(
   }
 
   const cohortIds = [...latest.values()].map((c) => c.id);
-  const navs = new Map<string, Array<{ d: string; nav: number }>>();
+  const navs = new Map<string, Array<{ d: string; nav: number; pos: number | null }>>();
+  const costs = new Map<string, { cost: number; count: number }>();
   const sessions = new Map<string, number>();
   let newest: string | null = null;
   if (cohortIds.length > 0) {
@@ -257,15 +304,31 @@ export async function loadStrategies(
     newest = strOrNull(lastD.rows[0]?.d);
     if (newest !== null) {
       const rows = await deps.mainDb.execute({
-        sql: `SELECT cohort_id, d, liq_nav_micro FROM nav_daily
+        sql: `SELECT cohort_id, d, liq_nav_micro, positions_micro FROM nav_daily
               WHERE cohort_id IN (${inList}) AND d >= ? ORDER BY cohort_id, d`,
         args: [...cohortIds, addDays(newest, -SPARK_WINDOW_DAYS)],
       });
       for (const r of rows.rows) {
         const k = str(r.cohort_id);
-        navs.set(k, [...(navs.get(k) ?? []), { d: str(r.d), nav: num(r.liq_nav_micro) }]);
+        navs.set(k, [
+          ...(navs.get(k) ?? []),
+          { d: str(r.d), nav: num(r.liq_nav_micro), pos: numOrNull(r.positions_micro) },
+        ]);
       }
     }
+    // D-1874: cost of the open shares (entry fill value plus brokerage), one grouped query
+    const cr = await soft(
+      () =>
+        deps.mainDb.execute({
+          sql: `SELECT t.cohort_id, SUM(ef.value_micro + ef.brokerage_micro) AS cost, COUNT(*) AS n
+                FROM trade t JOIN fill ef ON ef.id = t.entry_fill_id
+                WHERE t.cohort_id IN (${inList}) AND t.exit_type IS NULL GROUP BY t.cohort_id`,
+          args: cohortIds,
+        }),
+      null,
+    );
+    for (const r of cr?.rows ?? [])
+      costs.set(str(r.cohort_id), { cost: num(r.cost), count: num(r.n) });
     const sc = await deps.mainDb.execute({
       sql: `SELECT cohort_id, COUNT(*) AS n FROM nav_daily WHERE cohort_id IN (${inList}) GROUP BY cohort_id`,
       args: cohortIds,
@@ -366,6 +429,20 @@ export async function loadStrategies(
               label: shortDay(series[series.length - 1]!.d),
             }
           : null,
+      holding:
+        c !== null && last !== null
+          ? holdingOf(
+              {
+                count: costs.get(c.id)?.count ?? 0,
+                cost: costs.get(c.id)?.cost ?? 0,
+                worth: series[series.length - 1]!.pos ?? 0,
+                total: last,
+                seed: c.seed,
+              },
+              v.currency,
+              v.masker.masked,
+            )
+          : null,
     };
   });
 
@@ -401,6 +478,17 @@ export async function loadStrategies(
         returnPpm: ratioPpm(now - x.seed, x.seed),
         ...derive(latest.get(x.execution) ?? null, now, tiles[i]!.control),
         day: { change: money(change, v.currency), ppm: ratioPpm(change, x.nav), label },
+        holding: holdingOf(
+          {
+            count: costs.get(x.cohortId)?.count ?? 0,
+            cost: costs.get(x.cohortId)?.cost ?? 0,
+            worth: (navs.get(x.cohortId)?.at(-1)?.pos ?? 0) + change,
+            total: now,
+            seed: x.seed,
+          },
+          v.currency,
+          v.masker.masked,
+        ),
       };
     }
   }

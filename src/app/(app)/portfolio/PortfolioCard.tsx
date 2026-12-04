@@ -33,16 +33,65 @@ function One({ v }: { v: MyPortfolio }) {
         </p>
       ) : (
         <>
-          <p className="m-0 mt-1 text-base">
-            {v.value ? <Money micro={v.value.micro} currency={v.value.currency} /> : null}{" "}
-            {v.sinceStartPpm !== null ? (
-              <GainLoss value={v.sinceStartPpm}>
-                {v.gain
-                  ? `${formatMicro(v.gain.micro, currencyFormatFor(v.gain.currency), { sign: "always" })} (${pctText(v.sinceStartPpm)})`
-                  : `${pctText(v.sinceStartPpm)}`}
-              </GainLoss>
-            ) : null}
-          </p>
+          {v.holdingsCount === 0 ? (
+            <p className="m-0 mt-1 text-base" data-testid="portfolio-nothing">
+              Nothing invested yet
+              {v.total ? (
+                <>
+                  : all <Money micro={v.total.micro} currency={v.total.currency} /> in cash
+                </>
+              ) : (
+                ": all in cash"
+              )}
+              , waiting for a good pick.
+            </p>
+          ) : (
+            <div className="mt-1 text-base" data-testid="portfolio-real">
+              <p className="m-0">
+                Invested{" "}
+                {v.invested ? (
+                  <Money micro={v.invested.micro} currency={v.invested.currency} />
+                ) : null}{" "}
+                <span className="text-text-muted">
+                  in {v.holdingsCount} {v.holdingsCount === 1 ? "stock" : "stocks"}
+                </span>
+              </p>
+              <p className="m-0">
+                Worth now{" "}
+                {v.worthNow ? (
+                  <Money micro={v.worthNow.micro} currency={v.worthNow.currency} />
+                ) : null}{" "}
+                {v.investedGainPpm !== null ? (
+                  <GainLoss value={v.investedGainPpm}>
+                    {v.investedGain
+                      ? `${formatMicro(v.investedGain.micro, currencyFormatFor(v.investedGain.currency), { sign: "always" })} (${pctText(v.investedGainPpm)})`
+                      : `${pctText(v.investedGainPpm)}`}
+                  </GainLoss>
+                ) : null}
+              </p>
+              <p className="m-0">
+                Cash not invested{" "}
+                {v.cash ? <Money micro={v.cash.micro} currency={v.cash.currency} /> : null}
+                {v.cashPpm !== null ? ` (${formatPpm(v.cashPpm, { digits: 0 })} of the total)` : ""}
+              </p>
+              <p className="m-0 text-xs text-text-muted" data-testid="portfolio-total">
+                {v.total ? (
+                  <>
+                    Total <Money micro={v.total.micro} currency={v.total.currency} />
+                    {v.seed ? (
+                      <>
+                        {" "}
+                        of a <Money micro={v.seed.micro} currency={v.seed.currency} /> start
+                      </>
+                    ) : null}
+                  </>
+                ) : (
+                  "Total"
+                )}
+                {v.totalSinceStartPpm !== null ? `, ${pctText(v.totalSinceStartPpm)}` : ""}.
+              </p>
+            </div>
+          )}
           {v.liveLabel ? (
             <p className="m-0 text-xs text-text-muted" data-testid="portfolio-live">
               {v.liveLabel}.
@@ -65,12 +114,6 @@ function One({ v }: { v: MyPortfolio }) {
               : "none yet"}
             .
           </p>
-          {v.cash ? (
-            <p className="m-0 text-text-muted">
-              Cash <Money micro={v.cash.micro} currency={v.cash.currency} />
-              {v.asOfD ? `, end of day ${formatDay(v.asOfD)}` : ""}.
-            </p>
-          ) : null}
           {v.split ? (
             <p className="m-0" data-testid="portfolio-split">
               <span className="font-medium">Split:</span> {v.split}
@@ -102,12 +145,21 @@ function One({ v }: { v: MyPortfolio }) {
                   {h.changePpm !== null ? (
                     <GainLoss value={h.changePpm}>{`(${pctText(h.changePpm)})`}</GainLoss>
                   ) : null}
+                  {h.qty !== null && h.cost ? (
+                    <span className="block text-xs text-text-muted" data-testid="holding-money">
+                      {h.qty} {h.qty === 1 ? "share" : "shares"}, cost{" "}
+                      <Money micro={h.cost.micro} currency={h.cost.currency} />
+                      {h.worth ? (
+                        <>
+                          , worth now <Money micro={h.worth.micro} currency={h.worth.currency} />
+                        </>
+                      ) : null}
+                    </span>
+                  ) : null}
                 </li>
               ))}
             </ul>
-          ) : (
-            <p className="m-0 mt-1 text-text-muted">All in cash: waiting for a good pick.</p>
-          )}
+          ) : null}
           <p className="m-0 text-text-muted">
             {v.closed === 0
               ? "No holding sold in full yet."

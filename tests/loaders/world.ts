@@ -36,7 +36,7 @@ export async function emptyWorld(): Promise<World> {
   await run(
     auth,
     `INSERT INTO unmask_grant (user_id, granted_by, granted_at, expires_at)
-     VALUES (?, ?, '2026-10-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`,
+     VALUES (?, ?, '2026-10-01T00:00:00.000Z', '2099-12-01T00:00:00.000Z')`,
     [ids.granted, ids.owner],
   );
   return { main, auth, ids, annIds: { up: 0, oth: 0 } };

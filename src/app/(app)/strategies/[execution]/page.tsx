@@ -3,6 +3,7 @@
 // letters, weeks and no prices, and no markers on the chart; the Owner (or a user with an unmask grant)
 // sees codes, dates and prices. Only the Owner gets a working "Revert" button, which posts to the
 // existing audited Owner route (D-125). All figures are stored rows; missing ones say "Not measured yet".
+import { HoldingLines } from "../StrategyTile";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth/guard";
@@ -492,6 +493,7 @@ export default async function StrategyPage({ params }: { params: Promise<{ execu
         </EmptyState>
       ) : (
         <>
+          {tile.holding ? <HoldingLines h={tile.holding} currency={tile.currency} /> : null}
           <KpiRow label="Where this round stands">
             <KpiTile
               label="Value now"
