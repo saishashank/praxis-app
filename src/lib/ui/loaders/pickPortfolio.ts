@@ -30,6 +30,10 @@ export type MyHolding = {
   now: MoneyView | null;
   /** Price change since the buy, ppm. */
   changePpm: number | null;
+  /** D-1874: shares held (null for a masked viewer), what they cost (qty x entry) and are worth now (qty x now). */
+  qty: number | null;
+  cost: MoneyView | null;
+  worth: MoneyView | null;
 };
 
 export type MyTrade = { d: string | null; stock: string; company: string | null; words: string };
@@ -54,6 +58,21 @@ export type MyPortfolio = {
   /** The stored end-of-day value and since-start, kept beside live figures; null when not live. */
   closeValue: MoneyView | null;
   closeSinceStartPpm: number | null;
+  /**
+   * D-1874 (Owner): the real picture. Invested is the cost of the shares held, worth now is the same
+   * shares at the latest price, the gain is on the invested money (not on the seed), cash is what is
+   * not invested and total is cash plus worth now (the seed is context). Amounts are null for a masked
+   * viewer; counts and percentages stay.
+   */
+  holdingsCount: number;
+  invested: MoneyView | null;
+  worthNow: MoneyView | null;
+  investedGain: MoneyView | null;
+  investedGainPpm: number | null;
+  /** Cash as ppm of the total. */
+  cashPpm: number | null;
+  total: MoneyView | null;
+  totalSinceStartPpm: number | null;
   /** The largest fall from a peak so far, ppm (0 or below). */
   worstFallPpm: number | null;
   holdings: MyHolding[];
@@ -195,6 +214,14 @@ export async function loadMyPortfolios(env: LoaderEnv): Promise<MyPortfoliosView
       cash: null,
       gain: null,
       sinceStartPpm: null,
+      holdingsCount: 0,
+      invested: null,
+      worthNow: null,
+      investedGain: null,
+      investedGainPpm: null,
+      cashPpm: null,
+      total: null,
+      totalSinceStartPpm: null,
       liveLabel: null,
       closeValue: null,
       closeSinceStartPpm: null,
@@ -240,6 +267,14 @@ export async function loadMyPortfolios(env: LoaderEnv): Promise<MyPortfoliosView
       liveLabel = `Delayed, ${quoteTimeMelbourne(at)}`;
     }
     const shown = liveValue ?? value;
+    // D-1874: invested (cost), worth now (a holding without a price counts at its cost), cash, total
+    const cashMicro = big(day.cash_micro);
+    const cost = held.reduce((sum, h) => sum + big(h.qty) * big(h.entry_micro), 0n);
+    const worth = held.reduce(
+      (sum, h) => sum + big(h.qty) * (nowOf.get(s(h.code)) ?? big(h.entry_micro)),
+      0n,
+    );
+    const total = cashMicro + worth;
     return {
       ...base,
       started: true,
@@ -251,6 +286,14 @@ export async function loadMyPortfolios(env: LoaderEnv): Promise<MyPortfoliosView
       liveLabel,
       closeValue: masked || liveLabel === null ? null : money(value, env.currency),
       closeSinceStartPpm: liveLabel === null ? null : ppm(value - seed, seed),
+      holdingsCount: held.length,
+      invested: masked ? null : money(cost, env.currency),
+      worthNow: masked ? null : money(worth, env.currency),
+      investedGain: masked || cost === 0n ? null : money(worth - cost, env.currency),
+      investedGainPpm: cost > 0n ? ppm(worth - cost, cost) : null,
+      cashPpm: ppm(cashMicro, total),
+      total: masked ? null : money(total, env.currency),
+      totalSinceStartPpm: ppm(total - seed, seed),
       worstFallPpm: Number(worst.get(profile)?.[0]?.worst ?? 0), // money-float-ok: SQL integer ppm
       holdings: held.map((h) => {
         const entry = big(h.entry_micro);
@@ -263,6 +306,9 @@ export async function loadMyPortfolios(env: LoaderEnv): Promise<MyPortfoliosView
           entry: masked ? null : money(entry, env.currency),
           now: masked || now === null ? null : money(now, env.currency),
           changePpm: now === null ? null : ppm(now - entry, entry),
+          qty: masked ? null : Number(h.qty), // money-float-ok: share count
+          cost: masked ? null : money(big(h.qty) * entry, env.currency),
+          worth: masked || now === null ? null : money(big(h.qty) * now, env.currency),
         };
       }),
       split,

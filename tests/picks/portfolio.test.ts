@@ -599,6 +599,20 @@ describe("risk-off halves the trend and breakout buys (D-1866)", () => {
     expect(buys(run([pick({ code: "ZZA" })], { ZZA: flat() }))[0]!.words).not.toContain("risk-off");
   });
 
+  it("D-1875: a halved buy never drops below the smallest buy the full budget allows", () => {
+    const sl = [pick({ code: "ZZA", strategy: "SL" })];
+    // full budget 25 shares (A$250); half is 12 (A$120) < A$200: buys the A$200 floor, 20 shares
+    expect(qty(sl, { regimeRows: OFF, p: { ...LOOSE, minParcelMicro: 200n * M } })).toEqual([20n]);
+    // the full budget itself is under the minimum: still skipped as too small
+    const r = run(
+      sl,
+      { ZZA: flat() },
+      { regimeRows: OFF, p: { ...LOOSE, minParcelMicro: 300n * M } },
+    );
+    expect(buys(r)).toEqual([]);
+    expect(r.skipped.map((x) => x.reason)).toContain("small");
+  });
+
   it("halves only the buys on RISK-OFF sessions", () => {
     const rows = [
       { d: DAYS[0]!, state: "RISK-OFF" },
