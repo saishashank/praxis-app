@@ -14,7 +14,101 @@ const PROFILE_NOTE: Record<string, string> = {
   aggressive: "Smaller companies too, leans harder to the winning strategies.",
 };
 
-function One({ v }: { v: MyPortfolio }) {
+/**
+ * Owner 2026-12-07: the Portfolio page shows each profile's holdings as a table: what is held, when it was
+ * bought, how many days ago, what it cost, what it is worth now and the profit or loss so far. A masked
+ * viewer gets the stock letter, strategy and percentage only (DAT-124).
+ */
+export function HoldingsTable({ v }: { v: MyPortfolio }) {
+  const masked = v.holdings.every((h) => h.qty === null);
+  const th = "px-2 py-1 text-left font-medium whitespace-nowrap";
+  const num = "px-2 py-1 text-right whitespace-nowrap tabular-nums";
+  return (
+    <div className="min-w-0 overflow-x-auto" data-testid={`holdings-table-${v.profile}`}>
+      <table className="w-full border-collapse text-sm">
+        <caption className="sr-only">{`${profileLabel(v.profile)} holdings`}</caption>
+        <thead className="text-text-muted">
+          <tr className="border-b border-border">
+            <th scope="col" className={th}>
+              Stock
+            </th>
+            <th scope="col" className={th}>
+              Strategy
+            </th>
+            {masked ? null : (
+              <>
+                <th scope="col" className={th}>
+                  Bought
+                </th>
+                <th scope="col" className={`${th} text-right`}>
+                  Days held
+                </th>
+                <th scope="col" className={`${th} text-right`}>
+                  Shares
+                </th>
+                <th scope="col" className={`${th} text-right`}>
+                  Cost
+                </th>
+                <th scope="col" className={`${th} text-right`}>
+                  Worth now
+                </th>
+              </>
+            )}
+            <th scope="col" className={`${th} text-right`}>
+              Profit or loss
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {v.holdings.map((h, i) => (
+            <tr key={`${h.stock}-${i}`} className="border-b border-border last:border-b-0">
+              <th scope="row" className="px-2 py-1 text-left font-semibold">
+                {h.stock}
+                {h.company ? (
+                  <span className="block text-xs font-normal text-text-muted">{h.company}</span>
+                ) : null}
+              </th>
+              <td className="px-2 py-1">{h.strategy}</td>
+              {masked ? null : (
+                <>
+                  <td className="px-2 py-1 whitespace-nowrap">
+                    {h.entryD ? formatDay(h.entryD) : "—"}
+                    {h.entry ? (
+                      <span className="block text-xs text-text-muted">
+                        at <Money micro={h.entry.micro} currency={h.entry.currency} />
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className={num}>{h.daysHeld === null ? "—" : h.daysHeld}</td>
+                  <td className={num}>{h.qty ?? "—"}</td>
+                  <td className={num}>
+                    {h.cost ? <Money micro={h.cost.micro} currency={h.cost.currency} /> : "—"}
+                  </td>
+                  <td className={num}>
+                    {h.worth ? <Money micro={h.worth.micro} currency={h.worth.currency} /> : "—"}
+                  </td>
+                </>
+              )}
+              <td className={num}>
+                {h.changePpm === null ? (
+                  <NotMeasured />
+                ) : (
+                  <GainLoss value={h.changePpm}>
+                    {h.gain
+                      ? `${formatMicro(h.gain.micro, currencyFormatFor(h.gain.currency), { sign: "always" })} (${pctText(h.changePpm)})`
+                      : `${pctText(h.changePpm)}`}
+                  </GainLoss>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function One({ v, holdingsTable }: { v: MyPortfolio; holdingsTable: boolean }) {
   const id = `portfolio-${v.profile}-h`;
   return (
     <div
@@ -120,7 +214,7 @@ function One({ v }: { v: MyPortfolio }) {
             </p>
           ) : null}
           {v.splitWhy ? <p className="m-0 text-xs text-text-muted">{v.splitWhy}</p> : null}
-          {v.holdings.length > 0 ? (
+          {v.holdings.length > 0 && !holdingsTable ? (
             <ul
               className="m-0 mt-1 flex list-none flex-col gap-1 p-0"
               aria-label={`${profileLabel(v.profile)} holdings`}
@@ -188,10 +282,13 @@ function One({ v }: { v: MyPortfolio }) {
 export function PortfolioCard({
   v,
   headingLevel = 2,
+  holdingsTable = false,
 }: {
   v: MyPortfoliosView;
   /** The Portfolio page owns the h1; Home keeps the card as a section with an h2. */
   headingLevel?: 1 | 2;
+  /** Owner 2026-12-07: the Portfolio page shows holdings as full-width tables below the three summaries; Home keeps the short list. */
+  holdingsTable?: boolean;
 }) {
   const Heading = headingLevel === 1 ? "h1" : "h2";
   return (
@@ -248,9 +345,22 @@ export function PortfolioCard({
       </details>
       <div className="mt-2 grid grid-cols-1 gap-3 md:grid-cols-3">
         {v.portfolios.map((p) => (
-          <One key={p.profile} v={p} />
+          <One key={p.profile} v={p} holdingsTable={holdingsTable} />
         ))}
       </div>
+      {holdingsTable && v.portfolios.some((p) => p.holdings.length > 0) ? (
+        <div className="mt-4 flex flex-col gap-3" data-testid="holdings-tables">
+          <h2 className="m-0 text-lg font-semibold">What is invested</h2>
+          {v.portfolios
+            .filter((p) => p.holdings.length > 0)
+            .map((p) => (
+              <div key={p.profile} className="flex min-w-0 flex-col gap-1">
+                <h3 className="m-0 text-base font-semibold">{profileLabel(p.profile)}</h3>
+                <HoldingsTable v={p} />
+              </div>
+            ))}
+        </div>
+      ) : null}
     </section>
   );
 }

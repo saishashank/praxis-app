@@ -34,7 +34,21 @@ export type MyHolding = {
   qty: number | null;
   cost: MoneyView | null;
   worth: MoneyView | null;
+  /** Owner 2026-12-07: calendar days from the buy to the portfolio's day (null for a masked viewer). */
+  daysHeld: number | null;
+  /** Owner 2026-12-07: profit or loss so far on the shares held (worth now minus cost); null without a price or masked. */
+  gain: MoneyView | null;
 };
+
+const MS_PER_DAY = 86_400_000; // threshold-ok: milliseconds in a day
+
+/** Calendar days from `fromD` to `toD` (YYYY-MM-DD); null when either is not a date or the span is negative. */
+export function calendarDays(fromD: string, toD: string): number | null {
+  const a = Date.parse(`${fromD}T00:00:00Z`);
+  const b = Date.parse(`${toD}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return null;
+  return Math.round((b - a) / MS_PER_DAY);
+}
 
 export type MyTrade = { d: string | null; stock: string; company: string | null; words: string };
 
@@ -309,6 +323,8 @@ export async function loadMyPortfolios(env: LoaderEnv): Promise<MyPortfoliosView
           qty: masked ? null : Number(h.qty), // money-float-ok: share count
           cost: masked ? null : money(big(h.qty) * entry, env.currency),
           worth: masked || now === null ? null : money(big(h.qty) * now, env.currency),
+          daysHeld: masked ? null : calendarDays(s(h.entry_d), s(day.d)),
+          gain: masked || now === null ? null : money(big(h.qty) * (now - entry), env.currency),
         };
       }),
       split,

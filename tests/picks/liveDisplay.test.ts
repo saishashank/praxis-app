@@ -95,6 +95,7 @@ describe("1. My portfolio: live value from the quotes", () => {
       qty: 25,
       cost: { micro: "250000000" },
       worth: { micro: "262500000" },
+      gain: { micro: "12500000" },
     });
   });
 
@@ -129,7 +130,13 @@ describe("1. My portfolio: live value from the quotes", () => {
         investedGainPpm: 100_000,
         totalSinceStartPpm: 24_000,
       });
-      expect(m.holdings[0]).toMatchObject({ qty: null, cost: null, worth: null });
+      expect(m.holdings[0]).toMatchObject({
+        qty: null,
+        cost: null,
+        worth: null,
+        daysHeld: null,
+        gain: null,
+      });
       expect(JSON.stringify(m)).not.toMatch(/1024000000|1011500000|11000000/);
     } finally {
       await noQuotes(w.main);
