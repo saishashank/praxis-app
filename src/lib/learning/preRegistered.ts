@@ -126,7 +126,7 @@ export const PRE_REGISTERED: readonly PreRegistered[] = [
   {
     id: "R3-F4-price-floor",
     family: "F4",
-    label: "F4: skip closes below A$0.50 (bid-ask bounce, D-1894)",
+    label: "F4: skip closes below 0.50 (bid-ask bounce, D-1894)",
     ...set("f4_entry_variant", "price_floor"),
   },
   {

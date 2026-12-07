@@ -556,7 +556,7 @@ export function evaluateF4(ctx: EvalContext): Evaluated[] {
           "price_floor",
           c.bar.close >= F4_PRICE_FLOOR_MICRO,
           String(c.bar.close),
-          `close >= A$0.50 (${F4_PRICE_FLOOR_MICRO} micro)`,
+          `close >= 0.50 (${F4_PRICE_FLOOR_MICRO} micro)`,
         ),
       );
     }
