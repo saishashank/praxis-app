@@ -22,6 +22,11 @@ import { loadNightIndexBars, type NightIndexBars } from "./nightIndex";
 import { runMetaLabelNight, type MetaLabelNight } from "./metaLabelNight";
 import { runOvernightGateNight, type OvernightNight } from "./overnightNight";
 import { runSlResShadow, type SlResNight } from "./slResNight";
+import { loadNightPicks, loadPriorPicks, type NightPick } from "./nightPicks";
+import { runCrashGateNight, type CrashGateNight } from "./crashGateNight";
+import { runTurnoverNight, type TurnoverNight } from "./turnoverNight";
+import { runRaiseFlagNight, type RaiseFlagNight } from "./raiseFlagNight";
+import { runShortMarketNight, type ShortMarketNight } from "./shortMarketNight";
 import { runUniverseScoreNight, type UniverseScoreNight } from "@/lib/scores/universeScoreNight";
 import { loadCandidateInputs } from "./candidates";
 import type { PickInput } from "./types";
@@ -57,6 +62,14 @@ export type PicksNightResult = {
   readonly slResShadow?: SlResNight | "failed" | null;
   /** D-1882: the US overnight-move label of tonight (shadow, nothing live reads it); "failed" never stops the picks. */
   readonly overnightGate?: OvernightNight | "failed" | null;
+  /** D-1888: the momentum crash gate in shadow (scale and the momentum picks it would scale); "failed" never stops the picks. */
+  readonly crashGate?: CrashGateNight | "failed" | null;
+  /** D-1889: churn, rolling turnover and the hold-band list per rule version, in shadow; "failed" never stops the picks. */
+  readonly turnoverBand?: TurnoverNight | "failed" | null;
+  /** D-1890: pick companies with a capital raising in the last 5 sessions, flagged in shadow (no veto); "failed" never stops the picks. */
+  readonly raiseFlag?: RaiseFlagNight | "failed" | null;
+  /** D-1891: market-level short interest and days to cover of the picks, in shadow; "failed" never stops the picks. */
+  readonly shortMarket?: ShortMarketNight | "failed" | null;
   /** D-1880: the take-or-skip model's night line ("waiting: 37 closed", shadow, nothing live reads it); "failed" never stops the picks. */
   readonly metaLabel?: MetaLabelNight | "failed" | null;
   /** D-1869: the pre-open shadow pass's forward trial ("pending 3", "PASS", "FAIL"); "failed" never stops the picks. */
@@ -262,6 +275,14 @@ export async function runPicksNight(
   // never stops anything (logged here as "failed")
   let slResShadow: SlResNight | "failed" | null = null;
   let overnightGate: OvernightNight | "failed" | null = null;
+  // D-1888..D-1891: tonight's published picks (one bounded read) feed the four shadows below
+  let nightPicks: NightPick[] | null = null;
+  try {
+    nightPicks = await loadNightPicks(db, { market: o.market, d: o.d });
+  } catch {
+    nightPicks = null;
+  }
+  let crashGate: CrashGateNight | "failed" | null = null;
   if (shared.loaded !== null) {
     let index: NightIndexBars | null = null;
     try {
@@ -269,6 +290,7 @@ export async function runPicksNight(
     } catch {
       slResShadow = "failed";
       overnightGate = "failed";
+      crashGate = "failed";
     }
     if (index !== null) {
       try {
@@ -293,6 +315,63 @@ export async function runPicksNight(
       } catch {
         overnightGate = "failed";
       }
+      if (nightPicks !== null) {
+        try {
+          crashGate = await runCrashGateNight(db, {
+            market: o.market,
+            d: o.d,
+            index,
+            picks: nightPicks,
+            regime,
+            now: o.now,
+          });
+        } catch {
+          crashGate = "failed";
+        }
+      }
+    }
+  }
+  // D-1889, D-1890 and D-1891: turnover and hold band, capital-raising flag, market short interest; each its own
+  // bounded reads, a failure never stops anything
+  let turnoverBand: TurnoverNight | "failed" | null = null;
+  let raiseFlag: RaiseFlagNight | "failed" | null = null;
+  let shortMarket: ShortMarketNight | "failed" | null = null;
+  if (nightPicks !== null) {
+    const picksNow = nightPicks;
+    try {
+      const prior = await loadPriorPicks(db, { market: o.market, d: o.d });
+      turnoverBand = await runTurnoverNight(db, {
+        market: o.market,
+        d: o.d,
+        picks: picksNow,
+        prior,
+        loaded: shared.loaded,
+        now: o.now,
+      });
+    } catch {
+      turnoverBand = "failed";
+    }
+    try {
+      raiseFlag = await runRaiseFlagNight(db, {
+        market: o.market,
+        d: o.d,
+        codes: picksNow.map((p) => p.code),
+        calendar: o.calendar,
+        now: o.now,
+      });
+    } catch {
+      raiseFlag = "failed";
+    }
+    try {
+      shortMarket = await runShortMarketNight(db, {
+        market: o.market,
+        d: o.d,
+        picks: picksNow,
+        loaded: shared.loaded,
+        now: o.now,
+      });
+    } catch {
+      shortMarket = "failed";
     }
   }
   // D-1880: the take-or-skip model in shadow, on tonight's published picks and the closed picks (bounded reads); a
@@ -359,6 +438,10 @@ export async function runPicksNight(
     mlShadow,
     slResShadow,
     overnightGate,
+    crashGate,
+    turnoverBand,
+    raiseFlag,
+    shortMarket,
     metaLabel,
     preopenShadow,
     toneShadow,
