@@ -4,7 +4,7 @@
 export const SHORT_MARKET_JOB = "short-market";
 export const Z_OBSERVATIONS = 20; // threshold-ok: D-1891 observations in the z-score (the latest plus 19 earlier rows)
 export const MIN_Z_OBSERVATIONS = 5; // threshold-ok: D-1891 fewest observations for a z-score
-export const SHORT_MAX_ROWS = 1000; // threshold-ok: D-1891 U1 rows the one market read may return
+export const SHORT_MAX_ROWS = 4000; // threshold-ok: D-1891 U1 rows over the 14-day lookback the one market read may return
 export const ADV_SESSIONS = 20; // threshold-ok: D-1891 sessions of the average daily volume (shares) for days to cover
 const PPM = 1_000_000; // threshold-ok: parts per million
 

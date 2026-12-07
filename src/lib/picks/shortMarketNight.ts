@@ -5,6 +5,7 @@
 // (job `short-market`, key `short-market:<market>:<d>`, no migration). Nothing live reads it.
 import type { Client } from "@libsql/client";
 import { recordSuccessOnce } from "@/lib/runs/runRecord";
+import { addDays } from "@/lib/data/calendar";
 import type { NightPick } from "./nightPicks";
 import type { LoadedBars } from "./shortlistLoad";
 import {
@@ -20,6 +21,7 @@ import {
 } from "./shortMarket";
 
 const CHUNK = 200; // threshold-ok: D-1891 company codes per IN list
+const LOOKBACK_DAYS = 14; // threshold-ok: D-1891 calendar days searched for the latest short observation (data is published T+4 sessions)
 const PRIOR_ROWS = 25; // threshold-ok: D-1891 earlier rows of this job read for the z-score
 
 export const shortMarketKey = (market: string, d: string): string =>
@@ -77,16 +79,23 @@ export async function runShortMarketNight(
     const v = JSON.parse(String(have.rows[0]!.details_json)) as StoredShortMarket;
     return { asOf: v.asOf, medianPpm: v.medianPpm, zMedian: v.zMedian, written: 0 };
   }
-  // the latest observation date published by the night, the U1 universe of the night
-  const rs = await db.execute({
+  // the night's U1 universe (primary-key range on universe_snapshot), each code's short interest over the last
+  // LOOKBACK_DAYS calendar days published by the night (primary-key seek per code); the latest as_of among them is
+  // the observation used. No scan of short_interest: MAX(as_of) over the whole table has no index.
+  const rsAll = await db.execute({
     sql: `SELECT s.code AS code, s.short_ppm AS short_ppm, s.as_of AS as_of, u.mcap_est AS mcap_est
-          FROM short_interest s
-          JOIN universe_snapshot u ON u.market = s.market AND u.d = ? AND u.code = s.code AND u.tier = 'U1'
-          WHERE s.market = ? AND s.published_at <= ?
-            AND s.as_of = (SELECT MAX(as_of) FROM short_interest WHERE market = ? AND published_at <= ?)
+          FROM universe_snapshot u
+          JOIN short_interest s ON s.market = u.market AND s.code = u.code
+            AND s.as_of >= ? AND s.as_of <= ? AND s.published_at <= ?
+          WHERE u.market = ? AND u.d = ? AND u.tier = 'U1'
           LIMIT ?`,
-    args: [o.d, o.market, o.now, o.market, o.now, SHORT_MAX_ROWS],
+    args: [addDays(o.d, -LOOKBACK_DAYS), o.d, o.now, o.market, o.d, SHORT_MAX_ROWS],
   });
+  const latest = rsAll.rows.reduce<string | null>((m, r) => {
+    const a = String(r.as_of);
+    return m === null || a > m ? a : m;
+  }, null);
+  const rs = { rows: rsAll.rows.filter((r) => String(r.as_of) === latest) };
   const asOf = rs.rows.length === 0 ? null : String(rs.rows[0]!.as_of);
   const obs: ShortObs[] = rs.rows.map((r) => ({
     code: String(r.code),
