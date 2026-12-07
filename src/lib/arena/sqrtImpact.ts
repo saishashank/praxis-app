@@ -33,7 +33,7 @@ export function sqrtImpactBps(i: SqrtImpactInput): number {
     return SQRT_IMPACT_CAP_BPS;
   }
   // participation as a fixed-point ratio first (bigint); only the final square root is a float
-  const ratio = Number((i.notionalMicro * SCALE) / i.advMicro) / Number(SCALE);
-  const part = Math.min(ratio, SQRT_IMPACT_MAX_PARTICIPATION);
-  return Math.min(k * i.dailyVolPct * BPS_PER_PCT * Math.sqrt(part), SQRT_IMPACT_CAP_BPS);
+  const ratio = Number((i.notionalMicro * SCALE) / i.advMicro) / Number(SCALE); // money-float-ok: D-1892 participation statistic, never a price
+  const part = Math.min(ratio, SQRT_IMPACT_MAX_PARTICIPATION); // money-float-ok: D-1892 statistic
+  return Math.min(k * i.dailyVolPct * BPS_PER_PCT * Math.sqrt(part), SQRT_IMPACT_CAP_BPS); // money-float-ok: D-1892 impact in bps, a statistic
 }
