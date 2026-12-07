@@ -1369,3 +1369,16 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1880 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 5: a take-or-skip model on published picks (meta-labelling: Chalkidis and Savani 2... |
 | D-1881 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 6: probabilistic Sharpe ratio, minimum track record length and a sequential bounda... |
 | D-1882 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 7: the US overnight move as an entry gate, SHADOW ONLY (Firstlinks "Night moves":... |
+| D-1883 | (Owner, Mon 7 Dec 2026: "Fix everything that you feel will add value".) Research round 3: calibration upgrades, OFFLINE and SHADOW (nothing live reads them). |
+| D-1884 | (Owner, Mon 7 Dec 2026.) Research round 3: |
+| D-1885 | (Owner, Mon 7 Dec 2026.) Research round 3: pick splits, an OFFLINE report (no database, no live reader). |
+| D-1886 | (Owner, Mon 7 Dec 2026.) Research round 3: realised delisting return per reason, an OFFLINE report. |
+| D-1887 | (Owner, Mon 7 Dec 2026.) Research round 3: label-horizon sweep in the offline ML research harness (scores/mlResearch.ts, horizonSweep), SHADOW and OFFLINE. |
+| D-1888 | (Owner, Mon 7 Dec 2026.) Research round 3: momentum crash gate, SHADOW ONLY (Daniel and Moskowitz 2016; FAJ 2020 conditional volatility targeting: act only a... |
+| D-1889 | (Owner, Mon 7 Dec 2026.) Research round 3: turnover and hold band, SHADOW ONLY (Novy-Marx and Velikov 2016: only strategies under about 50 % monthly one-side... |
+| D-1890 | (Owner, Mon 7 Dec 2026.) Research round 3: capital-raising flag on picks, SHADOW ONLY, no veto (ASX share purchase plan study: deeper discount and larger iss... |
+| D-1891 | (Owner, Mon 7 Dec 2026.) Research round 3: market-level short interest and days to cover, SHADOW ONLY (Rapach, Ringgenberg and Zhou 2016, including Australia). |
+| D-1892 | (Owner, Mon 7 Dec 2026.) Research round 3: net-of-cost judging, SHADOW ONLY (Chen and Velikov: the average published anomaly nets about 8 bps a month after c... |
+| D-1893 | (Owner, Mon 7 Dec 2026.) Research round 3: |
+| D-1894 | (Owner, Mon 7 Dec 2026.) Research round 3: three pre-registered SHADOW challengers appended to learning/preRegistered.ts (list now 15; ids R3-...; created on... |
+| D-1895 | (Owner, Mon 7 Dec 2026: "the portfolio tab can show investments in table. I want to see what's invested and when and days old and profit or loss till date".)... |

@@ -43,6 +43,8 @@ const one = (profile: string, over: Partial<MyPortfolio> = {}): MyPortfolio => (
       qty: 40,
       cost: m("400000000"),
       worth: m("420000000"),
+      daysHeld: 1,
+      gain: m("20000000"),
     },
   ],
   split: "Follow the trend 40%, Nightly shortlist 25%, cash 35%",
@@ -175,6 +177,8 @@ describe("PortfolioCard (D-950)", () => {
             qty: null,
             cost: null,
             worth: null,
+            daysHeld: null,
+            gain: null,
           },
         ],
         trades: [{ d: null, stock: "Stock A", company: null, words: "Sold at the aim." }],
@@ -288,6 +292,8 @@ describe("PortfolioCard (D-950)", () => {
                   qty: null,
                   cost: null,
                   worth: null,
+                  daysHeld: null,
+                  gain: null,
                 },
               ],
               trades: [{ d: null, stock: "ZZB", company: null, words: "Sold at the stop." }],
@@ -306,5 +312,69 @@ describe("PortfolioCard (D-950)", () => {
     expect(box).not.toHaveTextContent(", now");
     expect(box).toHaveTextContent("ZZB. Sold at the stop.");
     expect(screen.getByTestId("pick-portfolio")).not.toHaveTextContent("each started with");
+  });
+
+  it("the Portfolio page shows each profile's holdings as a table: bought, days held, cost, worth, profit or loss", () => {
+    render(<PortfolioCard v={base} headingLevel={1} holdingsTable />);
+    const table = screen.getByTestId("holdings-table-balanced");
+    const headers = within(table)
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent);
+    expect(headers).toEqual([
+      "Stock",
+      "Strategy",
+      "Bought",
+      "Days held",
+      "Shares",
+      "Cost",
+      "Worth now",
+      "Profit or loss",
+    ]);
+    const row = within(table).getAllByRole("row")[1]!;
+    expect(row).toHaveTextContent("ZZA");
+    expect(row).toHaveTextContent("Zed A Limited");
+    expect(row).toHaveTextContent("40");
+    expect(row).toHaveTextContent("+A$20.00 (+5.0%)");
+    // the cards drop the short list when the tables are shown
+    expect(
+      within(screen.getByTestId("my-portfolio-balanced")).queryByRole("list", {
+        name: /holdings/,
+      }),
+    ).toBeNull();
+  });
+
+  it("a masked viewer's table has stock, strategy and percentage only", () => {
+    const masked = one("conservative", {
+      holdings: [
+        {
+          stock: "Stock A",
+          company: null,
+          strategy: "Follow the trend",
+          entryD: null,
+          entry: null,
+          now: null,
+          changePpm: 50_000,
+          qty: null,
+          cost: null,
+          worth: null,
+          daysHeld: null,
+          gain: null,
+        },
+      ],
+    });
+    render(<PortfolioCard v={{ ...base, masked: true, portfolios: [masked] }} holdingsTable />);
+    const table = screen.getByTestId("holdings-table-conservative");
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["Stock", "Strategy", "Profit or loss"]);
+    expect(table).toHaveTextContent("+5.0%");
+    expect(table).not.toHaveTextContent("A$");
+  });
+
+  it("Home keeps the short holdings list and no tables", () => {
+    render(<PortfolioCard v={base} />);
+    expect(screen.queryByTestId("holdings-tables")).toBeNull();
   });
 });

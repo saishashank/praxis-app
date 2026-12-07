@@ -149,6 +149,13 @@ export type PortfolioInput = {
    */
   readonly overnightGate?: boolean;
   readonly overnightLabels?: ReadonlyMap<string, OvernightLabel>;
+  /**
+   * D-1888 (replay only, live never passes it): with `crashGate: true` SL and F1 buys take the size scale of their
+   * session in `crashScales` (by session date, from crashGateScale with data known at that session's cut-off)
+   * INSTEAD of the RISK-OFF halving, never below the D-1875 smallest buy. A session with no entry takes full size.
+   */
+  readonly crashGate?: boolean;
+  readonly crashScales?: ReadonlyMap<string, Rational>;
 };
 
 export type PortfolioTrade = {
@@ -529,9 +536,11 @@ export function simulatePortfolio(input: PortfolioInput, p: PortfolioParams): Po
       // D-1866: a risk-off market (known at the previous close) halves the trend and breakout budgets
       const momentum = k.strategy === "SL" || k.strategy === "F1";
       const volScaled = input.sizing === "volScaled" && momentum;
+      const crashOn = input.crashGate === true && momentum && !volScaled;
       const halved =
         momentum &&
         !volScaled &&
+        !crashOn &&
         regimeRows !== undefined &&
         (() => {
           const sc = momentumScale(regimeAsOf(regimeRows, d, true));
@@ -544,6 +553,14 @@ export function simulatePortfolio(input: PortfolioInput, p: PortfolioParams): Po
         const floor = divCeil(p.minParcelMicro, entry) * entry;
         const half = divFloor(budget * scale.num, scale.den);
         budget = half >= floor ? half : min(floor, budget);
+      } else if (crashOn) {
+        // D-1888: replay only. The crash-gate scale of the session (1, 1/2 or 1/4), same D-1875 floor
+        const sc = input.crashScales?.get(d);
+        if (sc !== undefined && sc.num !== sc.den) {
+          const floor = divCeil(p.minParcelMicro, entry) * entry;
+          const scaled = divFloor(budget * sc.num, sc.den);
+          budget = scaled >= floor ? scaled : min(floor, budget);
+        }
       } else if (volScaled) {
         // D-1877: replay only. Scaled by the stock's own volatility (closes up to the day before), same D-1875 floor
         const list = input.bars.get(k.code)!;

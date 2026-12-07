@@ -48,8 +48,8 @@ const ENUMS: ReadonlyArray<readonly [ConfigKey, string, readonly string[], "O" |
   ["f1_momentum_variant", "v1", ["v1", "skip_month_u2", "turnover_cont"], "B"],
   ["f1_rank_variant", "v1", ["v1", "composite3", "vol_scaled"], "B"],
   ["f4_rank_variant", "v1", ["v1", "composite3", "vol_scaled"], "B"],
-  ["f4_entry_variant", "v1", ["v1", "reversal5_u2", "rebound_rel"], "B"],
-  ["f3_surprise_mode", "category", ["category", "day0_ar"], "B"],
+  ["f4_entry_variant", "v1", ["v1", "reversal5_u2", "rebound_rel", "price_floor", "u2_quiet"], "B"],
+  ["f3_surprise_mode", "category", ["category", "day0_ar", "category_no_runup"], "B"],
 ];
 
 describe("M14 keys", () => {
