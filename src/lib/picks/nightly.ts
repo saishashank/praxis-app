@@ -27,6 +27,8 @@ import { runCrashGateNight, type CrashGateNight } from "./crashGateNight";
 import { runTurnoverNight, type TurnoverNight } from "./turnoverNight";
 import { runRaiseFlagNight, type RaiseFlagNight } from "./raiseFlagNight";
 import { runShortMarketNight, type ShortMarketNight } from "./shortMarketNight";
+import { runIndustryMomNight, type IndustryMomNight } from "./industryMomNight";
+import { runNetCostNight, type NetCostNight } from "./netCostTrial";
 import { runUniverseScoreNight, type UniverseScoreNight } from "@/lib/scores/universeScoreNight";
 import { loadCandidateInputs } from "./candidates";
 import type { PickInput } from "./types";
@@ -70,6 +72,10 @@ export type PicksNightResult = {
   readonly raiseFlag?: RaiseFlagNight | "failed" | null;
   /** D-1891: market-level short interest and days to cover of the picks, in shadow; "failed" never stops the picks. */
   readonly shortMarket?: ShortMarketNight | "failed" | null;
+  /** D-1893: industry momentum ranks, winners and losers, picks by side and its forward trial, in shadow; "failed" never stops the picks. */
+  readonly industryMom?: IndustryMomNight | "failed" | null;
+  /** D-1892: the NET-of-cost re-score of the two forward trials once each has its verdict, in shadow; "failed" never stops the picks. */
+  readonly netCost?: NetCostNight | "failed" | null;
   /** D-1880: the take-or-skip model's night line ("waiting: 37 closed", shadow, nothing live reads it); "failed" never stops the picks. */
   readonly metaLabel?: MetaLabelNight | "failed" | null;
   /** D-1869: the pre-open shadow pass's forward trial ("pending 3", "PASS", "FAIL"); "failed" never stops the picks. */
@@ -374,6 +380,35 @@ export async function runPicksNight(
       shortMarket = "failed";
     }
   }
+  // D-1893: industry momentum (one bounded composite read, chunked class reads) and D-1892: the net-of-cost re-score of the
+  // two forward trials (a stored-row check; reads more only on the night a trial first has its verdict); each its own
+  // try/catch, a failure never stops anything
+  let industryMom: IndustryMomNight | "failed" | null = null;
+  if (nightPicks !== null && shared.loaded !== null) {
+    try {
+      industryMom = await runIndustryMomNight(db, {
+        market: o.market,
+        d: o.d,
+        loaded: shared.loaded,
+        picks: nightPicks,
+        now: o.now,
+        calendar: o.calendar,
+      });
+    } catch {
+      industryMom = "failed";
+    }
+  }
+  let netCost: NetCostNight | "failed" | null = null;
+  try {
+    netCost = await runNetCostNight(db, {
+      market: o.market,
+      d: o.d,
+      calendar: o.calendar,
+      now: o.now,
+    });
+  } catch {
+    netCost = "failed";
+  }
   // D-1880: the take-or-skip model in shadow, on tonight's published picks and the closed picks (bounded reads); a
   // failure never stops anything
   let metaLabel: MetaLabelNight | "failed" | null = null;
@@ -442,6 +477,8 @@ export async function runPicksNight(
     turnoverBand,
     raiseFlag,
     shortMarket,
+    industryMom,
+    netCost,
     metaLabel,
     preopenShadow,
     toneShadow,

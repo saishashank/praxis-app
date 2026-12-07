@@ -34,7 +34,7 @@ import {
   type EventGroupFact,
 } from "./context";
 import { f1Plan, f2Plan, f3Plan, f4Plan, f5Plan, f6Plan, gapCancelLevel } from "./exits";
-import { relReturn, turnoverRatio } from "./relative";
+import { inRunupTopFifth, relReturn, turnoverRatio } from "./relative";
 import type {
   BlockedCandidate,
   Candidate,
@@ -62,6 +62,9 @@ const REBOUND_QUIET_MAX = makeRational(5n, 4n); // threshold-ok: D-1876 quiet tu
 const REBOUND_NEWS_SESSIONS = 20; // threshold-ok: D-1876 no price-sensitive event in the last 20 sessions
 const CONT_RISE = makeRational(8n, 100n); // threshold-ok: D-1876 relative rise of 8 % over 5 sessions
 const CONT_HEAVY_MIN = ratFromInt(2n); // threshold-ok: D-1876 heavy turnover ratio at least 2.0
+/** D-1894 R3 challengers: pre-registered, never tuned after a result. */
+const F4_PRICE_FLOOR_MICRO = 500_000n; // threshold-ok: D-1894 A$0.50 (Gaunt and Gray: low-price bid-ask bounce)
+const F4_QUIET_SESSIONS = 3; // threshold-ok: D-1894 no announcement on the drop day or the 2 sessions before it
 /** O-49 (D-221): variant label of the descriptive U3 run; never traded, never validated. */
 export const F5_STRESS_VARIANT = "F5-U3-stress";
 
@@ -390,6 +393,20 @@ export function evaluateF3(ctx: EvalContext): Evaluated[] {
         `>= ${ratText(p.f3.volumeRatioMin)}`,
       ),
     ];
+    // D-1894 `category_no_runup`: skip when the 5 sessions before the announcement already ran up (leakage signal)
+    if (p.f3.surpriseMode === "category_no_runup") {
+      const ru = inRunupTopFifth(ctx.codes, c.code);
+      rules.push(
+        trace(
+          "no_pre_announcement_runup",
+          !ru.flagged,
+          `runup5=${ratOrNull(ru.value)} ${ru.basis}`,
+          ru.basis === "cross-section"
+            ? "pre-announcement 5-session return not in the top fifth of the night"
+            : "pre-announcement 5-session return <= 10 %",
+        ),
+      );
+    }
     if (g === null || !allPass(rules)) continue;
     const score = mulRat(g.ar ?? ratFromInt(0n), g.volRatio ?? ratFromInt(0n));
     // DAT-234 (D-238): an index add or delete near day 0 blocks the event, tagged on the card
@@ -485,7 +502,11 @@ export function evaluateF4(ctx: EvalContext): Evaluated[] {
   const covered = ctx.inputs.eventCoverage && ctx.inputs.sources.asx === "on";
   const variant = covered ? "F4" : "F4-no-event-filter";
   const passed = ctx.inputs.passedPatterns ?? new Set();
-  const reversal = p.f4.entryVariant === "reversal5_u2";
+  const uQuiet = p.f4.entryVariant === "u2_quiet";
+  const reversal = p.f4.entryVariant === "reversal5_u2" || uQuiet;
+  const priceFloor = p.f4.entryVariant === "price_floor";
+  // D-1894 `u2_quiet`: "no announcement" cannot be checked without event coverage, so nothing is emitted
+  if (uQuiet && !covered) return [];
   const out: Evaluated[] = [];
   for (const c of ctx.codes) {
     // KB-081 `reversal5_u2`: the challenger trades U2 only
@@ -529,6 +550,27 @@ export function evaluateF4(ctx: EvalContext): Evaluated[] {
         `no - polarity event in last ${p.windows.f4EventWindow} sessions`,
       ),
     ];
+    if (priceFloor) {
+      rules.push(
+        trace(
+          "price_floor",
+          c.bar.close >= F4_PRICE_FLOOR_MICRO,
+          String(c.bar.close),
+          `close >= A$0.50 (${F4_PRICE_FLOOR_MICRO} micro)`,
+        ),
+      );
+    }
+    if (uQuiet) {
+      const anyNews = groups.some((g) => g.sessionsAgo < F4_QUIET_SESSIONS);
+      rules.push(
+        trace(
+          "no_announcement",
+          !anyNews,
+          String(anyNews),
+          `no announcement (any kind) on D or the ${F4_QUIET_SESSIONS - 1} sessions before`,
+        ),
+      );
+    }
     if (!allPass(rules)) continue;
     out.push(
       build({

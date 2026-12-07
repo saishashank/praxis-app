@@ -1201,8 +1201,14 @@ export const SETTLEMENT_STATS_MODES = ["conservative", "matched"] as const;
 export const F5_UNIVERSES = ["U1", "U2", "U3"] as const;
 export const F1_MOMENTUM_VARIANTS = ["v1", "skip_month_u2", "turnover_cont"] as const;
 export const RANK_VARIANTS = ["v1", "composite3", "vol_scaled"] as const;
-export const F4_ENTRY_VARIANTS = ["v1", "reversal5_u2", "rebound_rel"] as const;
-export const F3_SURPRISE_MODES = ["category", "day0_ar"] as const;
+export const F4_ENTRY_VARIANTS = [
+  "v1",
+  "reversal5_u2",
+  "rebound_rel",
+  "price_floor",
+  "u2_quiet",
+] as const;
+export const F3_SURPRISE_MODES = ["category", "day0_ar", "category_no_runup"] as const;
 
 // prettier-ignore
 const M14_ENUM_ROWS = [
