@@ -42,6 +42,8 @@ import {
   type StrategyKey,
 } from "./allocation";
 import { momentumScale, regimeAsOf, RISK_OFF_LABEL, type RegimeRow } from "./momentumScale";
+import type { OvernightLabel } from "./overnightGate";
+import { dailyVol60, volScaledBudget } from "./volSizing";
 import {
   buyWords,
   exitWords,
@@ -135,6 +137,18 @@ export type PortfolioInput = {
    * budget halved. No row, or no rows, leaves every budget as it was.
    */
   readonly regimeRows?: readonly RegimeRow[];
+  /**
+   * D-1877 (replay only, live never passes it): `"volScaled"` sizes SL and F1 buys by their own 60-session
+   * volatility (volScaledBudget, closes up to the day before the buy) INSTEAD of the RISK-OFF halving, never
+   * below the D-1875 smallest buy. Default (absent or `"default"`): sizing as before.
+   */
+  readonly sizing?: "default" | "volScaled";
+  /**
+   * D-1882 (replay only, live never passes it): with `overnightGate: true` no new buy is made on a session whose
+   * label in `overnightLabels` (by session date, the US move known at that session's cut-off) is `delay`.
+   */
+  readonly overnightGate?: boolean;
+  readonly overnightLabels?: ReadonlyMap<string, OvernightLabel>;
 };
 
 export type PortfolioTrade = {
@@ -189,7 +203,8 @@ export type PortfolioSplit = {
   readonly words: string;
 };
 
-export type SkipReason = "full" | "held" | "share" | "cash" | "small" | "cost" | "stop";
+export type SkipReason =
+  "full" | "held" | "share" | "cash" | "small" | "cost" | "stop" | "overnight";
 
 export type PortfolioResult = {
   readonly trades: PortfolioTrade[];
@@ -485,6 +500,10 @@ export function simulatePortfolio(input: PortfolioInput, p: PortfolioParams): Po
       const entry = k.entryMicro!;
       const skip = (reason: SkipReason) =>
         skipped.push({ pubD: k.pubD, rank: k.rank, code: k.code, reason });
+      if (input.overnightGate === true && input.overnightLabels?.get(d) === "delay") {
+        skip("overnight"); // D-1882: replay only, a big US fall overnight delays the entry
+        continue;
+      }
       if (open.some((x) => x.code === k.code)) {
         skip("held");
         continue;
@@ -508,8 +527,11 @@ export function simulatePortfolio(input: PortfolioInput, p: PortfolioParams): Po
       const risk = divFloor(v * BigInt(prof.riskPpm) * entry, BIG_PPM * (entry - k.stopMicro));
       let budget = min(room, divFloor(v, BigInt(prof.holdings)), part(v, cap), risk, cash);
       // D-1866: a risk-off market (known at the previous close) halves the trend and breakout budgets
+      const momentum = k.strategy === "SL" || k.strategy === "F1";
+      const volScaled = input.sizing === "volScaled" && momentum;
       const halved =
-        (k.strategy === "SL" || k.strategy === "F1") &&
+        momentum &&
+        !volScaled &&
         regimeRows !== undefined &&
         (() => {
           const sc = momentumScale(regimeAsOf(regimeRows, d, true));
@@ -522,6 +544,18 @@ export function simulatePortfolio(input: PortfolioInput, p: PortfolioParams): Po
         const floor = divCeil(p.minParcelMicro, entry) * entry;
         const half = divFloor(budget * scale.num, scale.den);
         budget = half >= floor ? half : min(floor, budget);
+      } else if (volScaled) {
+        // D-1877: replay only. Scaled by the stock's own volatility (closes up to the day before), same D-1875 floor
+        const list = input.bars.get(k.code)!;
+        const scaled = volScaledBudget(
+          budget,
+          dailyVol60(
+            list.map((b) => b.closeMicro),
+            at.i - 1,
+          ),
+        );
+        const floor = divCeil(p.minParcelMicro, entry) * entry;
+        budget = scaled >= floor ? scaled : min(floor, budget);
       }
       let qty = divFloor(budget, entry);
       let fee = qty > 0n ? feeFor(p.costProfile, qty * entry, "buy", { quantity: qty }) : 0n;

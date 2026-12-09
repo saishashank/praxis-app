@@ -45,10 +45,10 @@ const ENUMS: ReadonlyArray<readonly [ConfigKey, string, readonly string[], "O" |
   ["val_error_budget_mode", "alpha_spending", ["fixed", "alpha_spending"], "O"],
   ["settlement_stats_mode", "conservative", ["conservative", "matched"], "O"],
   ["f5_default_universe", "U2", ["U1", "U2", "U3"], "O"],
-  ["f1_momentum_variant", "v1", ["v1", "skip_month_u2"], "B"],
+  ["f1_momentum_variant", "v1", ["v1", "skip_month_u2", "turnover_cont"], "B"],
   ["f1_rank_variant", "v1", ["v1", "composite3", "vol_scaled"], "B"],
   ["f4_rank_variant", "v1", ["v1", "composite3", "vol_scaled"], "B"],
-  ["f4_entry_variant", "v1", ["v1", "reversal5_u2"], "B"],
+  ["f4_entry_variant", "v1", ["v1", "reversal5_u2", "rebound_rel"], "B"],
   ["f3_surprise_mode", "category", ["category", "day0_ar"], "B"],
 ];
 
