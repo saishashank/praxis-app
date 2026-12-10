@@ -4,6 +4,7 @@ import type { MyPortfolio, MyPortfoliosView } from "@/lib/ui/loaders/pickPortfol
 import { GainLoss, Money, NotMeasured, SimulatedLabel } from "@/components/ui/Values";
 import { currencyFormatFor, formatDay, formatMicro, formatPpm } from "@/lib/view/format";
 import { profileLabel } from "../picks/text";
+import { StrategyMark } from "./StrategyMark";
 
 const pctText = (ppm: number | null) =>
   ppm === null ? null : formatPpm(ppm, { digits: 1, sign: "always" });
@@ -55,6 +56,9 @@ export function HoldingsTable({ v }: { v: MyPortfolio }) {
               </>
             )}
             <th scope="col" className={`${th} text-right`}>
+              Today
+            </th>
+            <th scope="col" className={`${th} text-right`}>
               Profit or loss
             </th>
           </tr>
@@ -68,7 +72,9 @@ export function HoldingsTable({ v }: { v: MyPortfolio }) {
                   <span className="block text-xs font-normal text-text-muted">{h.company}</span>
                 ) : null}
               </th>
-              <td className="px-2 py-1">{h.strategy}</td>
+              <td className="px-2 py-1 whitespace-nowrap">
+                <StrategyMark strategyKey={h.strategyKey} name={h.strategy} />
+              </td>
               {masked ? null : (
                 <>
                   <td className="px-2 py-1 whitespace-nowrap">
@@ -89,6 +95,17 @@ export function HoldingsTable({ v }: { v: MyPortfolio }) {
                   </td>
                 </>
               )}
+              <td className={num} data-testid="holding-today">
+                {h.dayChangePpm === null ? (
+                  "—"
+                ) : (
+                  <GainLoss value={h.dayChangePpm}>
+                    {h.dayGain
+                      ? `${formatMicro(h.dayGain.micro, currencyFormatFor(h.dayGain.currency), { sign: "always" })} (${pctText(h.dayChangePpm)})`
+                      : `${pctText(h.dayChangePpm)}`}
+                  </GainLoss>
+                )}
+              </td>
               <td className={num}>
                 {h.changePpm === null ? (
                   <NotMeasured />
@@ -163,6 +180,19 @@ function One({ v, holdingsTable }: { v: MyPortfolio; holdingsTable: boolean }) {
                   </GainLoss>
                 ) : null}
               </p>
+              {v.dayGainPpm !== null ? (
+                <p className="m-0" data-testid="portfolio-today">
+                  Today{" "}
+                  <GainLoss value={v.dayGainPpm}>
+                    {v.dayGain
+                      ? `${formatMicro(v.dayGain.micro, currencyFormatFor(v.dayGain.currency), { sign: "always" })} (${pctText(v.dayGainPpm)})`
+                      : `${pctText(v.dayGainPpm)}`}
+                  </GainLoss>
+                  {v.dayLabel ? (
+                    <span className="text-xs text-text-muted"> · {v.dayLabel}</span>
+                  ) : null}
+                </p>
+              ) : null}
               <p className="m-0">
                 Cash not invested{" "}
                 {v.cash ? <Money micro={v.cash.micro} currency={v.cash.currency} /> : null}

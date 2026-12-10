@@ -50,6 +50,8 @@ const view = (over: Partial<PickRowView> = {}): PickRowView => ({
   expectedGainPpm: null,
   stamp: "Published",
   candidate: false,
+  held: false,
+  heldSince: null,
   ...over,
 });
 

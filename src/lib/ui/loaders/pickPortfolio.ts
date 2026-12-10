@@ -14,10 +14,13 @@ import { STRATEGIES, type StrategyKey } from "@/lib/picks/allocation";
 import { loadPortfolioSettings, MY_PROFILES } from "@/lib/picks/portfolioConfig";
 import { splitLine, strategyNames } from "@/lib/picks/portfolioWords";
 import { familyNames } from "@/lib/review/names";
+import { addDays } from "@/lib/data/calendar";
+import { formatDay } from "@/lib/view/format";
 import { soft } from "./common";
 import { maskKitByDate, money, priceMicro, type LoaderEnv, type MoneyView } from "./shell";
 
 const PPM = 1_000_000n; // threshold-ok: parts per million
+const PREV_WINDOW_DAYS = 14; // threshold-ok: D-1896 calendar days searched for the close before the latest
 const RECENT_TRADES = 3; // threshold-ok: latest trades shown per portfolio
 
 export type MyHolding = {
@@ -25,6 +28,8 @@ export type MyHolding = {
   /** Full company name; null for a masked viewer or when no name is stored. */
   company: string | null;
   strategy: string;
+  /** D-1896: the strategy key (for the short badge; never shown as text). */
+  strategyKey: string;
   entryD: string | null;
   entry: MoneyView | null;
   now: MoneyView | null;
@@ -38,6 +43,12 @@ export type MyHolding = {
   daysHeld: number | null;
   /** Owner 2026-12-07: profit or loss so far on the shares held (worth now minus cost); null without a price or masked. */
   gain: MoneyView | null;
+  /**
+   * D-1896 (Owner 2026-12-10): today's move on the shares held: the latest price against the previous close (or
+   * the buy price when bought that day). Null without both prices; the amount is null for a masked viewer.
+   */
+  dayGain: MoneyView | null;
+  dayChangePpm: number | null;
 };
 
 const MS_PER_DAY = 86_400_000; // threshold-ok: milliseconds in a day
@@ -89,6 +100,11 @@ export type MyPortfolio = {
   totalSinceStartPpm: number | null;
   /** The largest fall from a peak so far, ppm (0 or below). */
   worstFallPpm: number | null;
+  /** D-1896: today's profit or loss on the shares held (the sum of the holdings' day moves) and its ppm of their base value. */
+  dayGain: MoneyView | null;
+  dayGainPpm: number | null;
+  /** The day the move is for: the delayed-quote label, or "End of day Wed 9 Dec". Null with no move. */
+  dayLabel: string | null;
   holdings: MyHolding[];
   /** "Follow the trend 35%, Nightly shortlist 25%, cash 40%"; null before the first split. */
   split: string | null;
@@ -163,6 +179,9 @@ export async function loadMyPortfolios(env: LoaderEnv): Promise<MyPortfoliosView
   // latest prices of the held stocks (the close, or a newer delayed quote)
   const codes = [...new Set([...holds.values()].flat().map((h) => s(h.code)))];
   const nowOf = new Map<string, bigint>();
+  // D-1896: the price today's move is measured from (the close before the price in nowOf) and its day
+  const baseOf = new Map<string, bigint>();
+  const closeDayOf = new Map<string, string>(); // code -> the day of its latest close
   const liveAt = new Map<string, string>(); // code -> quote time, only for codes shown live
   if (codes.length > 0) {
     const closes = await q(
@@ -177,11 +196,37 @@ export async function loadMyPortfolios(env: LoaderEnv): Promise<MyPortfoliosView
       closeD.set(s(c.code), s(c.d));
     }
     const quotes = await soft(() => readLatestQuotes(env.main, market, codes), new Map());
+    // the close before each latest close, from the last PREV_WINDOW_DAYS calendar days (bounded, no OFFSET)
+    const newest = [...closeD.values()].sort()[0];
+    const prev =
+      newest === undefined
+        ? []
+        : await q(
+            `SELECT code, c FROM (
+               SELECT code, d, c, ROW_NUMBER() OVER (PARTITION BY code ORDER BY d DESC) AS n
+               FROM price_bar WHERE market = ? AND code IN (${codes.map(() => "?").join(", ")}) AND d >= ?)
+             WHERE n = 2`,
+            [market, ...codes, addDays(newest, -PREV_WINDOW_DAYS)],
+          );
+    const prevOf = new Map<string, bigint>();
+    for (const p of prev) prevOf.set(s(p.code), BigInt(priceMicro(Number(p.c)))); // money-float-ok: stored REAL bar price
     for (const code of codes) {
       const live = newerThanClose(quotes.get(code), closeD.get(code) ?? null);
       if (live) {
         nowOf.set(code, live.lastMicro);
         liveAt.set(code, live.quoteAt);
+      }
+    }
+    for (const c of closes) {
+      const code = s(c.code);
+      closeDayOf.set(code, s(c.d));
+      if (liveAt.has(code)) {
+        // live: today's move is from the latest close
+        baseOf.set(code, BigInt(priceMicro(Number(c.c)))); // money-float-ok: stored REAL bar price
+      } else {
+        // end of day: the latest close against the close before it
+        const p = prevOf.get(code);
+        if (p !== undefined) baseOf.set(code, p);
       }
     }
   }
@@ -215,6 +260,19 @@ export async function loadMyPortfolios(env: LoaderEnv): Promise<MyPortfoliosView
   const nameOf = (x: unknown): string =>
     (STRATEGIES as readonly string[]).includes(s(x)) ? names[s(x) as StrategyKey] : "A strategy";
 
+  // D-1896: what today's move of a holding is measured from: the buy price when it was bought after the latest close
+  // (live) or on the latest close day (end of day), else the base close; null without one.
+  const dayBase = (h: Row): bigint | null => {
+    const code = s(h.code);
+    const closeDay = closeDayOf.get(code);
+    const entryD = s(h.entry_d);
+    if (closeDay !== undefined) {
+      const boughtToday = liveAt.has(code) ? entryD > closeDay : entryD >= closeDay;
+      if (boughtToday) return big(h.entry_micro);
+    }
+    return baseOf.get(code) ?? null;
+  };
+
   const portfolios: MyPortfolio[] = MY_PROFILES.map((profile) => {
     const day = latest.get(profile)?.[0];
     const holdingsMax = settings.profiles[profile].holdings;
@@ -240,6 +298,9 @@ export async function loadMyPortfolios(env: LoaderEnv): Promise<MyPortfoliosView
       closeValue: null,
       closeSinceStartPpm: null,
       worstFallPpm: null,
+      dayGain: null,
+      dayGainPpm: null,
+      dayLabel: null,
       holdings: [],
       split: null,
       splitWhy: null,
@@ -289,6 +350,30 @@ export async function loadMyPortfolios(env: LoaderEnv): Promise<MyPortfoliosView
       0n,
     );
     const total = cashMicro + worth;
+    // D-1896: today's move, summed over the holdings that have a price and a base
+    let dayNum = 0n;
+    let dayDen = 0n;
+    let dayAny = false;
+    for (const h of held) {
+      const now = nowOf.get(s(h.code));
+      const b = dayBase(h);
+      if (now === undefined || b === null) continue;
+      dayNum += big(h.qty) * (now - b);
+      dayDen += big(h.qty) * b;
+      dayAny = true;
+    }
+    const closeDays = held.map((h) => closeDayOf.get(s(h.code))).filter((d) => d !== undefined);
+    const lastClose = closeDays.sort()[closeDays.length - 1];
+    const dayMove = {
+      dayGain: masked || !dayAny ? null : money(dayNum, env.currency),
+      dayGainPpm: dayAny ? ppm(dayNum, dayDen) : null,
+      dayLabel: !dayAny
+        ? null
+        : (liveLabel ??
+          (lastClose === undefined || masked
+            ? "End of day"
+            : `End of day ${formatDay(lastClose)}`)),
+    };
     return {
       ...base,
       started: true,
@@ -309,13 +394,16 @@ export async function loadMyPortfolios(env: LoaderEnv): Promise<MyPortfoliosView
       total: masked ? null : money(total, env.currency),
       totalSinceStartPpm: ppm(total - seed, seed),
       worstFallPpm: Number(worst.get(profile)?.[0]?.worst ?? 0), // money-float-ok: SQL integer ppm
+      ...dayMove,
       holdings: held.map((h) => {
         const entry = big(h.entry_micro);
         const now = nowOf.get(s(h.code)) ?? null;
+        const base = dayBase(h);
         return {
           stock: label(h.pub_d, h.code),
           company: companyOf.get(s(h.code)) ?? null,
           strategy: nameOf(h.strategy),
+          strategyKey: s(h.strategy),
           entryD: masked ? null : s(h.entry_d),
           entry: masked ? null : money(entry, env.currency),
           now: masked || now === null ? null : money(now, env.currency),
@@ -325,6 +413,11 @@ export async function loadMyPortfolios(env: LoaderEnv): Promise<MyPortfoliosView
           worth: masked || now === null ? null : money(big(h.qty) * now, env.currency),
           daysHeld: masked ? null : calendarDays(s(h.entry_d), s(day.d)),
           gain: masked || now === null ? null : money(big(h.qty) * (now - entry), env.currency),
+          dayGain:
+            masked || now === null || base === null
+              ? null
+              : money(big(h.qty) * (now - base), env.currency),
+          dayChangePpm: now === null || base === null ? null : ppm(now - base, base),
         };
       }),
       split,

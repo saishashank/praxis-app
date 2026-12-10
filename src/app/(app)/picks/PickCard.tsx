@@ -22,6 +22,7 @@ import {
   pct,
   profileHue,
   STOP_GAP_HOVER,
+  heldText,
   stateText,
   timeFrameText,
 } from "./text";
@@ -30,6 +31,8 @@ import { ProfileLabel } from "./ProfileLabel";
 export function StateBadge({ pick }: { pick: PickRowView }) {
   const o = pick.outcome;
   let text = stateText(o);
+  // D-1896: a new pick of a stock My portfolio already holds is not a new buy
+  if (pick.held && (o === null || o.state === "waiting")) text = heldText(pick.heldSince);
   if (o?.state === "bought" && o.entry) text = "Bought";
   if (o?.state === "closed" && o.netPpm !== null) text = `Closed ${pct(o.netPpm)}`;
   return (
