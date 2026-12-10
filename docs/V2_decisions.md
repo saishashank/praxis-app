@@ -1382,3 +1382,4 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1893 | (Owner, Mon 7 Dec 2026.) Research round 3: |
 | D-1894 | (Owner, Mon 7 Dec 2026.) Research round 3: three pre-registered SHADOW challengers appended to learning/preRegistered.ts (list now 15; ids R3-...; created on... |
 | D-1895 | (Owner, Mon 7 Dec 2026: "the portfolio tab can show investments in table. I want to see what's invested and when and days old and profit or loss till date".)... |
+| D-1896 | (Owner, Thu 10 Dec 2026: a pick of a stock already invested said "Waiting to buy"; the portfolio had no profit or loss for today; long strategy names wrapped... |

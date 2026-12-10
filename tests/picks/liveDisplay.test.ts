@@ -15,6 +15,7 @@ import { loadHome } from "@/lib/ui/loaders/home";
 import { loadOverview } from "@/lib/ui/loaders/market";
 import { loadPickHistory } from "@/lib/ui/loaders/picks";
 import { loadMyPortfolios } from "@/lib/ui/loaders/pickPortfolio";
+import { loadPicks } from "@/lib/ui/loaders/picks";
 import { loadRisk } from "@/lib/ui/loaders/risk";
 import { loadStrategies } from "@/lib/ui/loaders/strategies";
 import { cleanupTempDbs } from "../db/helpers";
@@ -97,6 +98,10 @@ describe("1. My portfolio: live value from the quotes", () => {
       worth: { micro: "262500000" },
       gain: { micro: "12500000" },
     });
+    // D-1896: bought on the latest close day, so today's move is from the buy price (10.00 -> 10.50)
+    expect(b.holdings[0]).toMatchObject({ dayGain: { micro: "12500000" }, dayChangePpm: 50_000 });
+    expect(b).toMatchObject({ dayGain: { micro: "12500000" }, dayGainPpm: 50_000 });
+    expect(b.dayLabel).toMatch(/^End of day /);
   });
 
   it("a newer quote gives cash plus shares at the quote, with the close kept beside it", async () => {
@@ -114,6 +119,10 @@ describe("1. My portfolio: live value from the quotes", () => {
       expect(b.liveLabel).toBe("Delayed, 13:05");
       expect(b.closeValue?.micro).toBe("1011500000");
       expect(b.closeSinceStartPpm).toBe(11_500);
+      // D-1896: live, today's move is from the latest close (10.50 -> 11.00 on 25 shares)
+      expect(b.holdings[0]).toMatchObject({ dayGain: { micro: "12500000" }, dayChangePpm: 47_619 });
+      expect(b).toMatchObject({ dayGain: { micro: "12500000" }, dayGainPpm: 47_619 });
+      expect(b.dayLabel).toBe("Delayed, 13:05");
       // a masked viewer sees percentages only
       const m = await balanced("viewer");
       expect(m.value).toBeNull();
@@ -136,11 +145,39 @@ describe("1. My portfolio: live value from the quotes", () => {
         worth: null,
         daysHeld: null,
         gain: null,
+        dayGain: null,
+        dayChangePpm: 47_619,
       });
+      expect(m.dayGain).toBeNull();
+      expect(m.dayGainPpm).toBe(47_619);
       expect(JSON.stringify(m)).not.toMatch(/1024000000|1011500000|11000000/);
     } finally {
       await noQuotes(w.main);
     }
+  });
+});
+
+describe("1b. a pick of a stock My portfolio holds (D-1896)", () => {
+  let w: World;
+  beforeAll(async () => {
+    w = await fullWorld();
+    await openPick(w, 9, "ZZUP", 10_000_000);
+    await setConfig(w.main, {
+      key: "my_portfolio_start_d",
+      value: "2026-01-01",
+      userId: null,
+      now: "2026-10-19T00:00:00.000Z",
+    });
+    await runPickPortfolio(w.main, { market: "AU", d: D });
+  });
+
+  it("marks the held code with its first buy day; a masked viewer gets no day", async () => {
+    const owner = await loadPicks(envOf(w, "owner"), { profile: "balanced" });
+    const held = owner.picks.find((p) => p.stock === "ZZUP")!;
+    expect(held).toMatchObject({ held: true, heldSince: D });
+    expect(owner.picks.filter((p) => p.held).every((p) => p.heldSince !== null)).toBe(true);
+    const viewer = await loadPicks(envOf(w, "viewer"), { profile: "balanced" });
+    expect(viewer.picks.filter((p) => p.held).every((p) => p.heldSince === null)).toBe(true);
   });
 });
 

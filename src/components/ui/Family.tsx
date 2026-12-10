@@ -17,9 +17,15 @@ export function FamilyBadge({
   label,
   info,
   className,
+  compact = false,
 }: {
   code: FamilyCode;
   label: string;
+  /**
+   * D-1896 (Owner 2026-12-10): the two-letter mark only, the name on hover (`title`) and for screen readers, so a
+   * long name never wraps the row.
+   */
+  compact?: boolean;
   /** Optional "i" button, e.g. <InfoButton label="About breakouts">...</InfoButton>. */
   info?: ReactNode;
   className?: string;
@@ -28,13 +34,14 @@ export function FamilyBadge({
     <span
       data-family={code}
       style={hueStyle(`family-${code}`)}
+      title={compact ? label : undefined}
       className={cn("inline-flex max-w-full min-w-0 items-center gap-1", className)}
     >
       <span className="inline-flex min-w-0 items-center gap-1 rounded-md bg-[var(--h-fill)] px-2 py-1 text-xs font-semibold text-[var(--h-on)]">
         <span className="font-mono" aria-hidden="true">
           {code.toUpperCase()}
         </span>
-        <span className="min-w-0 break-words">{label}</span>
+        <span className={compact ? "sr-only" : "min-w-0 break-words"}>{label}</span>
       </span>
       {info}
     </span>

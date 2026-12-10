@@ -4,6 +4,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { PortfolioCard } from "@/app/(app)/portfolio/PortfolioCard";
+import { StrategyMark } from "@/app/(app)/portfolio/StrategyMark";
 import type { MyPortfolio, MyPortfoliosView } from "@/lib/ui/loaders/pickPortfolio";
 
 afterEach(cleanup);
@@ -31,11 +32,15 @@ const one = (profile: string, over: Partial<MyPortfolio> = {}): MyPortfolio => (
   closeValue: null,
   closeSinceStartPpm: null,
   worstFallPpm: -8_000,
+  dayGain: m("8000000"),
+  dayGainPpm: 19_417,
+  dayLabel: "End of day Mon 4 Mar 2030",
   holdings: [
     {
       stock: "ZZA",
       company: "Zed A Limited",
       strategy: "Follow the trend",
+      strategyKey: "F1",
       entryD: "2030-03-04",
       entry: m("10000000"),
       now: m("10500000"),
@@ -45,6 +50,8 @@ const one = (profile: string, over: Partial<MyPortfolio> = {}): MyPortfolio => (
       worth: m("420000000"),
       daysHeld: 1,
       gain: m("20000000"),
+      dayGain: m("8000000"),
+      dayChangePpm: 19_417,
     },
   ],
   split: "Follow the trend 40%, Nightly shortlist 25%, cash 35%",
@@ -165,11 +172,14 @@ describe("PortfolioCard (D-950)", () => {
         worthNow: null,
         investedGain: null,
         total: null,
+        dayGain: null,
+        dayLabel: "End of day",
         holdings: [
           {
             stock: "Stock A",
             company: null,
             strategy: "Follow the trend",
+            strategyKey: "F1",
             entryD: null,
             entry: null,
             now: null,
@@ -179,6 +189,8 @@ describe("PortfolioCard (D-950)", () => {
             worth: null,
             daysHeld: null,
             gain: null,
+            dayGain: null,
+            dayChangePpm: null,
           },
         ],
         trades: [{ d: null, stock: "Stock A", company: null, words: "Sold at the aim." }],
@@ -285,6 +297,7 @@ describe("PortfolioCard (D-950)", () => {
                   stock: "ZZB",
                   company: null,
                   strategy: "Nightly shortlist",
+                  strategyKey: "SL",
                   entryD: null,
                   entry: m("20000000"),
                   now: null,
@@ -294,6 +307,8 @@ describe("PortfolioCard (D-950)", () => {
                   worth: null,
                   daysHeld: null,
                   gain: null,
+                  dayGain: null,
+                  dayChangePpm: null,
                 },
               ],
               trades: [{ d: null, stock: "ZZB", company: null, words: "Sold at the stop." }],
@@ -328,6 +343,7 @@ describe("PortfolioCard (D-950)", () => {
       "Shares",
       "Cost",
       "Worth now",
+      "Today",
       "Profit or loss",
     ]);
     const row = within(table).getAllByRole("row")[1]!;
@@ -335,6 +351,14 @@ describe("PortfolioCard (D-950)", () => {
     expect(row).toHaveTextContent("Zed A Limited");
     expect(row).toHaveTextContent("40");
     expect(row).toHaveTextContent("+A$20.00 (+5.0%)");
+    // D-1896: today's move per holding, and the strategy as its short badge with the full name on hover
+    expect(within(row).getByTestId("holding-today")).toHaveTextContent("+A$8.00 (+1.9%)");
+    const mark = row.querySelector("[title]")!;
+    expect(mark.getAttribute("title")).toBe("Follow the trend");
+    expect(mark).toHaveTextContent("BR");
+    expect(
+      within(screen.getByTestId("my-portfolio-balanced")).getByTestId("portfolio-today"),
+    ).toHaveTextContent("Today ▲+A$8.00 (+1.9%) · End of day Mon 4 Mar 2030");
     // the cards drop the short list when the tables are shown
     expect(
       within(screen.getByTestId("my-portfolio-balanced")).queryByRole("list", {
@@ -350,6 +374,7 @@ describe("PortfolioCard (D-950)", () => {
           stock: "Stock A",
           company: null,
           strategy: "Follow the trend",
+          strategyKey: "F1",
           entryD: null,
           entry: null,
           now: null,
@@ -359,6 +384,8 @@ describe("PortfolioCard (D-950)", () => {
           worth: null,
           daysHeld: null,
           gain: null,
+          dayGain: null,
+          dayChangePpm: null,
         },
       ],
     });
@@ -368,9 +395,16 @@ describe("PortfolioCard (D-950)", () => {
       within(table)
         .getAllByRole("columnheader")
         .map((h) => h.textContent),
-    ).toEqual(["Stock", "Strategy", "Profit or loss"]);
+    ).toEqual(["Stock", "Strategy", "Today", "Profit or loss"]);
     expect(table).toHaveTextContent("+5.0%");
     expect(table).not.toHaveTextContent("A$");
+  });
+
+  it("the shortlist's holding shows its own short mark with the name on hover", () => {
+    render(<StrategyMark strategyKey="SL" name="Nightly shortlist" />);
+    const el = screen.getByTitle("Nightly shortlist");
+    expect(el).toHaveTextContent("NS");
+    expect(el).toHaveTextContent("Nightly shortlist"); // screen-reader text
   });
 
   it("Home keeps the short holdings list and no tables", () => {
