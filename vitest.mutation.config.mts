@@ -8,7 +8,8 @@ import path from "node:path";
 // limit, so every weekly run since 24 Oct 2026 failed before the first mutant. This list is the unit tests
 // of the mutated modules only. The database writer, replay-parity and acceptance tests (13 s to 215 s a
 // file) are left to the normal suite: each mutant would rerun them. A new unit test of a mutated module
-// is added here; scripts/ci/mutation-config.test.mjs checks that every listed file exists.
+// is added here; scripts/ci/mutation-config.test.mjs checks that every listed file exists and (D-1897)
+// that every unit test under tests/stats/ and tests/agents/families/ is listed.
 export const MUTATION_TESTS = [
   // money maths
   "tests/money/money.test.ts",
@@ -56,6 +57,18 @@ export const MUTATION_TESTS = [
   "tests/stats/rankIc.test.ts",
   "tests/stats/rankScore.test.ts",
   "tests/stats/studentT.test.ts",
+  // D-1897: the statistics unit tests added after D-1854 (their files ran with 0 % coverage)
+  "tests/coverage/statsGuards.test.ts",
+  "tests/stats/calibrationExt.test.ts",
+  "tests/stats/feasibility.test.ts",
+  "tests/stats/labels.test.ts",
+  "tests/stats/loSharpe.test.ts",
+  "tests/stats/spentTests.test.ts",
+  "tests/stats/splits.test.ts",
+  "tests/stats/stats.test.ts",
+  "tests/stats/survivorship.test.ts",
+  "tests/stats/val110.test.ts",
+  "tests/stats/val110ErrorBudget.test.ts",
   // rule interpreter (the families)
   "tests/agents/families/f1f2f3.test.ts",
   "tests/agents/families/f4f5.test.ts",
@@ -65,6 +78,10 @@ export const MUTATION_TESTS = [
   "tests/agents/families/ruleSchemaV2.test.ts",
   "tests/agents/families/targetExit.test.ts",
   "tests/agents/families/targetRebase.test.ts",
+  "tests/agents/families/d1876Variants.test.ts",
+  "tests/agents/families/d1894Variants.test.ts",
+  "tests/agents/families/relative.test.ts",
+  "tests/agents/stopCap.test.ts",
 ];
 
 // The same alias, environment and setup as vitest.config.mts (copied, as vitest.timing.config.mts does:
