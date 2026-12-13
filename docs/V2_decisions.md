@@ -1384,3 +1384,4 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1895 | (Owner, Mon 7 Dec 2026: "the portfolio tab can show investments in table. I want to see what's invested and when and days old and profit or loss till date".)... |
 | D-1896 | (Owner, Thu 10 Dec 2026: a pick of a stock already invested said "Waiting to buy"; the portfolio had no profit or loss for today; long strategy names wrapped... |
 | D-1897 | (Build, Sun 13 Dec 2026: the weekly Mutation run of 13 Dec failed 7 of 8 shards.) Not D-1855: the mutants did run their tests (shard 3 killed 402). |
+| D-1898 | (Build, Sun 13 Dec 2026: the Nightly backup of Sat 12 Dec failed in production with main_dump: unexpected error; the drill passed, staging is off.) Not the T... |

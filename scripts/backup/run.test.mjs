@@ -561,3 +561,73 @@ test("an older route without the digest header still backs up, recorded as null 
     s.cleanup();
   }
 });
+
+// D-1898: a failed read-only dump is tried once more; the night's line names the driver's error code
+// (an upper-case word), never its message.
+const failingDump = (s, failures, err) => {
+  let left = failures;
+  return (url, token, intMode) => {
+    const real = s.openDb();
+    if (intMode !== "bigint" || left <= 0) return real;
+    left -= 1;
+    return {
+      transaction: async () => {
+        throw err;
+      },
+      execute: async () => {
+        throw err;
+      },
+      close() {
+        real.close();
+      },
+    };
+  };
+};
+const driverError = (code) =>
+  Object.assign(new Error("libsql://secret.turso.io TURSO-SECRET stream gone"), { code });
+
+test("a main dump that fails once is retried and the night succeeds (D-1898)", async () => {
+  const s = await setup();
+  try {
+    const world = fakeWorld({ authExport: s.authExport });
+    const { code, text } = await exec(
+      env(),
+      world,
+      failingDump(s, 1, driverError("STREAM_EXPIRED")),
+    );
+    assert.equal(code, 0);
+    const lines = text.split("\n");
+    assert.equal(
+      lines[0],
+      "backup: main dump attempt 1 failed (main_dump: unexpected error (STREAM_EXPIRED)); retrying",
+    );
+    assert.match(lines[1], /^backup: ok main=\d+B auth=\d+B uploaded=2 /);
+    assert.equal(text.includes("secret"), false);
+  } finally {
+    s.cleanup();
+  }
+});
+
+test("a main dump that fails twice reports the code only, never the message (D-1898)", async () => {
+  const s = await setup();
+  try {
+    const world = fakeWorld({ authExport: s.authExport });
+    const { code, text } = await exec(env(), world, failingDump(s, 2, driverError("SERVER_ERROR")));
+    assert.equal(code, 1);
+    assert.equal(
+      text.split("\n").at(-1),
+      "backup: failed (main_dump: unexpected error (SERVER_ERROR))",
+    );
+    assert.equal(world.uploads.size, 0);
+    assert.equal(/secret|TURSO/i.test(text), false);
+    const rows = await runRows(s.reader);
+    assert.equal(rows.at(-1).status, "failed");
+
+    // a code that is not a plain upper-case word is dropped
+    const w2 = fakeWorld({ authExport: s.authExport });
+    const r2 = await exec(env(), w2, failingDump(s, 2, driverError("secret://x")));
+    assert.equal(r2.text.split("\n").at(-1), "backup: failed (main_dump: unexpected error)");
+  } finally {
+    s.cleanup();
+  }
+});
