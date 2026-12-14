@@ -124,7 +124,7 @@ describe("picks entry: the learning Cortex", () => {
     learn.cortex.mockRejectedValueOnce(new TypeError("boom"));
     const r = await cli(url);
     expect(r.code).toBe(0);
-    expect(r.lines[3]).toBe(`arena-cortex-learn AU ${D}: failed (TypeError)`);
+    expect(r.lines[3]).toBe(`arena-cortex-learn AU ${D}: failed (TypeError(boom))`); // D-1899
     learn.cortex.mockRejectedValueOnce("not an error");
     expect((await cli(url)).lines[3]).toBe(`arena-cortex-learn AU ${D}: failed (unknown)`);
     learn.cortex.mockResolvedValueOnce(null);
@@ -139,7 +139,7 @@ describe("picks entry: the learning Cortex", () => {
     const r = await cli(url);
     expect(r.code).toBe(0);
     expect(r.lines.slice(2)).toEqual([
-      `arena-learning AU ${D}: failed (RangeError)`,
+      `arena-learning AU ${D}: failed (RangeError(x))`,
       `arena-cortex-learn AU ${D}: skipped (no daily learning tonight)`,
     ]);
     expect(learn.cortex).not.toHaveBeenCalled();

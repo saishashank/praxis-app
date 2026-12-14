@@ -404,7 +404,8 @@ function learnSummary(r: LearnResult): string {
     `arena-learn ${r.market} ${r.d}: ${r.status}${why} variant=${s.variant ?? "none"}` +
     ` comparisons=${s.comparisons} lessonsChanged=${s.lessonsChanged}` +
     ` playbookChanges=${s.laneA?.changes ?? 0} injectionEvents=${s.laneA?.injectionEvents ?? 0}` +
-    ` planItems=${s.planItems} planReviewed=${s.planReviewed} stepsFailed=${s.stepsFailed.length}`
+    ` planItems=${s.planItems} planReviewed=${s.planReviewed} stepsFailed=${s.stepsFailed.length}` +
+    (s.stepNotes.length > 0 ? ` errors=${s.stepNotes.join(",")}` : "")
   );
 }
 

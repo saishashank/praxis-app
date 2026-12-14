@@ -550,6 +550,12 @@ export function partialNote(reasons: readonly string[]): string {
   return [...n].map(([r, k]) => (k > 1 ? `${r}x${k}` : r)).join("+");
 }
 
+/** D-1899: the A2 part of the loadDayInputs line ("" when every announcement was read). */
+export function a2Note(a2: DayInputs["a2"]): string {
+  if (a2 === undefined || (a2.skipped === 0 && a2.note === null)) return "";
+  return ` a2_skipped=${a2.skipped}${a2.note === null ? "" : ` a2_error=${a2.note}`}`;
+}
+
 function signalValues(market: string, c: Candidate, day: DayInputs): unknown[] {
   const facts = day.facts.get(c.code);
   const evidence = canonicalJson({
@@ -1883,7 +1889,8 @@ export async function signalsDay(db: Client, o: SignalsOptions): Promise<Signals
     // so a degraded night says why without a database read
     tick(
       "loadDayInputs",
-      `codes=${day.inputs.codes.length} regime=${day.inputs.regime} partial=${partialNote(day.partialReasons)}`,
+      `codes=${day.inputs.codes.length} regime=${day.inputs.regime} partial=${partialNote(day.partialReasons)}` +
+        a2Note(day.a2),
     );
 
     // A5: the rule interpreter, once per active rule version (live set first; D-110 #44)
