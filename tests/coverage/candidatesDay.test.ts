@@ -153,6 +153,21 @@ describe("loadDayInputs", () => {
     await db.execute("UPDATE source_status SET mode = 'off' WHERE source = 'asx_announcements'");
   });
 
+  it("D-1899: an announcement that cannot be read is skipped and counted, the rest of A2 still runs", async () => {
+    await db.execute("UPDATE source_status SET mode = 'on' WHERE source = 'asx_announcements'");
+    await db.execute({
+      sql: `INSERT INTO announcement (market, code, ann_id, published_at, ingested_at, type, price_sensitive, title, source)
+            VALUES (?, 'ZZUP', 'bad-1899', ?, ?, NULL, 1, 'Odd item', 'asx')`,
+      args: [MARKET, `${DATES[129]}Tnot-a-time`, DATES[129]!],
+    });
+    const r = await day();
+    expect(r.partialReasons).not.toContain("a2_failed");
+    expect(r.a2?.skipped).toBeGreaterThanOrEqual(1);
+    expect(r.a2?.note).toMatch(/^RangeError/);
+    await db.execute("UPDATE source_status SET mode = 'off' WHERE source = 'asx_announcements'");
+    expect((await day()).a2).toEqual({ skipped: 0, note: null });
+  });
+
   it("no bar for the day: that code gives no decision input; no data marker reads none", async () => {
     const r = await day({ d: DATES[THROUGH + 1]! });
     expect(r.facts.size).toBe(0);
