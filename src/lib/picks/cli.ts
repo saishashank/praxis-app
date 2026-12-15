@@ -26,6 +26,7 @@ import { recordPicksNight } from "./noPicks";
 import { runPickPortfolio } from "./portfolioStore";
 import { resolveCliMarket } from "@/lib/arena/marketFlag";
 import { loadProfile } from "@/lib/market/profile";
+import { errorNote } from "@/lib/ops/errorNote";
 
 const PHASES_WITH_PICKS = ["all", "3", "picks"];
 
@@ -110,6 +111,10 @@ export async function picksMain(
         ` checked=${p.checks.checked} withdrawn=${p.checks.withdrawn} shortlist=${p.shortlist}` +
         ` candidate=${p.candidateMeasures}`,
     );
+    // D-1899: why a shadow step failed (fixed codes only), so a "failed" line below can be diagnosed
+    if (p.shadowErrors !== undefined && p.shadowErrors.length > 0) {
+      out(`arena-shadow-errors ${market} ${d}: ${p.shadowErrors.join(" ")}`);
+    }
     // D-1867: the universe score of the night (no line when it did not run; a failure is reported and never stops the picks)
     if (p.universeScore === "failed") {
       out(`arena-score ${market} ${d}: failed`);
@@ -187,9 +192,7 @@ export async function picksMain(
         `arena-learning ${market} ${d}: movers=${l.movers} lessons=${l.lessons} improvements=${l.improvements} hypotheses=${l.hypotheses}`,
       );
     } catch (error) {
-      out(
-        `arena-learning ${market} ${d}: failed (${error instanceof Error ? error.name : "unknown"})`,
-      );
+      out(`arena-learning ${market} ${d}: failed (${errorNote(error)})`);
     }
     // D-923: the learning Cortex's scorecard, on the daily loop's World; a failure never stops the picks
     try {
@@ -217,12 +220,16 @@ export async function picksMain(
           : `arena-cortex-learn ${market} ${d}: angles=${c.numbers.angles} rows=${c.numbers.rows} next_day_right=${c.numbers.nextDayRight}/${c.numbers.nextDayOf} data_breaks=${c.numbers.dataBreaks}` +
               (c.numbers.learner === undefined
                 ? ""
-                : ` learner_generation=${c.numbers.learner.generation} leader=${c.numbers.learner.leader} checkpoint=${c.numbers.learner.checkpoint ? 1 : 0} actions=${c.numbers.learner.actions.length}`),
+                : ` learner_generation=${c.numbers.learner.generation} leader=${c.numbers.learner.leader} checkpoint=${c.numbers.learner.checkpoint ? 1 : 0} actions=${c.numbers.learner.actions.length}`) +
+              (c.numbers.trial === undefined
+                ? ""
+                : ` trial_angles=${c.numbers.trial.angles} trial_rows=${c.numbers.trial.rows} trial_next_day_right=${c.numbers.trial.nextDayRight}/${c.numbers.trial.nextDayOf}`) +
+              (c.numbers.learnerError === undefined
+                ? ""
+                : ` learner_failed=${c.numbers.learnerError}`),
       );
     } catch (error) {
-      out(
-        `arena-cortex-learn ${market} ${d}: failed (${error instanceof Error ? error.name : "unknown"})`,
-      );
+      out(`arena-cortex-learn ${market} ${d}: failed (${errorNote(error)})`);
     }
     return 0;
   } catch (error) {

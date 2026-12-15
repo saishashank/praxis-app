@@ -34,6 +34,7 @@ import { loadCandidateInputs } from "./candidates";
 import type { PickInput } from "./types";
 import { trackPicks, type TrackSummary } from "./track";
 import { checkWaitingPicks, type CheckSummary } from "./validity";
+import { errorNote } from "@/lib/ops/errorNote";
 
 export type PicksNightResult = {
   readonly published: number;
@@ -53,6 +54,8 @@ export type PicksNightResult = {
    * null when no regime row was found, which is recorded here and never blocks the night.
    */
   readonly regime?: string | null;
+  /** D-1899: the log-safe error note of each shadow step that failed tonight (`name=Class(phrase)`). */
+  readonly shadowErrors?: readonly string[];
   /**
    * D-1867: tonight's universe score (every liquid company, with drivers); null when the shortlist bars were
    * not read (a rerun, a non-trading day or a failed shortlist); "failed" when the score step threw: it never stops the picks.
@@ -129,6 +132,7 @@ export async function runPicksNight(
     appendAfterPublished?: boolean;
   },
 ): Promise<PicksNightResult> {
+  const shadowErrors: string[] = [];
   const tracking = await trackPicks(db, {
     market: o.market,
     d: o.d,
@@ -258,7 +262,8 @@ export async function runPicksNight(
         now: o.now,
         calendar: o.calendar,
       });
-    } catch {
+    } catch (error) {
+      shadowErrors.push(`universeScore=${errorNote(error)}`);
       universeScore = "failed";
     }
   }
@@ -273,7 +278,8 @@ export async function runPicksNight(
         now: o.now,
         calendar: o.calendar,
       });
-    } catch {
+    } catch (error) {
+      shadowErrors.push(`mlShadow=${errorNote(error)}`);
       mlShadow = "failed";
     }
   }
@@ -293,7 +299,8 @@ export async function runPicksNight(
     let index: NightIndexBars | null = null;
     try {
       index = await loadNightIndexBars(db, { market: o.market, d: o.d });
-    } catch {
+    } catch (error) {
+      shadowErrors.push(`slResShadow=${errorNote(error)}`);
       slResShadow = "failed";
       overnightGate = "failed";
       crashGate = "failed";
@@ -308,7 +315,8 @@ export async function runPicksNight(
           now: o.now,
           calendar: o.calendar,
         });
-      } catch {
+      } catch (error) {
+        shadowErrors.push(`slResShadow=${errorNote(error)}`);
         slResShadow = "failed";
       }
       try {
@@ -318,7 +326,8 @@ export async function runPicksNight(
           index,
           now: o.now,
         });
-      } catch {
+      } catch (error) {
+        shadowErrors.push(`overnightGate=${errorNote(error)}`);
         overnightGate = "failed";
       }
       if (nightPicks !== null) {
@@ -331,7 +340,8 @@ export async function runPicksNight(
             regime,
             now: o.now,
           });
-        } catch {
+        } catch (error) {
+          shadowErrors.push(`crashGate=${errorNote(error)}`);
           crashGate = "failed";
         }
       }
@@ -354,7 +364,8 @@ export async function runPicksNight(
         loaded: shared.loaded,
         now: o.now,
       });
-    } catch {
+    } catch (error) {
+      shadowErrors.push(`turnoverBand=${errorNote(error)}`);
       turnoverBand = "failed";
     }
     try {
@@ -365,7 +376,8 @@ export async function runPicksNight(
         calendar: o.calendar,
         now: o.now,
       });
-    } catch {
+    } catch (error) {
+      shadowErrors.push(`raiseFlag=${errorNote(error)}`);
       raiseFlag = "failed";
     }
     try {
@@ -376,7 +388,8 @@ export async function runPicksNight(
         loaded: shared.loaded,
         now: o.now,
       });
-    } catch {
+    } catch (error) {
+      shadowErrors.push(`shortMarket=${errorNote(error)}`);
       shortMarket = "failed";
     }
   }
@@ -394,7 +407,8 @@ export async function runPicksNight(
         now: o.now,
         calendar: o.calendar,
       });
-    } catch {
+    } catch (error) {
+      shadowErrors.push(`industryMom=${errorNote(error)}`);
       industryMom = "failed";
     }
   }
@@ -406,7 +420,8 @@ export async function runPicksNight(
       calendar: o.calendar,
       now: o.now,
     });
-  } catch {
+  } catch (error) {
+    shadowErrors.push(`netCost=${errorNote(error)}`);
     netCost = "failed";
   }
   // D-1880: the take-or-skip model in shadow, on tonight's published picks and the closed picks (bounded reads); a
@@ -414,7 +429,8 @@ export async function runPicksNight(
   let metaLabel: MetaLabelNight | "failed" | null = null;
   try {
     metaLabel = await runMetaLabelNight(db, { market: o.market, d: o.d, now: o.now });
-  } catch {
+  } catch (error) {
+    shadowErrors.push(`metaLabel=${errorNote(error)}`);
     metaLabel = "failed";
   }
   // D-1869: the forward trial of the pre-open shadow pass (needs tonight's bars); reads stored rows only
@@ -427,7 +443,8 @@ export async function runPicksNight(
       now: o.now,
     });
     preopenShadow = t.state === "decided" ? t.verdict : `pending ${t.sessions}`;
-  } catch {
+  } catch (error) {
+    shadowErrors.push(`preopenShadow=${errorNote(error)}`);
     preopenShadow = "failed";
   }
   // D-1872: the announcement-tone shadow (stores tonight's tone codes once) and its forward trial; stored rows only
@@ -447,7 +464,8 @@ export async function runPicksNight(
       now: o.now,
     });
     toneShadow = `${n.positive} up ${n.negative} down, trial ${t.state === "decided" ? t.verdict : `pending ${t.sessions}`}`;
-  } catch {
+  } catch (error) {
+    shadowErrors.push(`toneShadow=${errorNote(error)}`);
     toneShadow = "failed";
   }
   const blocked = countBlocks([...inputs, ...shortlist]);
@@ -482,5 +500,6 @@ export async function runPicksNight(
     metaLabel,
     preopenShadow,
     toneShadow,
+    shadowErrors,
   };
 }

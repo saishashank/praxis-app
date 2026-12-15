@@ -22,6 +22,7 @@ import type { LearnConfig } from "./config";
 import { loadLearnConfig } from "./configStore";
 import { CORTEX_LEARN_HOOKS, HOOK_SEQ_BASE, type CortexLearnHooks } from "./hooks";
 import { learnerNight } from "./nightLearner";
+import { errorNote } from "@/lib/ops/errorNote";
 import { top5Movers } from "@/lib/learning/dailyTop5";
 import {
   top5Flags,
@@ -191,7 +192,7 @@ export async function cortexLearnNight(
   });
   // the learner's night (duel, leader, checkpoint): never fatal to the scorecard's words
   let learner: Awaited<ReturnType<typeof learnerNight>> = null;
-  let learnerFailed = false;
+  let learnerError: string | null = null;
   try {
     learner = await learnerNight(db, {
       market: o.market,
@@ -207,8 +208,8 @@ export async function cortexLearnNight(
       ...(o.cutoffHhmm === undefined ? {} : { cutoffHhmm: o.cutoffHhmm }),
       ...(o.config === undefined ? {} : { config: o.config }),
     });
-  } catch {
-    learnerFailed = true;
+  } catch (error) {
+    learnerError = errorNote(error);
   }
   // the probe / base builder's nightly step (hooks.ts), after the learner; never fatal either
   const hookLines: string[] = [];
@@ -242,8 +243,11 @@ export async function cortexLearnNight(
   };
   const out: CortexLearnSection =
     learner === null && hookLines.length === 0
-      ? learnerFailed
-        ? { ...withFlags, lines: [...section.lines, LEARNER_FAILED_WORDS] }
+      ? learnerError !== null
+        ? {
+            lines: [...section.lines, LEARNER_FAILED_WORDS],
+            numbers: { ...withFlags.numbers, learnerError },
+          }
         : withFlags
       : {
           lines: [

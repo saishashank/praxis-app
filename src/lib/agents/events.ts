@@ -19,6 +19,7 @@ import type { AnnouncementRow, DecisionView } from "./decisionView";
 import { dedupAnnouncements, type DedupItem } from "./announcementDedup";
 import { volumeRatio } from "./indicators";
 import { roundHalfAway } from "./regime";
+import { LookAheadError } from "@/lib/arena/marketData";
 
 /** events-v2 (M14, D-241): adds `category_detail` (AGT-135, AGT-138); categories and polarity are as v1. */
 export const EVENT_RULE_VERSION = "events-v2";
@@ -413,6 +414,13 @@ export type EventContext = {
   readonly splitsFor?: (code: string, day0: string) => readonly VolumeSplit[];
   /** CTX-040 (M15 P5): shadow text-label hook, called with each new event row; never changes the row. */
   readonly labelHook?: (row: EventRow, ann: AnnouncementRow) => Promise<void>;
+  /**
+   * D-1899: when given, an announcement whose row cannot be built (a bad date, a division by zero, a
+   * failed bar read) is skipped and reported here instead of failing the whole step; it stays
+   * unrecorded, so the next run tries it again. A look-ahead refusal always throws. Absent = the old
+   * behaviour (the first error throws).
+   */
+  readonly onSkip?: (key: string, error: unknown) => void;
 };
 
 /** A quantity-changing action: shares after per share before (`ratio`), from `exDate`. */
@@ -456,7 +464,11 @@ export async function eventsForDecision(
     try {
       d0 = day0Of(a.published_at, ctx.calendar, ctx.hours, p.windows.day0CloseOffsetMin);
     } catch (error) {
-      if (!recorded.has(key)) throw error;
+      if (!recorded.has(key)) {
+        if (ctx.onSkip === undefined || error instanceof LookAheadError) throw error;
+        ctx.onSkip(key, error);
+        continue;
+      }
       d0 = { day0: a.published_at.slice(0, 10), timed: false }; // threshold-ok: length of a YYYY-MM-DD date prefix
     }
     day0s.set(key, d0);
@@ -470,48 +482,69 @@ export async function eventsForDecision(
   for (const a of sorted) {
     const key = `${a.source}|${a.ann_id}`;
     if (recorded.has(key) || duplicates.has(key)) continue;
-    const day0 = day0s.get(key)!;
+    const day0 = day0s.get(key);
+    if (day0 === undefined) continue; // D-1899: skipped above (no day 0)
     if (day0.day0 > view.guardD) continue;
-    const bk = `${a.code}|${day0.day0}`;
-    let bars = barCache.get(bk);
-    if (bars === undefined) {
-      bars = await view.bars(a.code, need, day0.day0);
-      barCache.set(bk, bars);
+    try {
+      await pushEventRow(view, ctx, a, day0, barCache, idxCache, need, out);
+    } catch (error) {
+      if (ctx.onSkip === undefined || error instanceof LookAheadError) throw error;
+      ctx.onSkip(key, error);
     }
-    let idx = idxCache.get(day0.day0);
-    if (idx === undefined) {
-      idx = await view.indexBars(ctx.indexCode, 2, day0.day0);
-      idxCache.set(day0.day0, idx);
-    }
-    const last = bars[bars.length - 1];
-    const prev = bars[bars.length - 2];
-    const i0 = idx[idx.length - 1];
-    const iPrev = idx[idx.length - 2];
-    let dayZero: DayZeroMarket | null = null;
-    if (
-      last !== undefined &&
-      prev !== undefined &&
-      last.d === day0.day0 &&
-      i0 !== undefined &&
-      iPrev !== undefined &&
-      i0.d === day0.day0
-    ) {
-      const factor = ctx.prevCloseFactor?.(a.code, day0.day0) ?? null;
-      const closePrev =
-        factor === null ? prev.close : roundHalfAway(mulRat(makeRational(prev.close, 1n), factor));
-      dayZero = {
-        close0: last.close,
-        closePrev,
-        index0: i0.close,
-        indexPrev: iPrev.close,
-        volumes: splitAdjustedVolumes(bars, ctx.splitsFor?.(a.code, day0.day0) ?? []),
-      };
-    }
-    const row = buildEventRow(view.market, a, day0, dayZero, p);
-    out.push(row);
-    await ctx.labelHook?.(row, a);
   }
   return out;
+}
+
+/** One announcement's event row appended to `out` (the body of eventsForDecision's loop). */
+async function pushEventRow(
+  view: DecisionView,
+  ctx: EventContext,
+  a: AnnouncementRow,
+  day0: Day0,
+  barCache: Map<string, Awaited<ReturnType<DecisionView["bars"]>>>,
+  idxCache: Map<string, Awaited<ReturnType<DecisionView["indexBars"]>>>,
+  need: number,
+  out: EventRow[],
+): Promise<void> {
+  const p = ctx.params;
+  const bk = `${a.code}|${day0.day0}`;
+  let bars = barCache.get(bk);
+  if (bars === undefined) {
+    bars = await view.bars(a.code, need, day0.day0);
+    barCache.set(bk, bars);
+  }
+  let idx = idxCache.get(day0.day0);
+  if (idx === undefined) {
+    idx = await view.indexBars(ctx.indexCode, 2, day0.day0);
+    idxCache.set(day0.day0, idx);
+  }
+  const last = bars[bars.length - 1];
+  const prev = bars[bars.length - 2];
+  const i0 = idx[idx.length - 1];
+  const iPrev = idx[idx.length - 2];
+  let dayZero: DayZeroMarket | null = null;
+  if (
+    last !== undefined &&
+    prev !== undefined &&
+    last.d === day0.day0 &&
+    i0 !== undefined &&
+    iPrev !== undefined &&
+    i0.d === day0.day0
+  ) {
+    const factor = ctx.prevCloseFactor?.(a.code, day0.day0) ?? null;
+    const closePrev =
+      factor === null ? prev.close : roundHalfAway(mulRat(makeRational(prev.close, 1n), factor));
+    dayZero = {
+      close0: last.close,
+      closePrev,
+      index0: i0.close,
+      indexPrev: iPrev.close,
+      volumes: splitAdjustedVolumes(bars, ctx.splitsFor?.(a.code, day0.day0) ?? []),
+    };
+  }
+  const row = buildEventRow(view.market, a, day0, dayZero, p);
+  out.push(row);
+  await ctx.labelHook?.(row, a);
 }
 
 function byAnnouncement(a: AnnouncementRow, b: AnnouncementRow): number {

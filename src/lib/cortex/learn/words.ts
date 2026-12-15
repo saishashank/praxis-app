@@ -24,6 +24,8 @@ export type CortexLearnSection = {
     readonly coverage: MoverCoverage | null;
     /** The learner's night (duel, checkpoint, leader; stage.ts learnerNight); absent without a learner. */
     readonly learner?: LearnerNightNumbers;
+    /** D-1899: the log-safe note of the learner part's error when it failed tonight. */
+    readonly learnerError?: string;
     /** D-986: per measure (scored set and open probes), did its top tenth hold a top-5 gainer / loser. */
     readonly top5?: Top5Flags;
     /** D-1860: the night's trial scores (angles not yet proven); absent when there were none. */
