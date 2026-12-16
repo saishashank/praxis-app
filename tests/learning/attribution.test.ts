@@ -12,7 +12,10 @@ import type { ViewBar } from "@/lib/agents/decisionView";
 import {
   attributeNight,
   computeExcursion,
+  noConflicts,
   putAttribution,
+  putBlocked,
+  type BlockedRecord,
   type AttributionOptions,
   type AttributionRecord,
 } from "@/lib/learning/attribution";
@@ -641,6 +644,52 @@ describe("attributeNight", () => {
       excessPpm: null,
       stressPpm: null,
     };
-    await expect(putAttribution(db, rec)).rejects.toThrow(/final row differs/);
+    // without a collector it RAISES, naming the fields that differ (never a figure)
+    await expect(putAttribution(db, rec)).rejects.toMatchObject({
+      name: "AttributionError",
+      code: "final_conflict",
+      message: expect.stringMatching(
+        /^ledger_row differs tags_json mfe_ppm .*: attribution ledger_row /,
+      ),
+    });
+    // D-1900: with a collector the stored final row is kept and the contradiction counted
+    const sink = noConflicts();
+    const before = await q(db, "SELECT * FROM attribution WHERE subject_id = ? ORDER BY version", [
+      ROW,
+    ]);
+    expect(await putAttribution(db, rec, sink)).toBe("unchanged");
+    expect(await putAttribution(db, rec, sink)).toBe("unchanged");
+    expect(sink.n).toBe(2);
+    expect(sink.first).toMatch(/^ledger_row differs tags_json mfe_ppm /);
+    expect(
+      await q(db, "SELECT * FROM attribution WHERE subject_id = ? ORDER BY version", [ROW]),
+    ).toEqual(before);
+  });
+
+  it("D-1900: a final blocked_trade row is never rewritten; a contradiction raises, or is counted", async () => {
+    const db = await world();
+    const b: BlockedRecord = {
+      signalId: SIG("2030-01-08", "ZZAA"),
+      executionId: "gate",
+      market: "AU",
+      d: "2030-01-08",
+      reason: "gate:x",
+      cardId: null,
+      counterfactualRowId: null,
+      counterfactualNetPpm: 5n,
+      final: true,
+    };
+    expect(await putBlocked(db, b)).toBe("inserted");
+    expect(await putBlocked(db, b)).toBe("unchanged");
+    const moved = { ...b, counterfactualNetPpm: 6n, reason: "gate:y" };
+    await expect(putBlocked(db, moved)).rejects.toMatchObject({
+      code: "blocked_conflict",
+      message: expect.stringMatching(/^blocked_trade differs reason counterfactual_net_ppm: /),
+    });
+    const sink = noConflicts();
+    expect(await putBlocked(db, moved, sink)).toBe("unchanged");
+    expect(sink).toEqual({ n: 1, first: "blocked_trade differs reason counterfactual_net_ppm" });
+    const row = (await q(db, "SELECT * FROM blocked_trade WHERE execution_id = 'gate'"))[0]!;
+    expect(row).toMatchObject({ reason: "gate:x", counterfactual_net_ppm: 5, final: 1 });
   });
 });
