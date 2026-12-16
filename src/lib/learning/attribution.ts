@@ -234,8 +234,33 @@ const same = (a: unknown, b: unknown): boolean =>
 
 export type PutOutcome = "inserted" | "unchanged";
 
+/**
+ * D-1900: final rows the night's recomputation contradicts. With a collector the stored final row is KEPT (final means
+ * its figures are fixed), the contradiction is counted, and the night goes on with every other subject; without one it
+ * RAISES as before. `first` names the subject kind and the fields that differed (fixed codes, never a stock or an id).
+ */
+export type FinalConflicts = { n: number; first: string | null };
+export const noConflicts = (): FinalConflicts => ({ n: 0, first: null });
+
+function conflict(
+  sink: FinalConflicts | undefined,
+  code: string,
+  what: string,
+  fields: readonly string[],
+  subject: string,
+): void {
+  const note = `${what} differs ${fields.join(" ")}`;
+  if (sink === undefined) throw new AttributionError(code, `${note}: ${subject}`);
+  sink.n += 1;
+  sink.first ??= note;
+}
+
 /** Append a new version when the content moved; a final subject never changes (a difference RAISES). */
-export async function putAttribution(tx: Exec, r: AttributionRecord): Promise<PutOutcome> {
+export async function putAttribution(
+  tx: Exec,
+  r: AttributionRecord,
+  conflicts?: FinalConflicts,
+): Promise<PutOutcome> {
   const want = contentOf(r);
   const last = await tx.execute({
     sql: "SELECT * FROM attribution WHERE subject_kind = ? AND subject_id = ? ORDER BY version DESC LIMIT 1",
@@ -244,15 +269,12 @@ export async function putAttribution(tx: Exec, r: AttributionRecord): Promise<Pu
   let version = 1;
   if (last.rows.length > 0) {
     const row = last.rows[0]!;
-    const equal = CONTENT.every((c) => same(row[c], want[c]));
+    const differs = CONTENT.filter((c) => !same(row[c], want[c]));
+    const equal = differs.length === 0;
     const wasFinal = toBig(row.final) === 1n;
     if (wasFinal) {
-      if (!equal) {
-        throw new AttributionError(
-          "final_conflict",
-          `attribution ${r.kind} ${r.id}: final row differs`,
-        );
-      }
+      if (!equal)
+        conflict(conflicts, "final_conflict", r.kind, differs, `attribution ${r.kind} ${r.id}`);
       return "unchanged";
     }
     if (equal && toBig(row.final) === (r.final ? 1n : 0n)) return "unchanged";
@@ -288,7 +310,11 @@ export type BlockedRecord = {
 };
 
 /** Insert, or apply the one-way NULL -> value / final transition; a contradiction RAISES. */
-export async function putBlocked(tx: Exec, b: BlockedRecord): Promise<PutOutcome> {
+export async function putBlocked(
+  tx: Exec,
+  b: BlockedRecord,
+  conflicts?: FinalConflicts,
+): Promise<PutOutcome> {
   const cur = await tx.execute({
     sql: "SELECT * FROM blocked_trade WHERE signal_id = ? AND execution_id = ?",
     args: [b.signalId, b.executionId],
@@ -313,6 +339,30 @@ export async function putBlocked(tx: Exec, b: BlockedRecord): Promise<PutOutcome
     return "inserted";
   }
   const row = cur.rows[0]!;
+  if (toBig(row.final) === 1n) {
+    // D-1900: a final row never changes; a contradiction is counted (with a collector) or RAISES
+    const differs = (
+      [
+        ["market", same(row.market, b.market)],
+        ["d", same(row.d, b.d)],
+        ["reason", same(row.reason, b.reason)],
+        ["card_id", same(row.card_id, b.cardId)],
+        ["counterfactual_row_id", same(row.counterfactual_row_id, b.counterfactualRowId)],
+        ["counterfactual_net_ppm", same(row.counterfactual_net_ppm, net)],
+      ] as const
+    )
+      .filter(([, ok]) => !ok)
+      .map(([k]) => k);
+    if (differs.length > 0)
+      conflict(
+        conflicts,
+        "blocked_conflict",
+        "blocked_trade",
+        differs,
+        `blocked_trade ${b.signalId}/${b.executionId}`,
+      );
+    return "unchanged";
+  }
   const fixed =
     same(row.market, b.market) &&
     same(row.d, b.d) &&
@@ -326,19 +376,6 @@ export async function putBlocked(tx: Exec, b: BlockedRecord): Promise<PutOutcome
       "blocked_conflict",
       `blocked_trade ${b.signalId}/${b.executionId} differs`,
     );
-  }
-  const wasFinal = toBig(row.final) === 1n;
-  if (wasFinal) {
-    if (
-      !same(row.counterfactual_row_id, b.counterfactualRowId) ||
-      !same(row.counterfactual_net_ppm, net)
-    ) {
-      throw new AttributionError(
-        "blocked_conflict",
-        `blocked_trade ${b.signalId}/${b.executionId}: final row differs`,
-      );
-    }
-    return "unchanged";
   }
   const moves =
     (row.counterfactual_row_id === null && b.counterfactualRowId !== null) ||
@@ -369,6 +406,8 @@ export type AttributionOptions = {
   readonly params: AgentParams;
   /** As the forward ledger: false bounds bars by their ingest time (production). */
   readonly replay: boolean;
+  /** D-1900: where the night counts contradicted final rows (set by `attributeNight`). */
+  readonly conflicts?: FinalConflicts;
 };
 
 export type AttributionCounts = { inserted: number; unchanged: number; final: number };
@@ -376,6 +415,8 @@ export type AttributionResult = {
   readonly trades: AttributionCounts;
   readonly ledgerRows: AttributionCounts;
   readonly blocked: AttributionCounts & { blockedTrades: number };
+  /** D-1900: final rows the recomputation contradicted (kept as stored, counted). */
+  readonly finalConflicts: FinalConflicts;
 };
 
 const zero = (): AttributionCounts => ({ inserted: 0, unchanged: 0, final: 0 });
@@ -685,7 +726,7 @@ async function attributeLedgerRows(
   }
   await withTx(db, async (tx) => {
     for (const r of records) {
-      const out = await putAttribution(tx, r);
+      const out = await putAttribution(tx, r, o.conflicts);
       counts[out] += 1;
       if (r.final) counts.final += 1;
     }
@@ -825,7 +866,7 @@ async function attributeTrades(
   }
   await withTx(db, async (tx) => {
     for (const r of records) {
-      const out = await putAttribution(tx, r);
+      const out = await putAttribution(tx, r, o.conflicts);
       counts[out] += 1;
       if (r.final) counts.final += 1;
     }
@@ -971,8 +1012,8 @@ async function attributeBlockedCards(
   }
   await withTx(db, async (tx) => {
     for (const x of out) {
-      if ((await putBlocked(tx, x.blocked)) === "inserted") counts.blockedTrades += 1;
-      counts[await putAttribution(tx, x.attr)] += 1;
+      if ((await putBlocked(tx, x.blocked, o.conflicts)) === "inserted") counts.blockedTrades += 1;
+      counts[await putAttribution(tx, x.attr, o.conflicts)] += 1;
       if (x.attr.final) counts.final += 1;
     }
   });
@@ -988,8 +1029,11 @@ async function attributeBlockedCards(
  */
 export async function attributeNight(
   db: Client,
-  o: AttributionOptions,
+  options: AttributionOptions,
 ): Promise<AttributionResult> {
+  // D-1900: one contradicted final row no longer stops the night's attribution of every other subject
+  const finalConflicts = options.conflicts ?? noConflicts();
+  const o: AttributionOptions = { ...options, conflicts: finalConflicts };
   const actions = await actionsByCode(db, o.market, o.d);
   const { counts: ledgerRows, byRow } = await attributeLedgerRows(db, o, actions);
   const trades = await attributeTrades(db, o, actions);
@@ -1002,7 +1046,7 @@ export async function attributeNight(
       ? []
       : await sessionsFrom(o, text(firstSignal.rows[0]!.d));
   const blocked = await attributeBlockedCards(db, o, byRow, sessionsAll);
-  return { trades, ledgerRows, blocked };
+  return { trades, ledgerRows, blocked, finalConflicts };
 }
 
 // ---- candidates blocked by a gate or filter ------------------------------------------------------------------------
@@ -1015,6 +1059,8 @@ export type BlockedCandidateResult = {
   readonly resolved: number;
   readonly pending: number;
   readonly noPath: number;
+  /** D-1900: final rows the re-walk contradicted (kept as stored, counted). */
+  readonly finalConflicts: FinalConflicts;
 };
 
 /**
@@ -1037,7 +1083,13 @@ export async function attributeBlockedCandidates(
     if (idx < 0) continue;
     for (const c of stored.get(day)!.blocked) todo.push({ day, idx, c });
   }
-  const result = { considered: 0, resolved: 0, pending: 0, noPath: 0 };
+  const result = {
+    considered: 0,
+    resolved: 0,
+    pending: 0,
+    noPath: 0,
+    finalConflicts: noConflicts(),
+  };
   if (todo.length === 0) return result;
   await world.load([...new Set(todo.map((t) => t.c.code))].sort(cmp));
   const actions = await actionsByCode(db, market, d);
@@ -1168,8 +1220,8 @@ export async function attributeBlockedCandidates(
   }
   await withTx(db, async (tx) => {
     for (const r of records) {
-      await putBlocked(tx, r.blocked);
-      await putAttribution(tx, r.attr);
+      await putBlocked(tx, r.blocked, result.finalConflicts);
+      await putAttribution(tx, r.attr, result.finalConflicts);
     }
   });
   return result;

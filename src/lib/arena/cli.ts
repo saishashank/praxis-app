@@ -405,8 +405,23 @@ function learnSummary(r: LearnResult): string {
     ` comparisons=${s.comparisons} lessonsChanged=${s.lessonsChanged}` +
     ` playbookChanges=${s.laneA?.changes ?? 0} injectionEvents=${s.laneA?.injectionEvents ?? 0}` +
     ` planItems=${s.planItems} planReviewed=${s.planReviewed} stepsFailed=${s.stepsFailed.length}` +
-    (s.stepNotes.length > 0 ? ` errors=${s.stepNotes.join(",")}` : "")
+    (s.stepNotes.length > 0 ? ` errors=${s.stepNotes.join(",")}` : "") +
+    conflictNote(s.attribution?.finalConflicts, s.blocked?.finalConflicts)
   );
+}
+
+/** D-1900: final attribution rows the night contradicted (kept as stored): the count and the first one's fields. */
+export function conflictNote(
+  ...sinks: ({ n: number; first: string | null } | undefined)[]
+): string {
+  let n = 0;
+  let first: string | null = null;
+  for (const c of sinks) {
+    if (c === undefined) continue;
+    n += c.n;
+    first ??= c.first;
+  }
+  return n === 0 ? "" : ` final_conflicts=${n}${first === null ? "" : ` (${first})`}`;
 }
 
 function wordsSummary(r: WordsResult): string {

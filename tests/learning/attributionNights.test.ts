@@ -272,6 +272,54 @@ describe("the golden nights", () => {
     }
   });
 
+  it("D-1900: final gate rows the re-walk contradicts are kept and counted; the night goes on", async () => {
+    const finals = async () =>
+      rows(
+        db,
+        `SELECT subject_id, MAX(version) AS v FROM attribution
+         WHERE subject_kind = 'blocked' AND subject_id LIKE '%|gate' AND final = 1 GROUP BY subject_id ORDER BY subject_id`,
+      );
+    const before = await finals();
+    expect(before.length).toBeGreaterThan(0);
+    const o = await optionsFor(db, d(LAST));
+    let result: Awaited<ReturnType<typeof attributeBlockedCandidates>> | undefined;
+    await syncForwardLedger(db, {
+      market: MARKET,
+      d: d(LAST),
+      calendar: o.calendar,
+      hours: HOURS,
+      params,
+      replay: true,
+      masterSeed: ARENA_MASTER_SEED,
+      afterWrite: async (night) => {
+        // the same candidates, but tonight's recomputation of their tags differs (as after a late revision)
+        const stored = new Map(
+          [...night.stored].map(([day, out]) => [
+            day,
+            {
+              candidates: [],
+              blocked: out.candidates.map((c) => ({
+                ...c,
+                reasons: ["gate_b", "arn011_a"],
+                flags: [...c.flags, "late_revision"],
+              })),
+            },
+          ]),
+        );
+        result = await attributeBlockedCandidates({ ...night, stored });
+      },
+    });
+    // before D-1900 the first one raised AttributionError(final_conflict) and rolled back the whole night
+    expect(result!.finalConflicts).toEqual({
+      n: before.length,
+      first: "blocked differs tags_json",
+    });
+    expect(await finals()).toEqual(before); // every final row stays as it was stored
+    // the rest of the night's attribution still runs, with nothing contradicted
+    const night = await attributeNight(db, o);
+    expect(night.finalConflicts).toEqual({ n: 0, first: null });
+  });
+
   it("a rerun of the night writes nothing (idempotent)", async () => {
     const before = await dump(db);
     const again = await attributeNight(db, await optionsFor(db, d(LAST)));

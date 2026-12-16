@@ -1386,3 +1386,4 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1897 | (Build, Sun 13 Dec 2026: the weekly Mutation run of 13 Dec failed 7 of 8 shards.) Not D-1855: the mutants did run their tests (shard 3 killed 402). |
 | D-1898 | (Build, Sun 13 Dec 2026: the Nightly backup of Sat 12 Dec failed in production with main_dump: unexpected error; the drill passed, staging is off.) Not the T... |
 | D-1899 | (Owner, Tue 15 Dec 2026: "Fix what needs to be fixed", after the read-only performance check.) Four nightly steps failed silently, so no log could say why: |
+| D-1900 | (Owner, Tue 15 Dec 2026: "Yes, all of it", to fixing attribution at the cause once the night's log named it.) The first night with the D-1899 notes (Wed 16 D... |
