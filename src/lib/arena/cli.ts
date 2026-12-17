@@ -570,6 +570,12 @@ export async function signalsMain(
       out(signalsSummary(result));
       last = `status=${result.status}`;
       if (result.status === "failed") exit = 1;
+      // D-1901: a lost Cortex night fails the job (red run, the 19:00 fixer sees it); batch 3 and the
+      // picks still run, the exit code is decided at the end
+      if (result.cortexFailed === true) {
+        out(`arena-2b ${market} ${d}: failed (cortex stage: no Cortex night saved)`);
+        exit = 1;
+      }
       // 2a missing after the wait: a visible failure, never orders on a stale ledger
       if (result.status === "skipped" && result.reason === "no_2a_success") exit = 1;
       // M18 (D-1782): after 18:40 the night is recorded degraded `late_2a`: just as visible, and 2b decided nothing

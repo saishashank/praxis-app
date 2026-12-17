@@ -1,6 +1,6 @@
 export type JobKind = "workflow" | "route" | "worker-internal";
 export type JobSafety = "always-on" | "go-live" | "internal";
-export type JobDays = "daily" | "trading" | "first-saturday";
+export type JobDays = "daily" | "trading" | "first-saturday" | "weekend";
 export interface Job {
   id: string;
   label: string;

@@ -138,6 +138,11 @@ import {
   type StageResult,
 } from "@/lib/cortex/stage";
 import { familyStatusMap } from "@/lib/cortex/store";
+import { isTransientNetworkError, networkCauseCode } from "@/lib/cortex/transient";
+
+/** D-1901: attempts of the Cortex stage when a database request drops, and the base wait between them. */
+const CORTEX_TRIES = 3; // threshold-ok: one try plus two retries
+const CORTEX_RETRY_MS = 5_000; // threshold-ok: base back-off, times the attempt number
 import type { AngleDef } from "@/lib/cortex/angles/types";
 import { cellKey, TOP3_BAND_KEY } from "@/lib/stats/cells";
 
@@ -204,6 +209,10 @@ export type SignalsOptions = {
     /** Overrides the cortex_stage_minutes time box (tests). */
     readonly timeoutMs?: number;
     readonly onStage?: (r: StageResult) => void;
+    /** Test hook: the stage function (a fault injector wraps the real one). */
+    readonly stage?: typeof cortexStage;
+    /** D-1901: wait before a retry, times the attempt number (tests pass 0). */
+    readonly retryDelayMs?: number;
   };
   /** D-878: stage name, milliseconds and a count note at each stage boundary; diagnostics only. */
   readonly onTiming?: (stage: string, ms: number, note?: string) => void;
@@ -242,6 +251,8 @@ export type SignalsResult = {
   readonly runId: number | null;
   readonly partial: boolean;
   readonly stats: SignalsStats;
+  /** D-1901: the Cortex stage failed (after its retries) and no Cortex night was saved; the job exits 1. */
+  readonly cortexFailed?: true;
 };
 
 const text = (v: unknown): string => String(v);
@@ -1936,6 +1947,8 @@ export async function signalsDay(db: Client, o: SignalsOptions): Promise<Signals
     const cortexOn = o.cortex?.enabled !== false;
     let cortexAllowed = new Set<Family>();
     let cortex: StageResult | null = null;
+    // D-1901: set when the stage failed after its retries; the night is then degraded and the job exits 1
+    let cortexFailed = false;
     const offControl = (key: string): boolean => {
       const v = ctx.control.get(key);
       return v === "paused" || v === "killed";
@@ -1983,23 +1996,44 @@ export async function signalsDay(db: Client, o: SignalsOptions): Promise<Signals
           const failed = applyArn011(c, arnCtx).failed;
           if (failed.length > 0) arn011Failed.set(c.code, failed);
         }
-        const work = cortexStage(db, {
-          market: o.market,
-          d: o.d,
-          params,
-          calendar,
-          replay: o.replay === true,
-          now: o.now,
-          nowMs: o.cortex?.nowMs,
-          killedArena,
-          killedFamilies,
-          arn011Failed,
-          angles: o.cortex?.angles,
-          goLiveD: o.cortex?.goLiveD,
-          includeLeverage: o.withLeverage,
-          abort,
-          timeBoxMs: budgetMs,
-        });
+        const stage = o.cortex?.stage ?? cortexStage;
+        const retryMs = o.cortex?.retryDelayMs ?? CORTEX_RETRY_MS;
+        const attempt = (): Promise<StageResult> =>
+          stage(db, {
+            market: o.market,
+            d: o.d,
+            params,
+            calendar,
+            replay: o.replay === true,
+            now: o.now,
+            nowMs: o.cortex?.nowMs,
+            killedArena,
+            killedFamilies,
+            arn011Failed,
+            angles: o.cortex?.angles,
+            goLiveD: o.cortex?.goLiveD,
+            includeLeverage: o.withLeverage,
+            abort,
+            timeBoxMs: budgetMs,
+          });
+        // D-1901: a dropped database request (`fetch failed`) runs the stage again, inside the same time box;
+        // every write of the night is insert-or-ignore, so a second pass never doubles a row
+        const work = (async (): Promise<StageResult> => {
+          for (let n = 1; ; n += 1) {
+            try {
+              return await attempt();
+            } catch (error) {
+              if (abort.aborted || n >= CORTEX_TRIES || !isTransientNetworkError(error))
+                throw error;
+              const code = networkCauseCode(error);
+              await warnCortex(
+                `cortex stage retry ${n}${code === null ? "" : ` (${code})`}`,
+                error,
+              );
+              await new Promise((r) => setTimeout(r, retryMs * n));
+            }
+          }
+        })();
         const limit = new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
             abort.aborted = true;
@@ -2011,7 +2045,9 @@ export async function signalsDay(db: Client, o: SignalsOptions): Promise<Signals
         o.cortex?.onStage?.(result);
         return result;
       } catch (error) {
-        await warnCortex("cortex stage failed", error);
+        const code = networkCauseCode(error);
+        await warnCortex(`cortex stage failed${code === null ? "" : ` (${code})`}`, error);
+        cortexFailed = true;
         return null;
       } finally {
         if (timer !== undefined) clearTimeout(timer);
@@ -2143,7 +2179,8 @@ export async function signalsDay(db: Client, o: SignalsOptions): Promise<Signals
     }
 
     tick("controls_and_cortex_entries", `orders=${stats.orders} controls=${stats.controls}`);
-    const gaps = coverageGaps(day.inputs);
+    // D-1901: a lost Cortex night is a gap of its own (visible in the run row and the exit code)
+    const gaps = [...coverageGaps(day.inputs), ...(cortexFailed ? ["cortex_failed"] : [])];
     const status: SignalsStatus = day.partial || gaps.length > 0 ? "degraded" : "success";
     await storeLedgerCandidates(db, o, baseParams, params, day); // D-872, D-880
     tick("storeCandidates");
@@ -2172,7 +2209,10 @@ export async function signalsDay(db: Client, o: SignalsOptions): Promise<Signals
       now: o.now(),
     });
     const reason = day.partial ? "partial_inputs" : gaps.length > 0 ? gaps.join("+") : null;
-    return emptyResult(o, status, reason, runId, stats, day.partial);
+    return {
+      ...emptyResult(o, status, reason, runId, stats, day.partial),
+      ...(cortexFailed ? { cortexFailed: true } : {}),
+    };
   } catch (error) {
     const code =
       error instanceof SignalsError

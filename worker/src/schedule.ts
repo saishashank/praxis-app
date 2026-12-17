@@ -70,6 +70,8 @@ export type Slot = {
   requiresListing?: boolean;
   /** Runner "actions": run only on the first Saturday of the local month (M8 T8, decision 46). */
   monthly?: "first-saturday";
+  /** Runner "actions": run only on Saturday and Sunday (D-1901: the weekly learning run; Sunday resumes a paused run of the same ISO week or does nothing). */
+  weekly?: "weekend";
   /**
    * Runner "actions": workflow inputs come from this `worker_state` key (a JSON object of strings,
    * read in the same single read as the switches). Missing, malformed or lacking one of
@@ -487,6 +489,24 @@ const tableOf = ({ code, a, ops, feed }: TableInput): Slot[] => [
     enabled: true,
     requiresListing: true,
     note: "Replay light/full/evidence/null/injected (T16, ARN-080/100, AT-17); OFF until the Owner enables it",
+  }),
+  // D-1901 (O-81): the weekly learning run (replay mode `learning`), Saturday and Sunday 02:15 after the 00:15
+  // replay. It writes the Cortex base (version 1 on first sight), runs the promotion test and re-weights;
+  // without it no probe can ever open. Idempotent per ISO week: Sunday resumes a run that paused on its budget, else prints "already recorded".
+  // Runs without a listing, like backup and maintenance: it writes learning tables only, never orders.
+  slot({
+    id: "replay-learning",
+    time: ops.replay_learning.at,
+    runner: "actions",
+    workflow: "replay.yml",
+    fixedInputs: { mode: "learning" },
+    weekly: "weekend",
+    tradingDaysOnly: false,
+    marketBound: false,
+    priority: 24,
+    catchUpMin: DEFAULT_CATCH_UP_MIN,
+    enabled: true,
+    note: "Weekly learning run (replay mode learning, D-1901): Cortex base, promotion test, re-weighting",
   }),
   // M6 T13 (D-116 draft): the knowledge-base archive to the private data repo (KB-001, PLT-022a).
   // Allow-listed, slot OFF until the Owner enables it (design 4.8).

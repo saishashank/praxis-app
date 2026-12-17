@@ -14,6 +14,7 @@ import { replaySessions } from "@/lib/arena/replay";
 import {
   cortexOrderId,
   cortexRuleVersion,
+  cortexStage,
   cortexSignalId,
   MATCHED_CELL_KIND,
   scoreOutcomes,
@@ -154,7 +155,13 @@ async function runNights(
   db: Client,
   from: number,
   to: number,
-  cortex: { enabled?: boolean; angles?: typeof NIGHT_ANGLES; timeoutMs?: number } = {},
+  cortex: {
+    enabled?: boolean;
+    angles?: typeof NIGHT_ANGLES;
+    timeoutMs?: number;
+    stage?: typeof cortexStage;
+    retryDelayMs?: number;
+  } = {},
   nightParams = params,
   /** Index of the first session whose batch 2b runs in live mode (replay: false, fixed now). */
   liveFrom = Number.POSITIVE_INFINITY,
@@ -595,12 +602,21 @@ describe("the stage is time-boxed (D-353) and a failure holds cash (D-356)", () 
     await setMode(db, "full");
     await startCohortsAt(db, 298, ALL_BOOKS);
     await seedCortex(db, "allowed", d(D));
-    await runNights(db, 299, D, { angles: NIGHT_ANGLES, timeoutMs: 1 }, disagree);
+    const { signals } = await runNights(
+      db,
+      299,
+      D,
+      { angles: NIGHT_ANGLES, timeoutMs: 1 },
+      disagree,
+    );
     const warn = await rows(
       db,
       "SELECT message FROM app_log WHERE level = 'warn' AND message LIKE 'cortex stage failed%'",
     );
     expect(warn.length).toBeGreaterThan(0);
+    // D-1901: the lost night is flagged (the job exits 1) and recorded as a gap of the run
+    expect(signals.get(d(D))?.cortexFailed).toBe(true);
+    expect(signals.get(d(D))?.status).toBe("degraded");
     expect(await rows(db, "SELECT 1 FROM arena_order WHERE limit_micro IS NOT NULL")).toHaveLength(
       0,
     );
@@ -609,5 +625,66 @@ describe("the stage is time-boxed (D-353) and a failure holds cash (D-356)", () 
       (await rows(db, "SELECT 1 FROM arena_order WHERE kind = 'entry' AND decided_d = ?", [d(D)]))
         .length,
     ).toBeGreaterThan(0);
+  });
+});
+
+describe("a dropped database request retries the stage (D-1901)", () => {
+  it("one `fetch failed` retries, the night is saved once and the run is not flagged", async () => {
+    const db = await freshReplayDb();
+    await buildNight(db, { codes: goldenCodes() });
+    await setMode(db, "full");
+    await startCohortsAt(db, 298, ALL_BOOKS);
+    await seedCortex(db, "allowed", d(D));
+    let calls = 0;
+    const flaky: typeof cortexStage = async (c, o) => {
+      calls += 1;
+      if (o.d === d(D) && calls === 2) {
+        throw new TypeError("fetch failed", {
+          cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }),
+        });
+      }
+      return cortexStage(c, o);
+    };
+    const { signals } = await runNights(
+      db,
+      299,
+      D,
+      { angles: NIGHT_ANGLES, stage: flaky, retryDelayMs: 0 },
+      disagree,
+    );
+    expect(calls).toBe(3); // 299, then D twice
+    expect(signals.get(d(D))?.cortexFailed).toBeUndefined();
+    expect(await rows(db, "SELECT 1 FROM cortex_night WHERE d = ?", [d(D)])).toHaveLength(1);
+    const warn = await rows(
+      db,
+      "SELECT message FROM app_log WHERE level = 'warn' AND message LIKE 'cortex stage%'",
+    );
+    expect(warn.map((r) => String(r.message))).toEqual([
+      `cortex stage retry 1 (UND_ERR_SOCKET) on ${d(D)}: fetch failed`,
+    ]);
+  });
+
+  it("a data error is not retried and fails the night at once", async () => {
+    const db = await freshReplayDb();
+    await buildNight(db, { codes: goldenCodes() });
+    await setMode(db, "full");
+    await startCohortsAt(db, 298, ALL_BOOKS);
+    await seedCortex(db, "allowed", d(D));
+    let calls = 0;
+    const broken: typeof cortexStage = async (c, o) => {
+      if (o.d !== d(D)) return cortexStage(c, o);
+      calls += 1;
+      throw new RangeError("bad row");
+    };
+    const { signals } = await runNights(
+      db,
+      299,
+      D,
+      { angles: NIGHT_ANGLES, stage: broken, retryDelayMs: 0 },
+      disagree,
+    );
+    expect(calls).toBe(1);
+    expect(signals.get(d(D))?.cortexFailed).toBe(true);
+    expect(await rows(db, "SELECT 1 FROM cortex_night WHERE d = ?", [d(D)])).toHaveLength(0);
   });
 });

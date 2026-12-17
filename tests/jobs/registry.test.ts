@@ -31,6 +31,7 @@ describe("the registry equals the Worker table", () => {
       expect(j.time, s.id).toBe(s.time);
       expect(j.days === "trading", s.id).toBe(s.tradingDaysOnly);
       expect(j.days === "first-saturday", s.id).toBe(s.monthly === "first-saturday");
+      expect(j.days === "weekend", s.id).toBe(s.weekly === "weekend");
       expect(j.safety === "go-live", s.id).toBe(s.requiresListing === true);
       expect(j.safety === "internal", s.id).toBe(!s.enabled);
       expect(j.runNow, s.id).toBe(s.enabled);
