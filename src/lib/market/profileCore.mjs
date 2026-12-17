@@ -39,6 +39,7 @@ export const OPS_SLOT_TIMES = Object.freeze({
   backfill_history: Object.freeze({ at: "23:30" }),
   backfill_prices: Object.freeze({ at: "23:45" }),
   replay: Object.freeze({ at: "00:15" }),
+  replay_learning: Object.freeze({ at: "02:15" }),
   llm_bakeoff: Object.freeze({ at: "10:00" }),
   calendar_draft: Object.freeze({ at: "09:00" }),
   turso_usage: Object.freeze({ at: "06:40" }),

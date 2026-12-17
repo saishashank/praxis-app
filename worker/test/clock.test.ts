@@ -229,6 +229,7 @@ describe("slot table (docs/M2_design.md section 3)", () => {
         s.id === "backfill-history" ||
         s.id === "backfill-prices" ||
         s.id === "replay" ||
+        s.id === "replay-learning" || // D-1901: weekends only, by its own flag
         s.id === "kb-archive" ||
         s.id === "llm-bakeoff" ||
         s.id === "watchdog-2040" || // M8 T13: both watchdog runs, every day
@@ -262,6 +263,20 @@ describe("candidateSlots (pure)", () => {
     expect(candidateSlots(L(MON, "23:30")).map((s) => s.id)).toEqual(["maintenance", "backup"]);
     expect(candidateSlots(L(MON, "23:31")).map((s) => s.id)).toEqual(["backup"]);
     expect(candidateSlots(L(MON, "23:59")).map((s) => s.id)).toEqual(["backup"]);
+  });
+  it("the weekly learning run is due on Saturday and Sunday at 02:15 only (D-1901)", () => {
+    const due = (date: string, hm: string) =>
+      candidateSlots(L(date, hm))
+        .map((x) => x.id)
+        .includes("replay-learning");
+    expect(due(SAT, "02:15")).toBe(true);
+    expect(due("2026-06-14", "02:15")).toBe(true); // Sunday
+    expect(due(MON, "02:15")).toBe(false);
+    expect(due("2026-06-12", "02:15")).toBe(false); // Friday
+    expect(due(SAT, "02:14")).toBe(false);
+    const slot = AU_SLOTS.find((x) => x.id === "replay-learning")!;
+    expect(slot).toMatchObject({ workflow: "replay.yml", fixedInputs: { mode: "learning" } });
+    expect(slot.requiresListing).toBeUndefined();
   });
   it("nightly slots also run on weekends", () => {
     expect(candidateSlots(L(SAT, "23:00")).map((s) => s.id)).toEqual(["maintenance", "backup"]);

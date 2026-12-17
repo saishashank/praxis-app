@@ -77,9 +77,12 @@ describe("the M6 slots as shipped (D-116)", () => {
       catchUpMin: 60,
     });
     expect(offUntilOwner(KB)).toBe(true);
-    // no slot for learn, words or the weekly learning run: A6 rides the batch-3 workflow and replay
-    // mode `learning` is dispatched by hand (D-123, D-124)
-    expect(AU_SLOTS.filter((s) => /learn|words|lesson|critic/i.test(s.id))).toEqual([]);
+    // no slot for learn, words or lessons: A6 rides the batch-3 workflow (D-123, D-124). The one
+    // exception is the weekend replay mode `learning` slot, scheduled since D-1901 (it writes the
+    // Cortex base the nightly probes need; it was dispatched by hand before and never ran)
+    expect(
+      AU_SLOTS.filter((s) => /learn|words|lesson|critic/i.test(s.id)).map((s) => s.id),
+    ).toEqual(["replay-learning"]);
     const replay = AU_SLOTS.find((s) => s.id === "replay")!;
     expect(replay).toMatchObject({ workflow: "replay.yml" });
     expect(offUntilOwner(replay)).toBe(true);

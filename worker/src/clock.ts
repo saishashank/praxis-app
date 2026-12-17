@@ -229,6 +229,7 @@ export function candidateSlots(local: Local, slots: readonly Slot[], atMs?: numb
         s.everyMin === undefined &&
         (!s.tradingDaysOnly || !isWeekend(l)) &&
         (s.monthly !== "first-saturday" || isFirstSaturday(l)) &&
+        (s.weekly !== "weekend" || l.dow === 6 || l.dow === 0) &&
         (s.annual === undefined || isAnnualDay(l, s.annual)) &&
         l.minute >= s.minute &&
         l.minute <= Math.min(s.minute + (s.recheck?.untilMin ?? s.catchUpMin), 1439)
