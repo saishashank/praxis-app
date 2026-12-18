@@ -158,7 +158,9 @@ describe("nightObservation (D-1905)", () => {
 
   it("turnover is the share of tonight's top tenth that was not there one horizon earlier", () => {
     const values = new Map(Array.from({ length: 30 }, (_, k) => [`C${k}`, k] as const));
-    const returns = new Map(Array.from({ length: 30 }, (_, k) => [`C${k}`, (k % 7) / 100] as const));
+    const returns = new Map(
+      Array.from({ length: 30 }, (_, k) => [`C${k}`, (k % 7) / 100] as const),
+    );
     const o = nightObservation(values, returns, new Set(["C29", "C28", "C0"]), {
       orientation: 1,
       winsorQ: 0.01,
