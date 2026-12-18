@@ -509,6 +509,32 @@ export function generatePicks(
       perFamily.set(inp.family, (perFamily.get(inp.family) ?? 0) + 1);
       out.push(pick);
     }
+    // D-1907: an aggressive profile that found nothing in its own band takes the balanced band's
+    // candidates next (same tiers, same basics, its own order), so its money is not left idle
+    if (
+      profile === "aggressive" &&
+      ctx.picks.bandFallback === 1 &&
+      rank === 0 &&
+      (before ?? []).length === 0
+    ) {
+      const fallback = inputs
+        .filter(
+          (inp) =>
+            spec.tiers.includes(inp.tier) && bandOf(inp) === "balanced" && firstBlock(inp) === null,
+        )
+        .sort(cmp);
+      for (const inp of fallback) {
+        if (rank >= limit) break;
+        if (seen.has(inp.code)) continue;
+        if ((perFamily.get(inp.family) ?? 0) >= ctx.picks.picksMaxPerFamily) continue;
+        const pick = build(inp, profile, rank + 1, ctx, caps, spec.tiers);
+        if (pick === null) continue;
+        rank += 1;
+        seen.add(inp.code);
+        perFamily.set(inp.family, (perFamily.get(inp.family) ?? 0) + 1);
+        out.push(pick);
+      }
+    }
     let extra = 0;
     for (const inp of extraSorted) {
       if (extra >= (extras?.perProfile ?? 0) || rank >= PICK_RANK_MAX) break;

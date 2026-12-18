@@ -260,7 +260,14 @@ describe("profile rules and caps", () => {
 
   it("sizes by the smaller of the position cap and the risk cap", () => {
     const picks = generatePicks([mk({ code: "ZZ01" })], ctx({ universe: mid }));
-    expect(picks.map((p) => p.profile)).toEqual(["balanced"]);
+    // D-1907: aggressive has nothing in its own band, so it takes the balanced candidate after its own
+    expect(picks.map((p) => p.profile)).toEqual(["aggressive", "balanced"]);
+    // with the fallback off the bands stay disjoint, as before
+    const off = generatePicks(
+      [mk({ code: "ZZ01" })],
+      ctx({ universe: mid, picks: { ...params.picks, bandFallback: 0 } }),
+    );
+    expect(off.map((p) => p.profile)).toEqual(["balanced"]);
     for (const p of picks) {
       const spec = params.picks.profiles[p.profile]!;
       const amount = BigInt(params.picks.portfolioAmounts[p.profile]!) * 1_000_000n;

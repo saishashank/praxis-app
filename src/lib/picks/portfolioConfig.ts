@@ -24,6 +24,8 @@ export type PortfolioSettings = {
   readonly costProfile: CostProfileCode;
   /** D-1858: the first day of My portfolio; earlier picks and days are left out. */
   readonly startD: string;
+  /** D-1907: sessions a pick skipped for room or money may still be bought (0 = same session only). */
+  readonly carrySessions: number;
   readonly profiles: Readonly<Record<MyProfileName, MyPortfolioProfile>>;
 };
 
@@ -51,6 +53,7 @@ export async function loadPortfolioSettings(
     minParcelAud: (await read(db, "my_portfolio_min_parcel_aud")) as number,
     costProfile: isCostProfileCode(cost) ? cost : "P6",
     startD: (await read(db, "my_portfolio_start_d")) as string,
+    carrySessions: (await read(db, "my_portfolio_carry_sessions")) as number,
     profiles: ((await read(db, "my_portfolio_profiles")) ??
       MY_PORTFOLIO_PROFILES_DEFAULT) as Record<MyProfileName, MyPortfolioProfile>,
   };

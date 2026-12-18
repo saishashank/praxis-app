@@ -216,6 +216,8 @@ export async function runPickPortfolio(
         advMicro,
         asOfD: o.d,
         regimeRows,
+        // D-1907: idle cash may still buy a pick skipped for room or money in the last N sessions
+        carrySessions: settings.carrySessions,
       },
       {
         seedMicro: BigInt(settings.seedAud) * MICRO,
