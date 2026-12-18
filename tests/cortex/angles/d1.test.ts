@@ -6,7 +6,7 @@
 // `defineAngles(D1_ANGLES)`.
 import { describe, expect, it } from "vitest";
 import { atrSeries, logReturns, stdevFloat } from "@/lib/agents/indicators";
-import { ATR_HISTORY, D1_ANGLES, seriesAt } from "@/lib/cortex/angles/d1";
+import { ATR_HISTORY, D1_ANGLES, highProximityOf, seriesAt } from "@/lib/cortex/angles/d1";
 import { defaultGrid, defineAngles, evaluateAngle } from "@/lib/cortex/angles/registry";
 import type { AngleDef, AngleValue, AsOfView } from "@/lib/cortex/angles/types";
 import { buildAsOfView } from "@/lib/cortex/pit/asOfView";
@@ -242,6 +242,19 @@ describe("A-D1-01 trend and momentum", () => {
 });
 
 describe("A-D1-02 52-week-high proximity", () => {
+  it("D-1908: highProximityOf on a plain close series agrees with the angle on the same bars", () => {
+    for (const code of ["ZZU", "ZZD", "ZZF"]) {
+      const s = view.adj(code, LAST, 300).adjClose;
+      for (const lookback of [250, 200]) {
+        expect(highProximityOf(s, lookback, 0)).toBe(
+          run("A-D1-02", view, code, LAST, { lookback }),
+        );
+      }
+    }
+    expect(highProximityOf([1n, 2n], 250, 0)).toBeUndefined();
+    expect(highProximityOf([1n, 2n], 250, 2)).toBe(1);
+  });
+
   it("close at its 250-session high -> 1; a falling series -> close / high of the window", () => {
     expect(run("A-D1-02")).toBe(1);
     const c = (i: number): number => 2_000 - 2 * i;

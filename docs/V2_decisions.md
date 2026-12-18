@@ -1394,3 +1394,4 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1905 | (Owner, Fri 18 Dec 2026: "come out of the loop only when angles are proven and Praxis is live"; decided by a five-reviewer panel, unanimous after two rounds.... |
 | D-1906 | (Build, Fri 18 Dec 2026, the one D-1905 look; result in docs/research/prereg/D-1905.result.json.) Placebo passed first (random top -27 bp, NW t -1.2; shuffle... |
 | D-1907 | (Build, Sat 19 Dec 2026, panel round 3, unanimous.) Use the proven ranking without adding turnover, and fix the idle cash first. |
+| D-1908 | (Build, Sat 19 Dec 2026, part 2: SL.52h shadow and its pre-registered trial.) SL.52h keeps SL.v1's universe, trend filters, stop and top-fifth cut and ranks... |
