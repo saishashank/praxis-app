@@ -216,14 +216,30 @@ function trendMomentum(view: AsOfView, code: string, t: number, g: GridPoint): A
 
 // ---- A-D1-02 ---------------------------------------------------------------------------------------------------
 
+/**
+ * D-1908: A-D1-02's value on a plain adjusted-close series ending on the decision day (pure; the angle's own
+ * arithmetic, so a caller outside the Cortex view gets the same number): the last close over the highest of the last
+ * `lookback` closes, or undefined in warm-up (a young code only with young_floor > 0, as `youngLookback`).
+ */
+export function highProximityOf(
+  adjClose: readonly bigint[],
+  lookback: number,
+  youngFloor: number,
+): number | undefined {
+  const l = youngLookback(lookback, adjClose.length, youngFloor);
+  if (l === undefined) return undefined;
+  const tail = adjClose.slice(adjClose.length - l);
+  const top = highest(tail, l);
+  if (top === null || top <= 0n) return undefined;
+  return ratio(tail[tail.length - 1]!, top);
+}
+
 function highProximity(view: AsOfView, code: string, t: number, g: GridPoint): AngleValue {
   const l = youngLookback(int(g, "lookback"), view.barCount(code, t), intOr0(g, "young_floor"));
   if (l === undefined) return undefined;
   const s = seriesAt(view, code, t, l);
   if (!s) return undefined;
-  const top = highest(s.adjClose, l);
-  if (top === null || top <= 0n) return undefined;
-  return ratio(s.adjClose[s.adjClose.length - 1]!, top);
+  return highProximityOf(s.adjClose, l, 0);
 }
 
 // ---- A-D1-11 ---------------------------------------------------------------------------------------------------

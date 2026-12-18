@@ -104,7 +104,8 @@ export async function asxIngestMain(
     let feedOk = false;
     const history = existsSync(dir)
       ? readdirSync(dir)
-          .filter((n) => /^history-\d{3}\.json$/.test(n))
+          // D-1904: deep-NNN.json is the one-off back-fill of the market list (same shape)
+          .filter((n) => /^(history|deep)-\d{3}\.json$/.test(n))
           .sort()
       : [];
     for (const name of ["feed.json", ...history]) {

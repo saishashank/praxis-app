@@ -1387,3 +1387,11 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1898 | (Build, Sun 13 Dec 2026: the Nightly backup of Sat 12 Dec failed in production with main_dump: unexpected error; the drill passed, staging is off.) Not the T... |
 | D-1899 | (Owner, Tue 15 Dec 2026: "Fix what needs to be fixed", after the read-only performance check.) Four nightly steps failed silently, so no log could say why: |
 | D-1900 | (Owner, Tue 15 Dec 2026: "Yes, all of it", to fixing attribution at the cause once the night's log named it.) The first night with the D-1899 notes (Wed 16 D... |
+| D-1901 | (Build, Thu 17 Dec 2026: a dropped Turso request lost the Cortex stage of a night.) The Cortex stage retries transient read failures, the 7 pm arena run fail... |
+| D-1902 | (Owner, Fri 18 Dec 2026: "check the last 150 sessions as if it's that day … promote automatically … proven angles before you raise PR".) replay --mode cortex... |
+| D-1903 | (Owner, Fri 18 Dec 2026: "fill the thin data".) Dividend history for A-D4-05 is derived from Yahoo adjclose (dps = prior close x (1 - r(t-1)/r(t))) or Yahoo'... |
+| D-1904 | (Owner, Fri 18 Dec 2026: "don't wait till April, back-date and fill the gap; standard rule".) The ASX announcement history is back-filled in one Owner-starte... |
+| D-1905 | (Owner, Fri 18 Dec 2026: "come out of the loop only when angles are proven and Praxis is live"; decided by a five-reviewer panel, unanimous after two rounds.... |
+| D-1906 | (Build, Fri 18 Dec 2026, the one D-1905 look; result in docs/research/prereg/D-1905.result.json.) Placebo passed first (random top -27 bp, NW t -1.2; shuffle... |
+| D-1907 | (Build, Sat 19 Dec 2026, panel round 3, unanimous.) Use the proven ranking without adding turnover, and fix the idle cash first. |
+| D-1908 | (Build, Sat 19 Dec 2026, part 2: SL.52h shadow and its pre-registered trial.) SL.52h keeps SL.v1's universe, trend filters, stop and top-fifth cut and ranks... |

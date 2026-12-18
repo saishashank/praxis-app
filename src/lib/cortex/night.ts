@@ -254,6 +254,8 @@ export type NightInputs = {
    * gate, a decision or the shared features. Absent or false = the night's bytes are unchanged.
    */
   readonly trial?: boolean;
+  /** D-1903: historic check only: trial angles computed despite `needsData` (never set live). */
+  readonly shadowTrial?: readonly string[];
   /** Current `cortex_state` rows per code (the latest per kind). */
   readonly states: readonly StateRef[];
   /** Angle id → passport status; an angle absent here is `candidate` (never scored). */
@@ -1502,7 +1504,10 @@ export function runNight(inputs: NightInputs): NightOutput {
   const probeDefs = probeDefsOf(angles, scoredDefs, inputs.probes);
   const universe = codes.map((c) => ({ code: c, industry: facts.get(c)!.industry }));
   // D-1860: the trial angles, computed beside the night for the scorecard only
-  const trialDefs = inputs.trial === true ? trialDefsOf(angles, scoredDefs, inputs.passports) : [];
+  const trialDefs =
+    inputs.trial === true
+      ? trialDefsOf(angles, scoredDefs, inputs.passports, new Set(inputs.shadowTrial ?? []))
+      : [];
   return {
     ...(probeDefs.length === 0 ? {} : { probes: featuresAt(view, t, probeDefs, codes) }),
     ...(trialDefs.length === 0 ? {} : { trial: featuresAt(view, t, trialDefs, codes) }),

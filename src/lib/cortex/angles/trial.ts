@@ -32,11 +32,17 @@ export function trialDefsOf(
   angles: readonly AngleDef[],
   scoredDefs: readonly AngleDef[],
   passports: ReadonlyMap<string, AngleStatus>,
+  shadow: ReadonlySet<string> = new Set(),
 ): AngleDef[] {
   const scored = new Set(scoredDefs.map((a) => a.id));
   return angles.filter((a) => {
     if (a.kind !== "score" || a.exclusive === true || scored.has(a.id)) return false;
+    // D-1903 / D-1905: a measure the historic check names (probe or shadow) is computed every night,
+    // whatever its passport said that night and despite a needsData flag (the replay supplies the data);
+    // live nights never pass this set
+    if (shadow.has(a.id)) return a.compute !== undefined;
     const s = passports.get(a.id);
-    return s !== undefined && TRIAL_STATUSES.includes(s) && canActivate(a).ok;
+    if (s === undefined || !TRIAL_STATUSES.includes(s)) return false;
+    return canActivate(a).ok;
   });
 }

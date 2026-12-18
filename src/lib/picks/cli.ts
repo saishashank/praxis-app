@@ -135,6 +135,15 @@ export async function picksMain(
           ` train_rows=${m.trainRows} written=${m.written} trial=${m.trial}`,
       );
     }
+    // D-1908: the SL.52h shadow and its e-process trial (nothing live reads it)
+    if (p.sl52hShadow === "failed") {
+      out(`arena-sl52h ${market} ${d}: failed`);
+    } else if (p.sl52hShadow !== undefined && p.sl52hShadow !== null) {
+      const s = p.sl52hShadow;
+      out(
+        `arena-sl52h ${market} ${d}: selected=${s.selected} written=${s.written} trial=${s.trial}`,
+      );
+    }
     // D-1869: the pre-open shadow pass's forward trial (nothing live reads it)
     if (
       p.preopenShadow !== undefined &&

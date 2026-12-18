@@ -17,7 +17,15 @@ import type { Family, RegimeLabel } from "@/lib/agents/families/types";
 import type { AgentParams } from "@/lib/agents/params";
 import { COST_PROFILES, type CostProfile } from "@/lib/arena/costs";
 import { buildAsOfView } from "@/lib/cortex/pit/asOfView";
-import type { AsOfView, AsOfWorld, HaltRow, IndustryRow, TierRow } from "@/lib/cortex/pit/types";
+import type {
+  AsOfView,
+  AsOfWorld,
+  HaltRow,
+  IndustryRow,
+  ShortPoint,
+  TierRow,
+} from "@/lib/cortex/pit/types";
+import type { CorpActionRecord } from "@/lib/arena/corpActions";
 import type { AngleDef, AngleStatus } from "@/lib/cortex/angles/types";
 import {
   atr20Micro,
@@ -87,7 +95,47 @@ export type CortexReplayConfig = {
    * come back in `NightOutput.trial` and change nothing else. Absent = the nights' bytes are unchanged.
    */
   readonly trial?: boolean;
+  /** D-1903: historic check only: trial angles computed despite `needsData` (the shadow measures). */
+  readonly shadowTrial?: readonly string[];
+  /**
+   * D-1902: load the snapshot's announcements as unclassified event rows (SnapshotWorld
+   * `announcementEvents`), so an angle asking "was there any announcement" can answer. Only the
+   * historic probe check sets it; absent = no events, the nights' bytes are unchanged.
+   */
+  readonly events?: boolean;
+  /**
+   * D-1902: ASIC short-interest points read from the database (the snapshot has none), merged over
+   * the snapshot's by (code, as_of). Only the historic probe check sets it.
+   */
+  readonly extraShorts?: ReadonlyMap<string, readonly ShortPoint[]>;
+  /**
+   * D-1902: confirmed dividend actions read from the database (the snapshot keeps quantity-changing
+   * actions only), added to the snapshot's. Only the historic probe check sets it.
+   */
+  readonly extraCorpActions?: ReadonlyMap<string, readonly CorpActionRecord[]>;
 };
+
+/** D-1902: per-code lists merged and sorted; `key` dedups (the extra row wins). */
+function mergeByCode<T>(
+  base: ReadonlyMap<string, readonly T[]>,
+  extra: ReadonlyMap<string, readonly T[]> | undefined,
+  key: (x: T) => string,
+  order: (x: T) => string,
+): ReadonlyMap<string, readonly T[]> {
+  if (extra === undefined || extra.size === 0) return base;
+  const out = new Map<string, T[]>();
+  for (const src of [base, extra]) {
+    for (const [code, rows] of src) {
+      const m = new Map((out.get(code) ?? []).map((x) => [key(x), x] as const));
+      for (const r of rows) m.set(key(r), r);
+      out.set(code, [...m.values()]);
+    }
+  }
+  for (const list of out.values()) {
+    list.sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0));
+  }
+  return out;
+}
 
 /** The replay producer of the `AsOfWorld` (design 3a): one builder, the snapshot as the source. */
 export function asOfWorldOf(cfg: CortexReplayConfig): AsOfWorld {
@@ -127,13 +175,24 @@ export function asOfWorldOf(cfg: CortexReplayConfig): AsOfWorld {
     bars,
     tiers: tiers.size > 0 ? tiers : undefined,
     index: index as AsOfWorld["index"],
-    shorts: w.shortInterest(),
+    shorts: mergeByCode(
+      w.shortInterest(),
+      cfg.extraShorts,
+      (x) => x.asOf,
+      (x) => x.asOf,
+    ),
     macro: w.macroSeries(),
-    corpActions: w.cortexCorpActions(),
+    corpActions: mergeByCode(
+      w.cortexCorpActions(),
+      cfg.extraCorpActions,
+      (x) => x.id,
+      (x) => `${x.exDate}|${x.id}`,
+    ),
     indexChanges: changes,
     industry,
     halts,
     regimeParams: cfg.params,
+    ...(cfg.events === true ? { events: w.announcementEvents() } : {}),
   };
 }
 
@@ -194,6 +253,7 @@ export function createCortexReplay(cfg: CortexReplayConfig): CortexReplay {
         states: cfg.states?.(d) ?? [],
         passports: cfg.passports ?? new Map(),
         ...(cfg.trial === true ? { trial: true } : {}),
+        ...(cfg.shadowTrial === undefined ? {} : { shadowTrial: cfg.shadowTrial }),
         // M20 A2: the market's own angle set (no franking angle without imputation, CXA-002 i), as the live night does
         angles:
           cfg.angles === undefined

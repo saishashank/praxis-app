@@ -1,0 +1,52 @@
+{
+  "id": "D-1905",
+  "decision": "D-1905",
+  "hypothesis": "Each registered measure, at its registry orientation and horizon, ranks the liquid ASX codes of a night in the order of their total return over its own horizon, and its top tenth earns more than the scored shares' mean net of trading cost, on sessions none of the Cortex measure tests has scored (2022-01-03..2026-05-19). One look; a pass goes to 20 live shadow sessions, never straight to the base.",
+  "discovery": "M15 offline study 2000-2021 (data/history/m15, wp4_summary.json: daily rank-IC h20/h60 positive in both halves for A-D1-02 and A-D4-08; A-D4-05, A-D5-03, A-D5-04 never computed there) and the 150-session historic check 2026-05-20..2026-12-16 (D-1902/D-1903). Neither may be used as confirmation.",
+  "measures": [
+    { "angleId": "A-D1-02", "horizon": 20, "orientation": 1 },
+    { "angleId": "A-D4-08", "horizon": 126, "orientation": 1 },
+    { "angleId": "A-D4-05", "horizon": 60, "orientation": 1 },
+    { "angleId": "A-D5-03", "horizon": 21, "orientation": 1 },
+    { "angleId": "A-D5-04", "horizon": 21, "orientation": 1 }
+  ],
+  "familySize": 5,
+  "dropped": {
+    "A-D2-05": "top tenth ~ the liquid universe: a long-only money test cannot pass (panel D-1905)",
+    "A-D2-04": "same structural reason as A-D2-05",
+    "A-D6-01": "weak discovery prior (M15 IC 0.012)"
+  },
+  "window": { "from": "2022-01-03", "to": "2026-05-19" },
+  "placeboWindow": { "from": "2025-10-08", "to": "2026-05-19" },
+  "passportsAt": "2026-12-16",
+  "eras": [
+    { "label": "2022", "from": "2022-01-03", "to": "2022-12-31" },
+    { "label": "2023-24", "from": "2023-01-01", "to": "2024-12-31" },
+    { "label": "2025-26", "from": "2025-01-01", "to": "2026-05-19" }
+  ],
+  "q": 0.05,
+  "tMin": 3,
+  "moneyTMin": 1.65,
+  "moneyEras": 2,
+  "costRoundTrip": 0.016,
+  "costBasis": "A$1,000 parcel, 1.6 % round trip (M15 kb_report), charged on measured one-way turnover once per horizon period",
+  "winsorQ": 0.01,
+  "minCodes": 50,
+  "regimeVetoT": -2,
+  "regimeMinNights": 30,
+  "statistics": {
+    "ic": "Spearman rank correlation of the measure value (times orientation) and the winsorised total return from the session's close to the close h sessions later, over the liquid tier (U1, U2) of that session with both",
+    "t": "one-sided Newey-West t of the daily IC series, Bartlett kernel, lag h-1; p from Student t with df = floor(nights / h) - 1",
+    "bh": "Benjamini-Hochberg at q over the fixed family of 5 (a measure that cannot be scored counts as p = 1)",
+    "eras": "the mean IC is strictly > 0 in each of the three eras",
+    "money": "top tenth (ties at the edge share the slot) total return minus the mean of the scored pairs, minus 0.016 x turnover; turnover = share of tonight's top-tenth names not in the top tenth h sessions earlier (1 on the first); mean > 0, one-sided NW t >= 1.65, mean > 0 in at least 2 of 3 eras",
+    "regime": "veto only when a regime with >= 30 nights has its own NW t of the IC <= -2"
+  },
+  "data": {
+    "prices": "the replay snapshot (data-repo yahoo_prices monthly archive, raw closes) turned into total-return series: recorded re-bases applied, unexplained breaks segment the series (no return across them), cash dividends credited",
+    "A-D4-05": "dividends from D:/Projects/Praxis/data/history/yahoo (adjclose factor, 1,857 codes) and history/yahoo_div (Yahoo dividend events since 2026-10-01); a code without a derived dividend has trailing yield 0",
+    "A-D5-03/04": "the current sector map (D-271): membership look-ahead stated as a caveat",
+    "survivorship": "codes listed on 2026-10-22 only (the archive's code list); reported, not gated"
+  },
+  "proven": "passes every test above, then 20 live shadow sessions with IC and money signs agreeing and the incremental family check not negative, then the correction-safe promotion path"
+}

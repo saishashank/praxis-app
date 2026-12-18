@@ -20,6 +20,11 @@ on:
         type: boolean
         required: false
         default: false
+      deep_since:
+        description: "D-1904 one-off back-fill: page the market list back to this date (YYYY-MM-DD); empty = off"
+        type: string
+        required: false
+        default: ""
       commit:
         description: Wait until this commit is the approved deploy (set by the Worker post-deploy step)
         type: string
@@ -77,9 +82,12 @@ jobs:
       # No secrets here: this step only talks to the ASX (and, after three failed company-list runs
       # with the Owner's acceptance, to Wikidata) and writes the files on the runner.
       - name: Fetch from the ASX (no secrets)
-        run: node scripts/asx/fetch.mjs --out-dir asx --state asx/state.json $HISTORY_FLAG
+        run: node scripts/asx/fetch.mjs --out-dir asx --state asx/state.json $HISTORY_FLAG $DEEP_FLAG
         env:
           HISTORY_FLAG: ${{ inputs.history && '--history' || '' }}
+          # D-1904: the date is checked by the script (YYYY-MM-DD only); passed through env, never
+          # interpolated into the shell line
+          DEEP_FLAG: ${{ inputs.deep_since != '' && format('--deep-since {0}', inputs.deep_since) || '' }}
           ASX_USER_AGENT: ${{ vars.ASX_USER_AGENT }}
       - name: Store announcements and the company list
         run: node scripts/asx/ingest.mjs --dir asx
