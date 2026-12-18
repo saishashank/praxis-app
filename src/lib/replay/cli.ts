@@ -791,7 +791,13 @@ async function probeHistoryMain(
     db.close();
     db = withReadRetry(open(url, has(token) ? token : undefined));
     await ping(db, deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))));
-    const world = new SnapshotWorld(loadSnapshot(bytes), { params, tierSource: "bars" });
+    // D-1904: the measure check counts an announcement from its ASX publish time (the back-filled
+    // archive is usable); decision replays keep GL-05
+    const world = new SnapshotWorld(loadSnapshot(bytes), {
+      params,
+      tierSource: "bars",
+      announcementsAtPublish: true,
+    });
     const tally = newCortexTally();
     // D-1902: short interest and confirmed dividends the snapshot lacks (A-D6-01, A-D4-05): two years
     // before the first night cover a 250-session short window and a 365-day dividend window

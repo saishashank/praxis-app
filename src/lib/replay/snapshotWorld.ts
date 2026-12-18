@@ -241,6 +241,12 @@ export type SnapshotWorldOptions = {
    * runner); "snapshot" (default) reads them from the universe rows (test worlds set them directly).
    */
   readonly tierSource?: "bars" | "snapshot";
+  /**
+   * D-1904: the measure check only (never a decision replay): an announcement counts from its ASX
+   * publish time, so the one-off back-fill of the archive is usable. A decision replay keeps GL-05
+   * (first stored by the bound), because the live run could not see a row stored later.
+   */
+  readonly announcementsAtPublish?: boolean;
 };
 
 export class SnapshotWorld implements CohortReplaySource {
@@ -329,8 +335,10 @@ export class SnapshotWorld implements CohortReplaySource {
         m.at,
       ]),
     );
-    this.annVisible = (snap.tables.announcements as unknown as SnapshotAnnouncement[]).filter((a) =>
-      snapshotAnnouncementVisible(a, markers, o.params.decisionCutoff),
+    this.annVisible = (snap.tables.announcements as unknown as SnapshotAnnouncement[]).filter(
+      (a) =>
+        o.announcementsAtPublish === true ||
+        snapshotAnnouncementVisible(a, markers, o.params.decisionCutoff),
     );
     this.announcements = this.annVisible.map((a) => ({
       code: a.code,

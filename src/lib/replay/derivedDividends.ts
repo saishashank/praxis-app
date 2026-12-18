@@ -32,13 +32,20 @@ const DEFAULT_TZ: string = homeProfile().tz!;
 
 /** The market date of a Yahoo timestamp, in the exchange's own zone (never UTC: AEDT opens at 23:00Z). */
 export function marketDay(sec: number, tz = DEFAULT_TZ): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: tz,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(sec * 1000)); // threshold-ok: seconds to milliseconds
+  // one formatter per zone: building one per bar (millions of ICU objects) crashed the replay
+  let f = FORMATTERS.get(tz);
+  if (f === undefined) {
+    f = new Intl.DateTimeFormat("en-CA", {
+      timeZone: tz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    FORMATTERS.set(tz, f);
+  }
+  return f.format(new Date(sec * 1000)); // threshold-ok: seconds to milliseconds
 }
+const FORMATTERS = new Map<string, Intl.DateTimeFormat>();
 
 const record = (code: string, d: string, dps: number, source: string): CorpActionRecord => ({
   id: `derived:${code}:${d}`,
@@ -81,9 +88,9 @@ export function dividendsFromAdjClose(
     const ratio = a / c;
     if (prev !== null) {
       const step = 1 - prev.ratio / ratio;
-      const d = marketDay(h.timestamps[i]!, h.tz);
-      if (step > DIVIDEND_MIN_STEP && step < DIVIDEND_MAX_STEP && d >= from) {
-        out.push(record(code, d, prev.close * step, "yahoo_adjclose"));
+      if (step > DIVIDEND_MIN_STEP && step < DIVIDEND_MAX_STEP) {
+        const d = marketDay(h.timestamps[i]!, h.tz);
+        if (d >= from) out.push(record(code, d, prev.close * step, "yahoo_adjclose"));
       }
     }
     prev = { ratio, close: c };
