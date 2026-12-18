@@ -54,13 +54,15 @@ export const MAX_RETRY_AFTER_MS = 60_000; // threshold-ok: DAT-251 a, Retry-Afte
 export const DEFAULT_BUDGET_MS = 8 * 60_000; // threshold-ok: 8 of the 30 minutes between runs
 /** D-1904: a deep back-fill run may use most of the job's 60-minute timeout (one run, Owner-started). */
 export const DEEP_BUDGET_MS = 50 * 60_000; // threshold-ok: 50 of the job's 60 minutes
+/** D-1909: the company walk's own cap, from the fetch start: the job's 60 minutes minus about 5 for setup and the approved-commit wait, the market deep walk and the store step. */
+export const COMPANY_DEEP_BUDGET_MS = 42 * 60_000; // threshold-ok: see above
 const PER_PAGE = 100;
 const MAX_PAGES = 20;
 // D-1909: the per-company walk. A cap per code, and the probe thresholds that abort the whole walk.
 const COMPANY_MAX_PAGES = 60; // threshold-ok: 6,000 announcements of one company is far beyond any real list
 const PROBE_PAGED_CODES = 3; // threshold-ok: D-1909, three codes that needed page 1 decide no_paging
-const PROBE_ANSWERED_CODES = 10; // threshold-ok: D-1909, ten answering codes decide per_page_ignored
-const PROBE_MIN_ITEMS = 20; // threshold-ok: D-1909, page 0 never above 20 items = itemsPerPage ignored
+const PROBE_ANSWERED_CODES = 10; // threshold-ok: D-1909, ten answering codes learn the page size
+const PROBE_MIN_ITEMS = 20; // threshold-ok: D-1909, page 0 never above 20 items = itemsPerPage ignored, the page size is learned
 const MAX_ERROR_RUN = 5; // threshold-ok: D-1909, five codes in a row failing = blocked, stop the walk
 export const HISTORY_CHUNK = 2000;
 const WINDOW_MS = 48 * 3_600_000;
@@ -154,6 +156,7 @@ export async function fetchAll(o) {
     cdeepLeft: 0,
     cdeepOldest: null,
     cdeepStop: "off",
+    cdeepPageSize: PER_PAGE,
     cdeepStops: { reached: 0, end: 0, no_paging: 0, error: 0, cap: 0 },
   };
   let gap = MIN_GAP_MS;
@@ -343,21 +346,25 @@ export async function fetchAll(o) {
   // D-1909: each company's own list, paged back to a date (the market list ends after ~3.5 weeks).
   // Per code the walk stops at the first of: reached (oldest item before the date), end (an empty or
   // short page), no_paging (page > 0 brings nothing new), error (a null body or a parse failure: the
-  // code is NOT done, a later run retries it) or cap. Two probe rules abort the whole walk, because
+  // code is NOT done, a later run retries it) or cap. One probe rule aborts the whole walk, because
   // the first real run finds out whether the endpoint pages at all (no 50 minutes burnt on a no):
-  // no_paging (the first 3 codes that needed page 1 all got nothing new there) and per_page_ignored
-  // (the first 10 codes that answered never returned more than 20 items on page 0). An aborted probe
-  // marks nothing done. Five failing codes in a row stop the walk too (a block). Items carry
+  // no_paging (the first 3 codes that asked page 1 all got nothing new there); an aborted probe marks
+  // nothing done. The page size is learned: it starts at PER_PAGE, and while it is unlearned page 1 is
+  // always asked after a non-empty page 0. If the first 10 answering codes never had more than 20 items
+  // on page 0, the endpoint ignores itemsPerPage: the size becomes the largest page 0 seen and a page
+  // shorter than that ends a code. Five failing codes in a row stop the walk too (a block). Items carry
   // `symbol: code`, as history does.
   if (typeof o.companyDeepSince === "number" && Number.isFinite(o.companyDeepSince)) {
     const doneBefore = new Set(state.companyDeepDone ?? []);
     const codes =
       csv === null ? [] : codesOf(csv).filter((x) => !skip.has(x) && !doneBefore.has(x));
     const cdeep = [];
-    const deepBudget = o.budgetMs ?? DEEP_BUDGET_MS;
+    const deepBudget = o.budgetMs ?? COMPANY_DEEP_BUDGET_MS;
     stats.cdeepStop = csv === null ? "no_list" : "done";
     let answered = 0;
     let maxPage0 = 0;
+    let pageSize = PER_PAGE;
+    let learned = false;
     const paged = []; // the stop reason of each code that needed page 1 (the paging probe)
     let errorRun = 0;
     walk: for (const code of codes) {
@@ -419,7 +426,7 @@ export async function fetchAll(o) {
           stop = "reached";
           break;
         }
-        if (list.length < PER_PAGE) {
+        if (list.length < pageSize && (learned || page > 0)) {
           stop = "end";
           break;
         }
@@ -443,13 +450,14 @@ export async function fetchAll(o) {
         stats.cdeepStop = "no_paging";
         break;
       }
-      if (answered === PROBE_ANSWERED_CODES && maxPage0 <= PROBE_MIN_ITEMS) {
-        stats.cdeepStop = "per_page_ignored";
-        break;
+      if (answered === PROBE_ANSWERED_CODES) {
+        learned = true;
+        if (maxPage0 <= PROBE_MIN_ITEMS && maxPage0 > 0) pageSize = maxPage0;
+        stats.cdeepPageSize = pageSize;
       }
     }
     // The probe's own codes were judged by an endpoint that does not page: they stay undone.
-    if (stats.cdeepStop === "no_paging" || stats.cdeepStop === "per_page_ignored") {
+    if (stats.cdeepStop === "no_paging") {
       stats.cdeepDone = [];
     }
     stats.cdeepLeft = codes.length - stats.cdeepDone.length;
@@ -565,11 +573,11 @@ export async function main(argv, deps = {}) {
         : ` deep_items=${stats.deepItems} deep_pages=${stats.deepPages} deep_oldest=${stats.deepOldest ?? "none"} deep_stop=${stats.deepStop}`) +
       (companyDeepSince === undefined
         ? ""
-        : ` cdeep_items=${stats.cdeepItems} cdeep_codes=${stats.cdeepWalked} cdeep_left=${stats.cdeepLeft} cdeep_oldest=${stats.cdeepOldest ?? "none"} cdeep_stop=${stats.cdeepStop}`),
+        : ` cdeep_items=${stats.cdeepItems} cdeep_codes=${stats.cdeepWalked} cdeep_left=${stats.cdeepLeft} cdeep_oldest=${stats.cdeepOldest ?? "none"} cdeep_stop=${stats.cdeepStop} cdeep_page_size=${stats.cdeepPageSize}`),
   );
-  if (stats.cdeepStop === "no_paging" || stats.cdeepStop === "per_page_ignored") {
+  if (stats.cdeepStop === "no_paging") {
     console.log(
-      `asx-fetch: PROBE RESULT the company endpoint does not page (${stats.cdeepStop}); company deep walk aborted`,
+      `asx-fetch: PROBE RESULT the company endpoint does not page (no_paging); company deep walk aborted`,
     );
   }
   if (stats.parseFailures.length > 0) {

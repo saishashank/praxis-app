@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { fetchAll, main } from "./fetch.mjs";
+import { COMPANY_DEEP_BUDGET_MS, fetchAll, main } from "./fetch.mjs";
 import { companyFeedPageUrl } from "../../src/lib/data/sources/asxMarkit.mjs";
 
 const NOW = Date.parse("2026-12-19T06:00:00Z");
@@ -23,6 +23,9 @@ const items = (code, startDay, n, key = (d) => `${code}-${d}`) =>
     documentKey: key(startDay + i),
     headline: `h${startDay + i}`,
   }));
+// page p of a list of `total` announcements, `per` to a page (an endpoint that pages)
+const real = (code, p, total, per = 100) =>
+  items(code, p * per + 1, Math.max(0, Math.min(per, total - p * per)));
 const body = (list) => JSON.stringify({ data: { items: list } });
 
 /** company(code, page) -> items | null (refused) | string (raw body); market(page) -> items. */
@@ -83,9 +86,9 @@ test("pages a company back until its oldest item is before the date", async () =
 });
 
 test("a short page ends the code; chunks of HISTORY_CHUNK", async () => {
-  const f = fake(["ZZA"], () => items("ZZA", 1, 40));
+  const f = fake(["ZZA"], (c, p) => real(c, p, 40));
   const r = await run(f);
-  assert.equal(f.companyCalls().length, 1);
+  assert.equal(f.companyCalls().length, 2); // page 1 is always asked while the page size is unlearned
   assert.equal(status(r).perCodeStops.end, 1);
   assert.deepEqual(status(r).codesDone, ["ZZA"]);
   assert.equal(cdeepItems(r).length, 40);
@@ -121,35 +124,60 @@ test("the first 3 codes that needed page 1 all repeating abort the whole walk, n
   assert.equal(f.companyCalls().length, 6);
 });
 
-test("page 0 never above 20 items for the first 10 answering codes aborts: per_page_ignored", async () => {
+test("an endpoint that ignores itemsPerPage but pages 5 at a time: the size is learned, the walk reaches the date", async () => {
+  const codes = codesN(12);
+  const f = fake(codes, (c, p) => real(c, p, 400, 5));
+  const r = await run(f);
+  const s = status(r);
+  assert.equal(r.stats.cdeepPageSize, 5);
+  assert.equal(s.stop, "done");
+  assert.equal(s.codesDone.length, 12);
+  // the first 10 codes were judged before the size was known (page 0 and page 1, then a short page)
+  assert.equal(s.perCodeStops.end, 10);
+  assert.equal(s.perCodeStops.reached, 2);
+  assert.ok(cdeepItems(r).filter((x) => x.symbol === "Z11").length >= 150);
+});
+
+test("an endpoint that ignores page aborts no_paging, nothing marked done", async () => {
   const codes = codesN(12);
   const f = fake(codes, (c) => items(c, 1, 5));
   const r = await run(f);
   const s = status(r);
-  assert.equal(s.stop, "per_page_ignored");
-  assert.equal(s.codesWalked, 10);
+  assert.equal(s.stop, "no_paging");
+  assert.equal(s.codesWalked, 3);
   assert.deepEqual(s.codesDone, []);
   assert.equal(s.codesLeft, 12);
-  assert.equal(f.companyCalls().length, 10);
 });
 
-test("a company with more than 20 items on page 0 clears the per_page_ignored probe", async () => {
+test("a company with more than 20 items on page 0 keeps the page size at 100", async () => {
   const codes = codesN(12);
-  const f = fake(codes, (c) => items(c, 1, c === "Z03" ? 30 : 5));
+  const f = fake(codes, (c, p) => real(c, p, c === "Z03" ? 30 : 5));
   const r = await run(f);
   assert.equal(status(r).stop, "done");
   assert.equal(status(r).codesDone.length, 12);
+  assert.equal(r.stats.cdeepPageSize, 100);
+});
+
+test("the company walk has its own 42-minute budget by default", async () => {
+  assert.equal(COMPANY_DEEP_BUDGET_MS, 42 * 60_000);
+  let t = 0;
+  const f = fake(codesN(4), (c, p) => {
+    t += 20 * 60_000;
+    return real(c, p, 30);
+  });
+  const r = await run(f, { clock: () => t, budgetMs: undefined });
+  assert.equal(status(r).stop, "budget");
+  assert.equal(status(r).codesDone.length, 1);
 });
 
 test("the budget stops between codes with codesLeft; done codes are kept", async () => {
   const codes = codesN(6);
   let t = 0;
-  const f = fake(codes, (c) => {
+  const f = fake(codes, (c, p) => {
     t += 60_000;
-    return items(c, 1, 30);
+    return real(c, p, 30);
   });
-  // codes with 30 items: the probe is cleared by the first one (> 20 items)
-  const r = await run(f, { clock: () => t, budgetMs: 150_000 });
+  const r = await run(f, { clock: () => t, budgetMs: 330_000 });
   const s = status(r);
   assert.equal(s.stop, "budget");
   assert.equal(s.codesDone.length, 3);
@@ -172,11 +200,11 @@ test("the budget ends a code mid-way: it is not done, its items are kept", async
 });
 
 test("an error is not marked done: refusal, bad JSON and a wrong shape", async () => {
-  const f = fake(["ZZA", "ZZB", "ZZC", "ZZD"], (c) => {
+  const f = fake(["ZZA", "ZZB", "ZZC", "ZZD"], (c, p) => {
     if (c === "ZZA") return null;
     if (c === "ZZB") return "<html>not json</html>";
     if (c === "ZZC") return JSON.stringify({ data: {} });
-    return items(c, 1, 30);
+    return real(c, p, 30);
   });
   const r = await run(f);
   const s = status(r);
@@ -196,7 +224,7 @@ test("five failing codes in a row stop the walk (errors)", async () => {
 });
 
 test("done codes and delisted codes from the state are skipped", async () => {
-  const f = fake(["ZZA", "ZZB", "ZZC"], (c) => items(c, 1, 30));
+  const f = fake(["ZZA", "ZZB", "ZZC"], (c, p) => real(c, p, 30));
   const r = await run(f, {
     state: {
       delisted: ["ZZC"],
@@ -225,12 +253,15 @@ test("items the feed or the deep files already hold are left out", async () => {
   };
   const f = fake(
     ["ZZA"],
-    () => [
-      { ...feedItem },
-      { ...deepItem },
-      { date: new Date(NOW - 20 * DAY).toISOString(), documentKey: "NEW-1", headline: "new" },
-      { date: new Date(NOW - 21 * DAY).toISOString(), headline: "no key" },
-    ],
+    (_c, p) =>
+      p > 0
+        ? []
+        : [
+            { ...feedItem },
+            { ...deepItem },
+            { date: new Date(NOW - 20 * DAY).toISOString(), documentKey: "NEW-1", headline: "new" },
+            { date: new Date(NOW - 21 * DAY).toISOString(), headline: "no key" },
+          ],
     (p) =>
       p === 0
         ? [
@@ -299,7 +330,7 @@ test("the command line reads companyDeepDone from the state, writes cdeep files 
   const log = console.log;
   console.log = (s) => lines.push(String(s));
   try {
-    const f = fake(["ZZA", "ZZB"], (c) => items(c, 1, 30));
+    const f = fake(["ZZA", "ZZB"], (c, p) => real(c, p, 30));
     const stateFile = path.join(dir, "state.json");
     writeFileSync(stateFile, JSON.stringify({ delisted: [], companyDeepDone: ["ZZA", 7] }));
     const out = path.join(dir, "out");
@@ -317,13 +348,13 @@ test("the command line reads companyDeepDone from the state, writes cdeep files 
     const line = lines.find((l) => l.startsWith("asx-fetch: requests="));
     assert.match(
       line,
-      / cdeep_items=30 cdeep_codes=1 cdeep_left=0 cdeep_oldest=\S+ cdeep_stop=done$/,
+      / cdeep_items=30 cdeep_codes=1 cdeep_left=0 cdeep_oldest=\S+ cdeep_stop=done cdeep_page_size=100$/,
     );
     assert.ok(!line.includes(" deep_items="));
 
     // the probe result is loud: an endpoint that ignores itemsPerPage
     lines.length = 0;
-    const g = fake(codesN(12), (c) => items(c, 1, 5));
+    const g = fake(codesN(12), (c) => items(c, 1, 100));
     assert.equal(
       await main(["--out-dir", out, "--company-deep-since", DATE], {
         fetchImpl: g.impl,
@@ -331,9 +362,9 @@ test("the command line reads companyDeepDone from the state, writes cdeep files 
       }),
       0,
     );
-    assert.ok(lines.some((l) => l.includes("cdeep_stop=per_page_ignored")));
+    assert.ok(lines.some((l) => l.includes("cdeep_stop=no_paging")));
     assert.ok(
-      lines.some((l) => l.startsWith("asx-fetch: PROBE RESULT") && l.includes("per_page_ignored")),
+      lines.some((l) => l.startsWith("asx-fetch: PROBE RESULT") && l.includes("no_paging")),
     );
   } finally {
     console.log = log;
