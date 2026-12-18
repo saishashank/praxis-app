@@ -22,6 +22,7 @@ import { loadNightIndexBars, type NightIndexBars } from "./nightIndex";
 import { runMetaLabelNight, type MetaLabelNight } from "./metaLabelNight";
 import { runOvernightGateNight, type OvernightNight } from "./overnightNight";
 import { runSlResShadow, type SlResNight } from "./slResNight";
+import { runSl52hShadow, type Sl52hNight } from "./sl52hNight";
 import { loadNightPicks, loadPriorPicks, type NightPick } from "./nightPicks";
 import { runCrashGateNight, type CrashGateNight } from "./crashGateNight";
 import { runTurnoverNight, type TurnoverNight } from "./turnoverNight";
@@ -93,6 +94,8 @@ export type PicksNightResult = {
   readonly mlShadow?: MlShadowNight | "failed" | null;
   /** D-1877: the SL.res residual-momentum shadow (nothing live reads it); "failed" never stops the picks. */
   readonly slResShadow?: SlResNight | "failed" | null;
+  /** D-1908: the SL.52h shadow (SL.v1 ranked by 52-week-high proximity) and its e-process trial; nothing live reads it. */
+  readonly sl52hShadow?: Sl52hNight | "failed" | null;
   /** D-1882: the US overnight-move label of tonight (shadow, nothing live reads it); "failed" never stops the picks. */
   readonly overnightGate?: OvernightNight | "failed" | null;
   /** D-1888: the momentum crash gate in shadow (scale and the momentum picks it would scale); "failed" never stops the picks. */
@@ -319,6 +322,22 @@ export async function runPicksNight(
       mlShadow = "failed";
     }
   }
+  // D-1908: the SL.52h shadow on the same bars; a failure never stops anything
+  let sl52hShadow: Sl52hNight | "failed" | null = null;
+  if (shared.loaded !== null) {
+    try {
+      sl52hShadow = await runSl52hShadow(db, {
+        market: o.market,
+        d: o.d,
+        loaded: shared.loaded,
+        now: o.now,
+        calendar: o.calendar,
+      });
+    } catch (error) {
+      shadowErrors.push(`sl52hShadow=${errorNote(error)}`);
+      sl52hShadow = "failed";
+    }
+  }
   // D-1877 and D-1882: the SL.res shadow and the overnight gate, on the same bars and ONE small index read; a failure
   // never stops anything (logged here as "failed")
   let slResShadow: SlResNight | "failed" | null = null;
@@ -526,6 +545,7 @@ export async function runPicksNight(
     universeScore,
     mlShadow,
     slResShadow,
+    sl52hShadow,
     overnightGate,
     crashGate,
     turnoverBand,
