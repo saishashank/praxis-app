@@ -17,6 +17,10 @@ export const marketFeedUrl = (page, perPage) =>
 export const companyFeedUrl = (code) =>
   `${MARKIT_BASE}/companies/${encodeURIComponent(code)}/announcements`;
 
+/** D-1909: the company's own list with paging (the first real run probes whether it is honoured). */
+export const companyFeedPageUrl = (code, page, perPage) =>
+  `${MARKIT_BASE}/companies/${encodeURIComponent(code)}/announcements?page=${page}&itemsPerPage=${perPage}`;
+
 const CODE_RE = /^[A-Z0-9]{1,6}$/;
 const KEY_RE = /^\d+-(\d{6,10})-[0-9A-Z]+$/i;
 

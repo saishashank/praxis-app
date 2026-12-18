@@ -152,3 +152,118 @@ test("source_fetch_status counts consecutive list failures and a good run resets
     cleanup(t.dir);
   }
 });
+
+// D-1909: the per-company deep walk. cdeep-NNN.json is stored like history files (first-seen, original
+// publish time), the finished codes are marked once in run_record, and --write-state returns them.
+const cdeepItem = (code, n) => ({
+  symbol: code,
+  date: `2026-0${n}-10T01:00:00.000Z`,
+  documentKey: `2924-03${n}00${code === "ZZA" ? 1 : 2}-X`,
+  headline: `${code} ann ${n}`,
+});
+const cdeepDir = (t, name, codesDone, since = "2026-07-01") => {
+  const d = path.join(t.dir, name);
+  mkdirSync(d, { recursive: true });
+  writeFileSync(
+    path.join(d, "cdeep-001.json"),
+    JSON.stringify({ data: { items: [cdeepItem("ZZA", 3), cdeepItem("ZZB", 4)] } }),
+  );
+  writeFileSync(
+    path.join(d, "fetch-status.json"),
+    JSON.stringify({ companyDeep: { since, codesDone, codesLeft: 0, stop: "done" } }),
+  );
+  return d;
+};
+const markers = async (t) =>
+  (
+    await t.db.execute(
+      "SELECT concurrency_key AS k FROM run_record WHERE job = 'asx-company-deep' ORDER BY 1",
+    )
+  ).rows.map((r) => String(r.k));
+
+test("cdeep files are stored first-seen and the done codes are marked once", async () => {
+  const t = await setup();
+  try {
+    const d = cdeepDir(t, "c1", ["ZZA", "ZZB"]);
+    const env = { TURSO_MAIN_URL: t.url };
+    const lines = [];
+    const o = { out: (s) => lines.push(s), nowMs: () => Date.parse("2026-12-19T01:00:00Z") };
+    assert.equal(await ingest(["--dir", d], env, o), 0);
+    assert.ok(
+      lines.some((l) => /^asx-ingest cdeep-001\.json: ok seen=2 new=2/.test(l)),
+      lines.join("\n"),
+    );
+    assert.ok(lines.includes("asx-ingest company-deep: done_codes=2 since=2026-07-01"));
+    assert.deepEqual(await markers(t), [
+      "asx-company-deep:AU:2026-07-01:ZZA",
+      "asx-company-deep:AU:2026-07-01:ZZB",
+    ]);
+    const pub = (
+      await t.db.execute("SELECT published_at AS p FROM announcement ORDER BY published_at")
+    ).rows.map((r) => String(r.p));
+    assert.deepEqual(pub, ["2026-03-10T01:00:00.000Z", "2026-04-10T01:00:00.000Z"]);
+    // a second run stores nothing new and keeps one marker per code
+    lines.length = 0;
+    assert.equal(await ingest(["--dir", d], env, o), 0);
+    assert.ok(lines.some((l) => /^asx-ingest cdeep-001\.json: ok seen=2 new=0/.test(l)));
+    assert.equal((await markers(t)).length, 2);
+  } finally {
+    t.db.close();
+    cleanup(t.dir);
+  }
+});
+
+test("--write-state returns the done codes of the since date only; a bad date adds nothing", async () => {
+  const t = await setup();
+  try {
+    const d = cdeepDir(t, "c2", ["ZZA", "ZZB"]);
+    const env = { TURSO_MAIN_URL: t.url };
+    await ingest(["--dir", d], env, { out: () => {} });
+    const read = async (extra) => {
+      const f = path.join(t.dir, "state.json");
+      assert.equal(await ingest(["--write-state", f, ...extra], env, { out: () => {} }), 0);
+      return JSON.parse(readFileSync(f, "utf8"));
+    };
+    assert.deepEqual((await read(["--company-deep-since", "2026-07-01"])).companyDeepDone, [
+      "ZZA",
+      "ZZB",
+    ]);
+    assert.deepEqual((await read(["--company-deep-since", "2026-08-01"])).companyDeepDone, []);
+    assert.equal((await read([])).companyDeepDone, undefined);
+    assert.equal((await read(["--company-deep-since", "x'; DROP"])).companyDeepDone, undefined);
+  } finally {
+    t.db.close();
+    cleanup(t.dir);
+  }
+});
+
+test("a malformed companyDeep block marks nothing; a failing marker write is reported", async () => {
+  const t = await setup();
+  try {
+    const env = { TURSO_MAIN_URL: t.url };
+    const bad = cdeepDir(t, "c3", ["ZZA"], "not-a-date");
+    const lines = [];
+    assert.equal(await ingest(["--dir", bad], env, { out: (s) => lines.push(s) }), 0);
+    assert.deepEqual(await markers(t), []);
+    assert.ok(!lines.some((l) => l.includes("company-deep")));
+
+    const good = cdeepDir(t, "c4", ["ZZA"]);
+    const open = () => {
+      const c = createClient({ url: t.url });
+      c.batch = async () => {
+        throw new Error("boom");
+      };
+      return c;
+    };
+    lines.length = 0;
+    assert.equal(
+      await ingest(["--dir", good], env, { out: (s) => lines.push(s), openDb: open }),
+      1,
+    );
+    assert.ok(lines.includes("asx-ingest company-deep: failed (could not store the done markers)"));
+    assert.deepEqual(await markers(t), []);
+  } finally {
+    t.db.close();
+    cleanup(t.dir);
+  }
+});

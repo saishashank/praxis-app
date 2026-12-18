@@ -1,7 +1,7 @@
 // @vitest-environment node
 // D-194: the store half of the GitHub ASX fetch: announcements first-seen through ingestFeed, the
 // poll recorded for System Health, the company list through importUniverse; counts only.
-import { mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createClient, type Client } from "@libsql/client";
@@ -191,5 +191,113 @@ describe("asx-ingest", () => {
       "asx-ingest: failed (usage: --dir <dir> | --write-state <file>)",
       "asx-ingest: failed (database not configured)",
     ]);
+  });
+});
+
+// D-1909: the per-company deep walk (cdeep-NNN.json plus done markers in run_record).
+describe("asx-ingest: per-company deep back-fill (D-1909)", () => {
+  const SINCE = "2026-07-01";
+  const markers = async (db: Client) =>
+    (
+      await db.execute(
+        "SELECT concurrency_key AS k, scheduled_for AS s FROM run_record WHERE job = 'asx-company-deep' ORDER BY 1",
+      )
+    ).rows.map((r) => [String(r.k), String(r.s)]);
+  const writeCdeep = (dir: string, codesDone: string[], since: string = SINCE) => {
+    writeFileSync(
+      path.join(dir, "cdeep-001.json"),
+      JSON.stringify({
+        data: {
+          items: [
+            {
+              symbol: "ZZC",
+              date: "2026-03-10T01:00:00.000Z",
+              documentKey: "2924-03100001-C",
+              headline: "Old announcement",
+            },
+          ],
+        },
+      }),
+    );
+    writeFileSync(
+      path.join(dir, "fetch-status.json"),
+      JSON.stringify({ companyDeep: { since, codesDone, codesLeft: 0, stop: "done" } }),
+    );
+  };
+
+  it("stores cdeep files with the original time and marks the done codes once", async () => {
+    const { url, db, dir } = await setup();
+    writeCdeep(dir, ["ZZC", "ZZD"]);
+    const lines: string[] = [];
+    expect(await run(url, dir, lines)).toBe(0);
+    expect(lines).toContain("asx-ingest company-deep: done_codes=2 since=2026-07-01");
+    expect(lines.some((l) => /^asx-ingest cdeep-001.json: ok seen=1 new=1/.test(l))).toBe(true);
+    expect(await markers(db)).toEqual([
+      ["asx-company-deep:AU:2026-07-01:ZZC", SINCE],
+      ["asx-company-deep:AU:2026-07-01:ZZD", SINCE],
+    ]);
+    const pub = await db.execute(
+      "SELECT published_at FROM announcement WHERE title = 'Old announcement'",
+    );
+    expect(pub.rows[0]!.published_at).toBe("2026-03-10T01:00:00.000Z");
+    // a repeat run keeps one marker per code
+    expect(await run(url, dir, [])).toBe(0);
+    expect(await markers(db)).toHaveLength(2);
+  });
+
+  it("marks nothing for a malformed date, an empty done list, or a failing write", async () => {
+    const { url, db, dir } = await setup();
+    writeCdeep(dir, ["ZZC"], "not-a-date");
+    expect(await run(url, dir, [])).toBe(0);
+    writeCdeep(dir, []);
+    expect(await run(url, dir, [])).toBe(0);
+    expect(await markers(db)).toEqual([]);
+    writeCdeep(dir, ["ZZC"]);
+    const lines: string[] = [];
+    const code = await asxIngestMain(
+      ["--dir", dir],
+      { TURSO_MAIN_URL: url },
+      {
+        nowMs: () => NOW,
+        out: (s) => lines.push(s),
+        openDb: (u) => {
+          const c = createClient({ url: u });
+          c.batch = (() => Promise.reject(new Error("boom"))) as Client["batch"];
+          return c;
+        },
+      },
+    );
+    expect(code).toBe(1);
+    expect(lines).toContain("asx-ingest company-deep: failed (could not store the done markers)");
+    expect(await markers(db)).toEqual([]);
+  });
+
+  it("--write-state returns the done codes of the since date only, and batches many codes", async () => {
+    const { url, db, dir } = await setup();
+    const many = Array.from({ length: 1203 }, (_, i) => `Z${String(i).padStart(4, "0")}`);
+    writeCdeep(dir, many);
+    expect(await run(url, dir, [])).toBe(0);
+    expect(await markers(db)).toHaveLength(1203);
+    const read = async (extra: string[]) => {
+      const f = path.join(dir, "state.json");
+      const code = await asxIngestMain(
+        ["--write-state", f, ...extra],
+        { TURSO_MAIN_URL: url },
+        {
+          nowMs: () => NOW,
+          out: () => {},
+          openDb: (u) => createClient({ url: u }),
+        },
+      );
+      expect(code).toBe(0);
+      return JSON.parse(readFileSync(f, "utf8")) as { companyDeepDone?: string[] };
+    };
+    const got = (await read(["--company-deep-since", SINCE])).companyDeepDone!;
+    expect(got).toHaveLength(1203);
+    expect(got[0]).toBe("Z0000");
+    expect((await read(["--company-deep-since", "2026-08-01"])).companyDeepDone).toEqual([]);
+    expect((await read([])).companyDeepDone).toBeUndefined();
+    expect((await read(["--company-deep-since", "x;drop"])).companyDeepDone).toBeUndefined();
+    expect((await read(["--company-deep-since"])).companyDeepDone).toBeUndefined();
   });
 });
