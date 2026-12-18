@@ -1,7 +1,12 @@
 // @vitest-environment node
 // D-194: the real ASX announcements format (market-wide and per-company JSON), synthetic values only.
 import { describe, expect, it } from "vitest";
-import { announcementLink, parseMarkitFeed } from "@/lib/data/sources/asxMarkit.mjs";
+import {
+  announcementLink,
+  companyFeedPageUrl,
+  companyFeedUrl,
+  parseMarkitFeed,
+} from "@/lib/data/sources/asxMarkit.mjs";
 import { ACTIVE_FEED_PARSER } from "@/lib/sentinel/feed";
 
 const market = JSON.stringify({
@@ -93,5 +98,14 @@ describe("parseMarkitFeed", () => {
       ],
     });
     expect(ACTIVE_FEED_PARSER.parse(synthetic)?.items).toHaveLength(1);
+  });
+});
+
+describe("company feed urls", () => {
+  it("the paged url adds page and itemsPerPage; the plain url stays unpaged (D-1909)", () => {
+    expect(companyFeedPageUrl("ZZA", 2, 100)).toBe(
+      `${companyFeedUrl("ZZA")}?page=2&itemsPerPage=100`,
+    );
+    expect(companyFeedPageUrl("A/B", 0, 5)).toContain("/companies/A%2FB/announcements?page=0");
   });
 });
