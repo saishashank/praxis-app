@@ -8,6 +8,8 @@ import type { AgentParams } from "@/lib/agents/params";
 import { priceMicro } from "@/lib/arena/marketData";
 import { addDays, isTradingDay, sessionsBetween, type CalendarRow } from "@/lib/data/calendar";
 import { divFloor } from "@/lib/money/rational";
+import { priceMultiplier, unexplainedBreaks, type Rebase } from "@/lib/data/adjustBars";
+import { decisionCutoffOf, loadRebases } from "@/lib/data/adjustLoad";
 import {
   PICK_HISTORY_FORMAT,
   PICK_HISTORY_METRIC,
@@ -51,15 +53,43 @@ async function recentBars(
           WHERE market = ? AND d <= ? AND d >= ? ORDER BY code, d`,
     args: [market, d, from],
   });
-  const out = new Map<string, BarPoint[]>();
+  const raw = new Map<string, (BarPoint & { d: string })[]>();
   for (const x of r.rows) {
     const code = str(x.code);
-    const list = out.get(code) ?? [];
-    list.push({ c: priceMicro(x.c), volume: BigInt(str(x.volume)) });
-    out.set(code, list);
+    const list = raw.get(code) ?? [];
+    list.push({ d: str(x.d), c: priceMicro(x.c), volume: BigInt(str(x.volume)) });
+    raw.set(code, list);
   }
-  for (const [code, list] of out) out.set(code, list.slice(-count));
+  // D-1907: the closes on the basis of D (confirmed re-bases), a code with an unexplained break left out
+  const rebases = await loadRebases(db as never, {
+    market,
+    d,
+    fromD: from,
+    cutoffIso: await decisionCutoffOf(db as never, market, d),
+  });
+  const out = new Map<string, BarPoint[]>();
+  for (const [code, list] of raw)
+    out.set(code, adjustedPoints(list.slice(-count), rebases.get(code)));
   return out;
+}
+
+/**
+ * D-1907: a code's recent closes on the basis of D for the volatility band. Confirmed re-bases are applied
+ * (a consolidation no longer reads as a +900 % day that puts the stock in the aggressive band); a code
+ * with an unexplained break (D-1863) gets no points, so it has no volatility and no band tonight.
+ */
+export function adjustedPoints(
+  points: readonly (BarPoint & { readonly d: string })[],
+  rebases: readonly Rebase[] | undefined,
+): BarPoint[] {
+  const series = points.map((p) => ({ d: p.d, c: Number(p.c), v: Number(p.volume) })); // money-float-ok: close ratios for the break guard only
+  if (unexplainedBreaks(series, rebases).length > 0) return [];
+  if (rebases === undefined || rebases.length === 0)
+    return points.map((p) => ({ c: p.c, volume: p.volume }));
+  return points.map((p) => {
+    const m = priceMultiplier(rebases, p.d);
+    return { c: (p.c * m.num + m.den / 2n) / m.den, volume: p.volume };
+  });
 }
 
 export function volOf(points: readonly BarPoint[], window: number): number | null {
