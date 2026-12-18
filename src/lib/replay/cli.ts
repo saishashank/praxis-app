@@ -833,6 +833,7 @@ async function probeHistoryMain(
       events: true,
       extraShorts: extras.shorts,
       extraCorpActions: extras.corpActions,
+      shadowTrial: shadow,
     });
     const cov = world.announcementCoverage();
     out(

@@ -73,6 +73,13 @@ describe("trial angle set", () => {
     // an angle already in the scored set is not trial too
     expect(trialDefsOf(ANGLES, [a!], status({ [a!.id]: "measured" }))).toEqual([]);
   });
+  it("D-1903: a needsData measure is trial only when the historic check names it as a shadow", () => {
+    const st = status({ "A-D5-03": "candidate" });
+    expect(trialDefsOf(ANGLES, [], st).map((x) => x.id)).not.toContain("A-D5-03");
+    expect(trialDefsOf(ANGLES, [], st, new Set(["A-D5-03"])).map((x) => x.id)).toEqual(["A-D5-03"]);
+    // a shadow without a passport is still not trial
+    expect(trialDefsOf(ANGLES, [], new Map(), new Set(["A-D5-03"]))).toEqual([]);
+  });
   it("marks and unmarks ids", () => {
     expect(trialId("A-D1-02")).toBe("trial:A-D1-02");
     expect(isTrialId("trial:A-D1-02")).toBe(true);

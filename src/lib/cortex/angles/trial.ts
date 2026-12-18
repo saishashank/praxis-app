@@ -32,11 +32,16 @@ export function trialDefsOf(
   angles: readonly AngleDef[],
   scoredDefs: readonly AngleDef[],
   passports: ReadonlyMap<string, AngleStatus>,
+  shadow: ReadonlySet<string> = new Set(),
 ): AngleDef[] {
   const scored = new Set(scoredDefs.map((a) => a.id));
   return angles.filter((a) => {
     if (a.kind !== "score" || a.exclusive === true || scored.has(a.id)) return false;
     const s = passports.get(a.id);
-    return s !== undefined && TRIAL_STATUSES.includes(s) && canActivate(a).ok;
+    if (s === undefined || !TRIAL_STATUSES.includes(s)) return false;
+    // D-1903: a shadow measure of the historic check is computed despite its needsData flag (it has a
+    // compute; the replay supplies the data); live nights never pass a shadow set
+    if (shadow.has(a.id)) return a.compute !== undefined;
+    return canActivate(a).ok;
   });
 }

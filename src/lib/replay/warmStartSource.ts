@@ -37,6 +37,8 @@ export async function snapshotFeatureSource(deps: {
   readonly tally?: CortexTally;
   /** D-1860: also compute the trial angles (passport measured / candidate) into each feature night. */
   readonly trial?: boolean;
+  /** D-1903: historic check only: the shadow measures, computed despite `needsData`. */
+  readonly shadowTrial?: readonly string[];
   /** D-1902: load the snapshot's announcements as unclassified events (historic probe check only). */
   readonly events?: boolean;
   /** D-1902: short interest and dividend actions from the database (historic probe check only). */
@@ -60,6 +62,7 @@ export async function snapshotFeatureSource(deps: {
         schemaSha: SCHEMA_SHA,
         ...(deps.trial === true ? { trial: true } : {}),
         ...(deps.events === true ? { events: true } : {}),
+        ...(deps.shadowTrial === undefined ? {} : { shadowTrial: deps.shadowTrial }),
         ...(deps.extraShorts === undefined ? {} : { extraShorts: deps.extraShorts }),
         ...(deps.extraCorpActions === undefined ? {} : { extraCorpActions: deps.extraCorpActions }),
         ...(fromD === undefined ? {} : { fromD }),

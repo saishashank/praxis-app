@@ -95,6 +95,8 @@ export type CortexReplayConfig = {
    * come back in `NightOutput.trial` and change nothing else. Absent = the nights' bytes are unchanged.
    */
   readonly trial?: boolean;
+  /** D-1903: historic check only: trial angles computed despite `needsData` (the shadow measures). */
+  readonly shadowTrial?: readonly string[];
   /**
    * D-1902: load the snapshot's announcements as unclassified event rows (SnapshotWorld
    * `announcementEvents`), so an angle asking "was there any announcement" can answer. Only the
@@ -251,6 +253,7 @@ export function createCortexReplay(cfg: CortexReplayConfig): CortexReplay {
         states: cfg.states?.(d) ?? [],
         passports: cfg.passports ?? new Map(),
         ...(cfg.trial === true ? { trial: true } : {}),
+        ...(cfg.shadowTrial === undefined ? {} : { shadowTrial: cfg.shadowTrial }),
         // M20 A2: the market's own angle set (no franking angle without imputation, CXA-002 i), as the live night does
         angles:
           cfg.angles === undefined
