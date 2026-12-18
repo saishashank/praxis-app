@@ -37,12 +37,14 @@ const RANGED: readonly (readonly [ConfigKey, number, number, number, string])[] 
   ["picks_per_profile", 10, 0, 10, "AGT-113"],
   ["picks_max_per_family", 10, 10, 10, "AGT-113"],
   ["pick_valid_sessions", 2, 1, 5, "AGT-113"],
+  ["picks_band_fallback", 1, 0, 1, "D-1907"],
   ["pick_success_min_n", 30, 10, 200, "D-111"],
   // D-950 (Owner 2026-11-11): My portfolio (replaces the D-913 picks_portfolio_* keys)
   ["my_portfolio_seed_aud", 1000, 1000, 100000, "D-950"],
   ["my_portfolio_stock_max_pct", 30, 10, 30, "D-952"],
   ["my_portfolio_strategy_max_pct", 40, 20, 100, "D-951"],
   ["my_portfolio_min_parcel_aud", 200, 0, 500, "D-952"],
+  ["my_portfolio_carry_sessions", 5, 0, 10, "D-1907"],
   // D-980 (Owner 2026-11-11): candidate picks
   ["picks_candidate_per_measure", 1, 0, 2, "D-980"],
   ["picks_candidate_max", 3, 0, 5, "D-980"],
@@ -323,11 +325,11 @@ describe("M6 keys: explicit keys", () => {
 });
 
 describe("M6 keys: registry hygiene", () => {
-  it("M6_KEY_NAMES lists 16 ranged + 29 fixed + 11 explicit keys, all registered, none repeated", () => {
+  it("M6_KEY_NAMES lists 18 ranged + 29 fixed + 11 explicit keys, all registered, none repeated", () => {
     // + 1: my_portfolio_cost_max_pct, a ranged number key tested on its own
     expect(M6_KEY_NAMES).toHaveLength(RANGED.length + 1 + FIXED.length + EXPLICIT.length);
-    expect(M6_KEY_NAMES).toHaveLength(56);
-    expect(new Set(M6_KEY_NAMES).size).toBe(56);
+    expect(M6_KEY_NAMES).toHaveLength(58);
+    expect(new Set(M6_KEY_NAMES).size).toBe(58);
     expect(M6_KEY_NAMES).toContain("my_portfolio_cost_max_pct");
     expect(M6_KEY_NAMES).not.toContain("picks_portfolio_seed_aud");
     for (const k of M6_KEY_NAMES) expect(CONFIG_KEYS[k], k).toBeDefined();
