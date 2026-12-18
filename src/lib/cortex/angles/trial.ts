@@ -37,11 +37,12 @@ export function trialDefsOf(
   const scored = new Set(scoredDefs.map((a) => a.id));
   return angles.filter((a) => {
     if (a.kind !== "score" || a.exclusive === true || scored.has(a.id)) return false;
+    // D-1903 / D-1905: a measure the historic check names (probe or shadow) is computed every night,
+    // whatever its passport said that night and despite a needsData flag (the replay supplies the data);
+    // live nights never pass this set
+    if (shadow.has(a.id)) return a.compute !== undefined;
     const s = passports.get(a.id);
     if (s === undefined || !TRIAL_STATUSES.includes(s)) return false;
-    // D-1903: a shadow measure of the historic check is computed despite its needsData flag (it has a
-    // compute; the replay supplies the data); live nights never pass a shadow set
-    if (shadow.has(a.id)) return a.compute !== undefined;
     return canActivate(a).ok;
   });
 }

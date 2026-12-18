@@ -37,6 +37,12 @@ export async function snapshotFeatureSource(deps: {
   readonly tally?: CortexTally;
   /** D-1860: also compute the trial angles (passport measured / candidate) into each feature night. */
   readonly trial?: boolean;
+  /**
+   * D-1905: read the passports as of this one date for every night (the pre-registered confirmation runs
+   * on 2022-2026 nights, before any passport existed; its named measures are computed whatever the
+   * status, so the date only fixes the proven set, which is empty there).
+   */
+  readonly passportsAt?: string;
   /** D-1903: historic check only: the shadow measures, computed despite `needsData`. */
   readonly shadowTrial?: readonly string[];
   /** D-1902: load the snapshot's announcements as unclassified events (historic probe check only). */
@@ -78,7 +84,7 @@ export async function snapshotFeatureSource(deps: {
       tally.noSession += 1;
       return null;
     }
-    const { statuses } = await passportsAsOf(deps.db, deps.market, d);
+    const { statuses } = await passportsAsOf(deps.db, deps.market, deps.passportsAt ?? d);
     if (statuses.size === 0) {
       tally.noPassports += 1;
       return null;

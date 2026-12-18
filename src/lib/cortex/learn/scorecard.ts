@@ -13,6 +13,7 @@
 // Also the mover coverage: how many of the night's biggest gainers and losers sat in the Cortex's top
 // tenth the evening before (equal-cluster score over the stored features, as the fixed Cortex scores).
 import { angleById } from "../angles/registry";
+import { winsorise } from "./outcomeBars";
 import { baseIdOf, isTrialId, TRIAL_MANIFEST_PREFIX, TRIAL_PREFIX } from "../angles/trial";
 import { mean } from "@/lib/stats/bootstrap";
 import { RANK_IC_MIN_CODES, spearman } from "@/lib/stats/rankIc";
@@ -24,6 +25,8 @@ export type Horizon = (typeof HORIZONS)[number];
 export const MIN_CODES = RANK_IC_MIN_CODES;
 /** The top / bottom tenth (design C.6 "decile"; Owner words say "top tenth"). */
 export const TENTH = 10; // threshold-ok: tenths of the scored shares
+/** D-1905: each night's forward returns are winsorised at the 1st and 99th percentile before the money base. */
+export const RETURN_WINSOR_Q = 0.01; // threshold-ok: D-1905 1/99 winsorising of the outcome cross-section
 /** Equal-width bins of a value in [-1, 1] for the population check, plus one bin for "no value". */
 export const HIST_BINS = 10; // threshold-ok: population-stability bins over the rank range
 const PSI_FLOOR = 1e-4; // threshold-ok: share floor so an empty bin does not divide by zero
@@ -42,7 +45,8 @@ export type FeatureNightRow = {
 
 export type FeatureNight = { readonly d: string; readonly rows: readonly FeatureNightRow[] };
 
-export type CloseBar = { readonly d: string; readonly c: number };
+/** `seg` (D-1905): a forward return across two segments (an unexplained price break) is no return. */
+export type CloseBar = { readonly d: string; readonly c: number; readonly seg?: number };
 
 export type Mover = {
   readonly code: string;
@@ -65,6 +69,11 @@ export type ScorecardInput = {
   /** Closes of the liquid shares, any order, may run past D (ignored). */
   readonly bars: ReadonlyMap<string, readonly CloseBar[]>;
   readonly liquidCodes: readonly string[];
+  /**
+   * D-1905: the liquid shares of the 20-session leg's FEATURE night (D-21). A code that joined the liquid
+   * set during the 20 sessions (often after a big rise) must not be in that leg. Absent = liquidCodes.
+   */
+  readonly liquidCodes20?: readonly string[];
   /** The night's explained movers (daily learning); only `news_before_open` matters here. */
   readonly movers: readonly Mover[];
   /** Market regime of a feature evening (regime_daily); absent = "unknown". */
@@ -148,19 +157,22 @@ const numeric = (v: unknown): number | null =>
 
 function closeIndex(
   bars: ReadonlyMap<string, readonly CloseBar[]>,
-): Map<string, Map<string, number>> {
-  const out = new Map<string, Map<string, number>>();
+): Map<string, Map<string, CloseBar>> {
+  const out = new Map<string, Map<string, CloseBar>>();
   for (const [code, list] of bars) {
-    const m = new Map<string, number>();
-    for (const b of list) if (b.c > 0) m.set(b.d, b.c);
+    const m = new Map<string, CloseBar>();
+    for (const b of list) if (b.c > 0) m.set(b.d, b);
     out.set(code, m);
   }
   return out;
 }
 
-/** Forward return from the close of `from` to the close of `to`; null without both closes. */
+/**
+ * Forward return from the close of `from` to the close of `to`; null without both closes, or when the
+ * two lie in different segments (D-1905: an unexplained break between them).
+ */
 function forward(
-  closes: Map<string, Map<string, number>>,
+  closes: Map<string, Map<string, CloseBar>>,
   code: string,
   from: string,
   to: string,
@@ -168,7 +180,33 @@ function forward(
   const m = closes.get(code);
   const a = m?.get(from);
   const b = m?.get(to);
-  return a === undefined || b === undefined ? null : b / a - 1;
+  if (a === undefined || b === undefined || (a.seg ?? 0) !== (b.seg ?? 0)) return null;
+  return b.c / a.c - 1;
+}
+
+/**
+ * D-1905: the mean outcome of the top (or bottom) k of `sorted` (best first), with the codes tied on the
+ * boundary value sharing the remaining slots equally, so a tie is never broken by the code's name.
+ */
+export function tenthMean(
+  sorted: readonly { v: number; r: number }[],
+  k: number,
+  fromTop: boolean,
+): number {
+  const list = fromTop ? sorted : [...sorted].reverse();
+  const edge = list[k - 1]!.v;
+  let sum = 0;
+  let inside = 0;
+  const tied: number[] = [];
+  for (const p of list) {
+    if (fromTop ? p.v > edge : p.v < edge) {
+      sum += p.r;
+      inside += 1;
+    } else if (p.v === edge) tied.push(p.r);
+  }
+  const share = (k - inside) / tied.length;
+  for (const r of tied) sum += r * share;
+  return sum / k;
 }
 
 /** Value counts of one angle over the given codes (HIST_BINS bins over [-1, 1], then "no value"). */
@@ -218,19 +256,26 @@ type Leg = {
 function legRows(
   o: ScorecardInput,
   leg: Leg,
-  closes: Map<string, Map<string, number>>,
+  closes: Map<string, Map<string, CloseBar>>,
   liquid: readonly string[],
   newsCodes: ReadonlySet<string>,
   reference: ReadonlyMap<string, Histogram> | null,
   histograms: Record<string, Histogram>,
 ): AngleDayRow[] {
   const featureD = leg.night.d;
-  const rets = new Map<string, number>();
+  const raw: [string, number][] = [];
   for (const code of liquid) {
     const r = forward(closes, code, featureD, leg.to);
-    if (r !== null) rets.set(code, r);
+    if (r !== null) raw.push([code, r]);
   }
-  const base = rets.size === 0 ? null : mean([...rets.values()]);
+  // D-1905: the cross-section is winsorised once per leg; the base is then taken per measure over its
+  // own scored pairs (same codes, same news exclusion as its tenths)
+  const w = winsorise(
+    raw.map(([, r]) => r),
+    RETURN_WINSOR_Q,
+  );
+  const rets = new Map<string, number>(raw.map(([c], i) => [c, w[i]!]));
+  let base: number | null = rets.size === 0 ? null : mean([...rets.values()]);
   const byCode = new Map(leg.night.rows.map((r) => [r.code, r]));
   const head = [...leg.night.rows].sort((a, b) => byText(a.code, b.code))[0];
   const liquidSet = new Set(liquid);
@@ -257,10 +302,11 @@ function legRows(
         pairs.map((p) => p.v),
         pairs.map((p) => p.r),
       );
+      base = mean(pairs.map((p) => p.r));
       const sorted = [...pairs].sort((a, b) => b.v - a.v || byText(a.code, b.code));
       const k = Math.max(1, Math.floor(n / TENTH));
-      top = ppm(mean(sorted.slice(0, k).map((p) => p.r)) - base);
-      bottom = ppm(mean(sorted.slice(-k).map((p) => p.r)) - base);
+      top = ppm(tenthMean(sorted, k, true) - base);
+      bottom = ppm(tenthMean(sorted, k, false) - base);
     }
     let psiPpm: number | null = null;
     if (leg.horizon === 1) {
@@ -323,8 +369,21 @@ export function scorecardNight(o: ScorecardInput): ScorecardNight {
     o.end20 < o.d
   )
     legs.push({ night: o.featuresBack20, horizon: 20, to: o.end20 }); // threshold-ok: the 20-session horizon (C.6)
+  // D-1905: the 20-session leg scores the liquid set of its own feature night (no look-ahead)
+  const liquid20 =
+    o.liquidCodes20 === undefined ? liquid : [...new Set(o.liquidCodes20)].sort(byText);
   for (const leg of legs)
-    rows.push(...legRows(o, leg, closes, liquid, newsCodes, reference, histograms));
+    rows.push(
+      ...legRows(
+        o,
+        leg,
+        closes,
+        leg.horizon === 1 ? liquid : liquid20,
+        newsCodes,
+        reference,
+        histograms,
+      ),
+    );
   rows.sort((a, b) => byText(a.angleId, b.angleId) || a.horizon - b.horizon);
   return { rows, histograms };
 }

@@ -16,6 +16,17 @@
 // error. Exit codes: 0 success, expected skip or a clean `paused_budget` stop (recorded), 1 failed,
 // 2 usage. The run is idempotent: a run id that already exists is a no-op.
 import type { Client, InStatement } from "@libsql/client";
+import { readFileSync, writeFileSync } from "node:fs";
+import {
+  neweyWest,
+  nightObservation,
+  preregVerdicts,
+  type NightObs,
+  type PreregMeasure,
+  type PreregSpec,
+} from "@/lib/cortex/learn/prereg";
+import { belowInt, scopedPrng } from "@/lib/stats/rng";
+import type { CorpActionRecord } from "@/lib/arena/corpActions";
 import { scriptDb } from "@/lib/db/scriptClient.mjs";
 import { withReadRetry } from "@/lib/cortex/transient";
 import { defaultAgentParams, loadAgentParams, type AgentParams } from "@/lib/agents/params";
@@ -91,8 +102,19 @@ export const WARM_START_MODE = "cortex-warm-start";
 export const TRIAL_WARM_START_MODE = "cortex-trial-warm-start";
 /** D-1902: the historic probe check (one look; `--dry-run` writes nothing). */
 export const PROBE_HISTORY_MODE = "cortex-probe-history";
+/** D-1905: the one pre-registered confirmation run (and its placebo check). */
+export const PREREG_MODE = "cortex-prereg";
 const BATCH = 400; // threshold-ok: statements per DB batch
 
+/** D-1905: years of history before the window (warm-up of the slowest measure, 253 sessions + 126). */
+const PREREG_WARMUP_YEARS = 2; // threshold-ok: covers the registered measures' warm-up
+const PLACEBO_RANDOM = "PLACEBO-RANDOM";
+const PLACEBO_SHUFFLE = "PLACEBO-SHUFFLE";
+const PLACEBO_BASE = "A-D1-02";
+const PLACEBO_HORIZON = 20; // threshold-ok: D-1905 the placebo is measured on the 20-session money leg
+/** D-1905: a placebo passes when |NW t| of its top excess and of its IC stay within 2. */
+const PLACEBO_MAX_T = 2; // threshold-ok: D-1905 0 +/- 2 SE
+const BP = 10_000; // threshold-ok: fraction to basis points
 const has = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
 const flagOf = (args: readonly string[], name: string): string | null => {
   const i = args.indexOf(name);
@@ -377,6 +399,7 @@ export async function replayMain(
     return warmStartMain(argv, env, deps, out, nowMs, mode === TRIAL_WARM_START_MODE);
   }
   if (mode === PROBE_HISTORY_MODE) return probeHistoryMain(argv, env, deps, out, nowMs);
+  if (mode === PREREG_MODE) return preregMain(argv, env, deps, out, nowMs);
   if (mode === null || !RUN_MODES.includes(mode as RunMode)) {
     out(
       `replay: failed (usage: --mode ${[...RUN_MODES, SCORECARD_MODE, WARM_START_MODE, TRIAL_WARM_START_MODE].join("|")})`,
@@ -833,7 +856,8 @@ async function probeHistoryMain(
       events: true,
       extraShorts: extras.shorts,
       extraCorpActions: extras.corpActions,
-      shadowTrial: shadow,
+      // D-1905: every named measure is computed every night (a per-night passport status must not drop it)
+      shadowTrial: [...ids, ...shadow],
     });
     const cov = world.announcementCoverage();
     out(
@@ -855,11 +879,16 @@ async function probeHistoryMain(
       world: {
         tiersOn: (d) => world.warmTiersOn(d),
         closesOn: (d) => world.warmClosesOn(d),
-        barsOf: (codes, from, to) => world.warmBars(codes, from, to),
+        // D-1905: the measure check measures total-return, adjusted, break-segmented outcomes
+        barsOf: (codes, from, to) => world.outcomeBarsOf(codes, from, to, extras.corpActions),
         regimeBefore: (d) => world.warmRegimeBefore(d),
       },
     });
     const rows = r.collected ?? [];
+    for (const [id, p] of Object.entries(r.probePresence ?? {}).sort((a, b) =>
+      a[0] < b[0] ? -1 : 1,
+    ))
+      out(`${tag}: presence ${id} stored=${p.stored} computed=${p.computed} none=${p.none}`);
     out(
       `${tag}: nights_scored=${r.written} skipped_no_data=${r.skippedNoData} first=${r.firstD ?? "none"} last=${r.lastD ?? "none"} rows=${rows.length} ${warmDiagText(r.skipReasons, tally)}`,
     );
@@ -1012,6 +1041,220 @@ export function codeFrames(e: unknown): string {
 
 /** D-198: `SELECT 1` until it answers, at most PING_TRIES times; the last error is thrown. */
 export const PING_TRIES = 4; // threshold-ok: reconnect attempts after a long compute
+/**
+ * D-1905: `--mode cortex-prereg --spec <file.json> [--dividends-dir <dirs>] [--placebo] [--out <file>]`.
+ * Replays every session of the registered window point in time (the snapshot world), computes the named
+ * measures each night (passports as of the spec's `passportsAt`; named measures regardless of status),
+ * measures them on the OUTCOME series (total return, adjusted, break-segmented) at each measure's own
+ * horizon, and prints the registered verdicts (learn/prereg.ts). Read only: nothing is written to the
+ * database. `--placebo` replaces the measures with a random score and a per-night shuffle of A-D1-02 on
+ * the spec's placebo window, the plumbing check that must pass BEFORE the registration is hashed.
+ */
+async function preregMain(
+  argv: readonly string[],
+  env: Record<string, string | undefined>,
+  deps: CliDeps,
+  out: (line: string) => void,
+  nowMs: () => number,
+): Promise<number> {
+  const specPath = flagOf(argv, "--spec");
+  if (specPath === null) {
+    out("replay: failed (usage: --mode cortex-prereg --spec <file.json>)");
+    return 2;
+  }
+  const spec = JSON.parse(readFileSync(specPath, "utf8")) as PreregSpec & {
+    readonly passportsAt: string;
+    readonly placeboWindow: { readonly from: string; readonly to: string };
+  };
+  const placebo = argv.includes("--placebo");
+  const url = env.TURSO_MAIN_URL;
+  const token = env.TURSO_MAIN_TOKEN;
+  if (!has(url) || (!has(token) && !url.startsWith("file:"))) {
+    out("replay: failed (database not configured)");
+    return 1;
+  }
+  const open = deps.openDb ?? ((u, t) => scriptDb({ url: u, token: t }));
+  const db = withReadRetry(open(url, has(token) ? token : undefined));
+  const tag = `replay ${PREREG_MODE}${placebo ? " (placebo)" : ""}`;
+  try {
+    const window = placebo ? spec.placeboWindow : spec.window;
+    const hMax = Math.max(...spec.measures.map((m) => m.horizon));
+    const params = deps.params ?? (await loadAgentParams(db).catch(() => defaultAgentParams()));
+    if (deps.prepareSnapshot === undefined) {
+      out("replay: failed (no snapshot source)");
+      return 1;
+    }
+    const bytes = await deps.prepareSnapshot({
+      from: addYears(window.from, -PREREG_WARMUP_YEARS),
+      to: marketDate(new Date(nowMs()), MARKET_TZ),
+    });
+    const world = new SnapshotWorld(loadSnapshot(bytes), { params, tierSource: "bars" });
+    const nights = world.sessions.filter((d) => d >= window.from && d <= window.to);
+    if (nights.length === 0) {
+      out(`${tag}: failed (no sessions in the window)`);
+      return 1;
+    }
+    const divDir = flagOf(argv, "--dividends-dir");
+    const dividends =
+      divDir === null
+        ? new Map<string, CorpActionRecord[]>()
+        : loadDerivedDividends(divDir.split(","), addYears(window.from, -PREREG_WARMUP_YEARS))
+            .byCode;
+    const ids = placebo ? [PLACEBO_BASE] : spec.measures.map((m) => m.angleId);
+    const source = await snapshotFeatureSource({
+      db,
+      world,
+      params,
+      market: MARKET,
+      firstNight: nights[0]!,
+      tally: newCortexTally(),
+      trial: true,
+      extraCorpActions: dividends,
+      shadowTrial: ids,
+      passportsAt: spec.passportsAt,
+    });
+    // the outcome series of every code liquid on some night of the window
+    const liquidOn = (d: string): string[] =>
+      [...world.warmTiersOn(d)].filter(([, t]) => t === "U1" || t === "U2").map(([c]) => c);
+    const codes = new Set<string>();
+    for (const d of nights) for (const c of liquidOn(d)) codes.add(c);
+    const sIdx = new Map(world.sessions.map((d, i) => [d, i] as const));
+    const lastNeeded =
+      world.sessions[Math.min(world.sessions.length - 1, sIdx.get(nights.at(-1)!)! + hMax)]!;
+    const outcome = world.outcomeBarsOf([...codes].sort(), nights[0]!, lastNeeded, dividends);
+    const at = new Map<string, Map<string, { c: number; seg: number }>>();
+    for (const [c, list] of outcome)
+      at.set(c, new Map(list.map((b) => [b.d, { c: b.c, seg: b.seg ?? 0 }])));
+    const fwd = (code: string, d: string, h: number): number | null => {
+      const i = sIdx.get(d);
+      const to = i === undefined ? undefined : world.sessions[i + h];
+      const m = at.get(code);
+      const a = m?.get(d);
+      const b = to === undefined ? undefined : m?.get(to);
+      return a === undefined || b === undefined || a.seg !== b.seg ? null : b.c / a.c - 1;
+    };
+    const measures: readonly PreregMeasure[] = placebo
+      ? [
+          { angleId: PLACEBO_RANDOM, horizon: PLACEBO_HORIZON, orientation: 1 },
+          { angleId: PLACEBO_SHUFFLE, horizon: PLACEBO_HORIZON, orientation: 1 },
+        ]
+      : spec.measures;
+    const obs = new Map<string, NightObs[]>(measures.map((m) => [m.angleId, []]));
+    const tops = new Map<string, Map<string, Set<string>>>(
+      measures.map((m) => [m.angleId, new Map()]),
+    );
+    let computed = 0;
+    for (const d of nights) {
+      const night = await source(d);
+      if (night === null) continue;
+      computed += 1;
+      const liquid = new Set(liquidOn(d));
+      const valuesOf = (id: string): Map<string, number> => {
+        const m = new Map<string, number>();
+        for (const r of night.rows) {
+          if (!liquid.has(r.code)) continue;
+          const v = r.features[id] ?? r.features[`trial:${id}`];
+          if (typeof v === "number" && Number.isFinite(v)) m.set(r.code, v);
+        }
+        return m;
+      };
+      const regime = world.warmRegimeBefore(d) ?? "unknown";
+      for (const m of measures) {
+        let values: Map<string, number>;
+        if (m.angleId === PLACEBO_RANDOM) {
+          values = new Map([...liquid].map((c) => [c, hashUnit(`${c}|${d}`)]));
+        } else if (m.angleId === PLACEBO_SHUFFLE) {
+          const base = [...valuesOf(PLACEBO_BASE)].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+          const vs = base.map(([, v]) => v);
+          const prng = scopedPrng(`placebo-shuffle|${d}`);
+          for (let i = vs.length - 1; i > 0; i--) {
+            const j = belowInt(prng, i + 1);
+            [vs[i], vs[j]] = [vs[j]!, vs[i]!];
+          }
+          values = new Map(base.map(([c], i) => [c, vs[i]!]));
+        } else values = valuesOf(m.angleId);
+        const returns = new Map<string, number>();
+        for (const c of values.keys()) {
+          const r = fwd(c, d, m.horizon);
+          if (r !== null) returns.set(c, r);
+        }
+        const i = sIdx.get(d)!;
+        const prevD = world.sessions[i - m.horizon];
+        const prevTop = prevD === undefined ? null : (tops.get(m.angleId)!.get(prevD) ?? null);
+        const o = nightObservation(values, returns, prevTop, {
+          orientation: m.orientation,
+          winsorQ: spec.winsorQ,
+          minCodes: spec.minCodes,
+          cost: spec.costRoundTrip,
+        });
+        if (o === null) continue;
+        tops.get(m.angleId)!.set(d, o.top);
+        obs.get(m.angleId)!.push({ d, regime, ...o.obs });
+      }
+    }
+    out(
+      `${tag}: spec=${spec.id} window=${window.from}..${window.to} sessions=${nights.length} computed=${computed}`,
+    );
+    if (placebo) {
+      let ok = true;
+      for (const m of measures) {
+        const list = obs.get(m.angleId)!;
+        const nw = neweyWest(
+          list.map((x) => x.grossMoney),
+          m.horizon - 1,
+        );
+        const icNw = neweyWest(
+          list.map((x) => x.ic),
+          m.horizon - 1,
+        );
+        const hit =
+          list.length === 0 ? null : list.filter((x) => x.grossMoney > 0).length / list.length;
+        const pass =
+          nw !== null &&
+          Math.abs(nw.t) <= PLACEBO_MAX_T &&
+          icNw !== null &&
+          Math.abs(icNw.t) <= PLACEBO_MAX_T;
+        ok &&= pass;
+        out(
+          `${tag}: placebo ${m.angleId} nights=${list.length} top_bp=${fmt(nw === null ? null : nw.mean * BP)} top_t=${fmt(nw?.t)} ic=${fmt(icNw?.mean)} ic_t=${fmt(icNw?.t)} hit=${fmt(hit)} ${pass ? "ok" : "FAIL"}`,
+        );
+      }
+      out(`${tag}: placebo ${ok ? "passed" : "FAILED"}`);
+      return ok ? 0 : 1;
+    }
+    const verdicts = preregVerdicts(spec, obs);
+    for (const v of verdicts) {
+      out(
+        `${tag}: verdict ${v.angleId} h=${v.horizon} pass=${v.pass ? 1 : 0} failed=${v.failed.join(",") || "none"} nights=${v.nights} df=${v.df} ic=${fmt(v.meanIc)} t=${fmt(v.t)} p=${fmt(v.p)} p_bh=${fmt(v.adjustedP)} eras=${v.eraIc.map((e) => `${e.label}:${fmt(e.mean)}`).join(";")} money_bp=${fmt(v.moneyMean === null ? null : v.moneyMean * BP)} money_t=${fmt(v.moneyT)} money_eras=${v.moneyErasPositive} turnover=${fmt(v.meanTurnover)} regimes=${v.regimes.map((r) => `${r.regime}:${r.nights}:${fmt(r.t)}`).join(";")}`,
+      );
+    }
+    const outPath = flagOf(argv, "--out");
+    if (outPath !== null)
+      writeFileSync(outPath, JSON.stringify({ spec: spec.id, verdicts }, null, 2));
+    out(
+      `${tag}: passed=${
+        verdicts
+          .filter((v) => v.pass)
+          .map((v) => v.angleId)
+          .join(",") || "none"
+      }`,
+    );
+    return 0;
+  } catch (e) {
+    out(`${tag}: failed (${e instanceof Error ? e.message : "unexpected error"})`);
+    return 1;
+  } finally {
+    db.close();
+  }
+}
+
+/** D-1905 placebo: a score with no information (a hash of code and night, uniform on [0, 1)). */
+function hashUnit(s: string): number {
+  let h = 2166136261; // threshold-ok: FNV-1a offset basis
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); // threshold-ok: FNV-1a prime
+  return (h >>> 0) / 4294967296; // threshold-ok: 2^32, to a unit interval
+}
+
 async function ping(db: Client, sleep: (ms: number) => Promise<void>): Promise<void> {
   for (let i = 1; ; i += 1) {
     try {

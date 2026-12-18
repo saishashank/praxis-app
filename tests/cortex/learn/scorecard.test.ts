@@ -54,7 +54,7 @@ describe("scorecardNight", () => {
     expect(m.ic).toBeCloseTo(1, 10);
   });
 
-  it("leaves news-before-open movers out of the next-day result but not out of the base", () => {
+  it("D-1905: leaves news-before-open movers out of the next-day result AND its base (both sides)", () => {
     const { rows } = scorecardNight(
       input({
         movers: [
@@ -66,7 +66,8 @@ describe("scorecardNight", () => {
     const a = row(rows, "A-D1-02", 1);
     expect(a.n).toBe(39);
     expect(a.excludedNews).toBe(1);
-    expect(a.basePpm).toBe(20_500);
+    // returns k/1000 for k = 1..40; ZZ040 (news) is out of the pairs, so the base is the mean of 1..39
+    expect(a.basePpm).toBe(20_000);
     expect(row(rows, "A-D1-02", 20)).toMatchObject({ n: 40, excludedNews: 0 });
   });
 

@@ -74,12 +74,15 @@ export type WarmWorld = {
   tiersOn(d: string): ReadonlyMap<string, string> | null;
   /** Closes of every code with a bar on `d`. */
   closesOn(d: string): ReadonlyMap<string, number>;
-  /** Usable closes of the codes from `from` to `to`, oldest first. */
+  /**
+   * Usable closes of the codes from `from` to `to`, oldest first. D-1905: the historic check passes the
+   * OUTCOME series here (total-return index, `seg` marks an unexplained break).
+   */
   barsOf(
     codes: readonly string[],
     from: string,
     to: string,
-  ): Map<string, { d: string; c: number }[]>;
+  ): Map<string, { d: string; c: number; seg?: number }[]>;
   /**
    * D-1902: the regime of the night before `d` from the replay's own index closes, used only where
    * regime_daily has no row (older nights read "unknown" otherwise and the regime check is blind).
@@ -134,6 +137,13 @@ export type WarmStartResult = {
   readonly featureNightsKept: number;
   /** D-1902: the rows of a probe run (written or, on a dry run, only computed), oldest night first. */
   readonly collected?: readonly AngleDayRow[];
+  /**
+   * D-1905: per probe angle, the feature nights whose values were stored (live), computed by the
+   * replay, or absent (no code had a number) — the per-night presence log of the historic check.
+   */
+  readonly probePresence?: Readonly<
+    Record<string, { stored: number; computed: number; none: number }>
+  >;
 };
 
 /** The ways a planned night is skipped for want of data, in the order the run checks them. */
@@ -165,8 +175,12 @@ function hasTrialValues(night: FeatureNight): boolean {
   return night.rows.some((r) => Object.keys(r.features).some(isTrialId));
 }
 
-/** D-1860: a stored (live) night with the replay's trial values added in memory; the stored rows win. */
-function withTrialValues(
+/**
+ * D-1860: a stored (live) night with the replay's trial values added in memory; the stored rows win.
+ * D-1905: a stored null is "no value", not a value: the replay's number fills it (a stored null blocked
+ * the extras-backed values of A-D4-05 / A-D6-01 on 31 of 120 nights).
+ */
+export function withTrialValues(
   stored: FeatureNight,
   computed: FeatureNight,
   keep: (key: string) => boolean = isTrialId,
@@ -175,7 +189,9 @@ function withTrialValues(
   const rows: FeatureNightRow[] = stored.rows.map((r) => {
     const c = by.get(r.code);
     if (c === undefined) return r;
-    const add = Object.entries(c.features).filter(([k]) => keep(k) && !(k in r.features));
+    const add = Object.entries(c.features).filter(
+      ([k, v]) => keep(k) && (r.features[k] === null || r.features[k] === undefined) && v != null,
+    );
     return add.length === 0 ? r : { ...r, features: { ...r.features, ...Object.fromEntries(add) } };
   });
   return { d: stored.d, rows };
@@ -230,11 +246,15 @@ const probeKey =
   (key: string): boolean =>
     ids.has(baseIdOf(key));
 
-/** D-1902: does the stored night carry a value of every probe angle (plain or trial)? */
-function hasProbeValues(night: FeatureNight, ids: ReadonlySet<string>): boolean {
+/**
+ * D-1902: does the stored night carry a value of every probe angle (plain or trial)? D-1905: only a
+ * non-null value counts (a stored null must not stop the replay from computing the angle).
+ */
+export function hasProbeValues(night: FeatureNight, ids: ReadonlySet<string>): boolean {
   const seen = new Set<string>();
   for (const r of night.rows) {
-    for (const k of Object.keys(r.features)) if (ids.has(baseIdOf(k))) seen.add(baseIdOf(k));
+    for (const [k, v] of Object.entries(r.features))
+      if (v !== null && v !== undefined && ids.has(baseIdOf(k))) seen.add(baseIdOf(k));
   }
   return seen.size === ids.size;
 }
@@ -355,6 +375,7 @@ export async function warmStart(db: Client, o: WarmStartOpts): Promise<WarmStart
   };
   if (plan.nights.length === 0) return none;
   const probeIds = o.probeIds === undefined ? null : new Set(o.probeIds);
+  const presence: Record<string, { stored: number; computed: number; none: number }> = {};
   const dryRun = o.dryRun === true;
   const collected: AngleDayRow[] = [];
   const trial = o.trial === true && probeIds === null;
@@ -399,13 +420,16 @@ export async function warmStart(db: Client, o: WarmStartOpts): Promise<WarmStart
   };
   const liquidUnion = new Set<string>();
   for (const d of plan.nights) {
-    const t = await universeOf(d);
-    if (t === null) continue;
-    for (const [code, tier] of t) if (LIQUID.includes(tier)) liquidUnion.add(code);
+    // D-1905: the 20-session leg scores the feature night's liquid set, so its codes need bars too
+    for (const x of [d, sessionsBack(d, BACK20_SESSIONS, calendar)]) {
+      const t = await universeOf(x);
+      if (t === null) continue;
+      for (const [code, tier] of t) if (LIQUID.includes(tier)) liquidUnion.add(code);
+    }
   }
   // one read of the liquid shares' bars for the whole window (up to the last night, nothing later)
   const barsFrom = sessionsBack(first, BACK20_SESSIONS, calendar);
-  const allBars: ReadonlyMap<string, readonly { d: string; c: number }[]> =
+  const allBars: ReadonlyMap<string, readonly { d: string; c: number; seg?: number }[]> =
     o.world === undefined
       ? await loadBars(db, market, [...liquidUnion].sort(), barsFrom, last)
       : o.world.barsOf([...liquidUnion].sort(), barsFrom, last);
@@ -425,11 +449,27 @@ export async function warmStart(db: Client, o: WarmStartOpts): Promise<WarmStart
     let night: FeatureNight | null = stored !== null && stored.rows.length > 0 ? stored : null;
     if (probeIds !== null) {
       // D-1902: the replay's values of the probe angles, in memory only; a stored live value wins
+      const storedHas = new Set<string>();
+      for (const r of night?.rows ?? [])
+        for (const [k, v] of Object.entries(r.features))
+          if (v !== null && v !== undefined && probeIds.has(baseIdOf(k)))
+            storedHas.add(baseIdOf(k));
       if ((night === null || !hasProbeValues(night, probeIds)) && o.source !== undefined) {
         const computed = await o.source(d);
         if (computed !== null && computed.rows.length > 0) {
           night = night === null ? computed : withTrialValues(night, computed, probeKey(probeIds));
         }
+      }
+      // D-1905: the presence log (where each probe angle's values came from tonight)
+      const nowHas = new Set<string>();
+      for (const r of night?.rows ?? [])
+        for (const [k, v] of Object.entries(r.features))
+          if (v !== null && v !== undefined && probeIds.has(baseIdOf(k))) nowHas.add(baseIdOf(k));
+      for (const id of probeIds) {
+        const p = (presence[id] ??= { stored: 0, computed: 0, none: 0 });
+        if (storedHas.has(id)) p.stored += 1;
+        else if (nowHas.has(id)) p.computed += 1;
+        else p.none += 1;
       }
     } else if (trial && (night === null || !hasTrialValues(night)) && o.source !== undefined) {
       // D-1860: the night as the replay computes it; a stored live night wins and only gets the trial values in memory
@@ -559,11 +599,23 @@ export async function warmStart(db: Client, o: WarmStartOpts): Promise<WarmStart
       skips.liquid += 1;
       continue;
     }
-    // bars up to d only (look-ahead guard: whatever the read returned past d is dropped)
+    // D-1905: the liquid set of the 20-session leg's feature night (no look-ahead into who became liquid)
+    const tier20 = await universeOf(back20);
+    const liquidCodes20 =
+      tier20 === null
+        ? liquidCodes
+        : [...tier20]
+            .filter(([, t]) => LIQUID.includes(t))
+            .map(([c]) => c)
+            .sort();
+    // bars up to d only (look-ahead guard: whatever the read returned past d is dropped); the D-1905
+    // segment mark of an outcome series is kept
     const bars = new Map(
-      liquidCodes.map((c) => [
+      [...new Set([...liquidCodes, ...liquidCodes20])].map((c) => [
         c,
-        (allBars.get(c) ?? []).filter((b) => b.d <= d).map((b) => ({ d: b.d, c: b.c })),
+        (allBars.get(c) ?? [])
+          .filter((b) => b.d <= d)
+          .map((b) => (b.seg === undefined ? { d: b.d, c: b.c } : { d: b.d, c: b.c, seg: b.seg })),
       ]),
     );
     const regimeOf = async (x: string): Promise<string> => {
@@ -593,6 +645,7 @@ export async function warmStart(db: Client, o: WarmStartOpts): Promise<WarmStart
       end20: prev,
       bars,
       liquidCodes,
+      liquidCodes20,
       movers,
       regimes,
       resultsSeason: (fd) => inResultsWindow(fd, DEFAULT_MOVERS_PARAMS),
@@ -645,7 +698,7 @@ export async function warmStart(db: Client, o: WarmStartOpts): Promise<WarmStart
     skipReasons: skips,
     featureNightsStored: featureStored,
     featureNightsKept: featureKept,
-    ...(probeIds !== null ? { collected } : {}),
+    ...(probeIds !== null ? { collected, probePresence: presence } : {}),
   };
   // D-1902: a probe run writes no event of its own (the probe and base events follow it)
   if (probeIds !== null || dryRun) return out;

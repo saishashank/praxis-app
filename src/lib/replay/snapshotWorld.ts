@@ -7,6 +7,9 @@
 // the world reports no event coverage and both sources off: F4 runs as its "no event filter"
 // variant, and the event/short-interest families output BLOCKED-DATA until those inputs exist
 // (ARN-082 labels this). No clock, no randomness.
+import { outcomeBars } from "@/lib/cortex/learn/outcomeBars";
+import { dpsOf } from "@/lib/cortex/angles/d4";
+import { rebasesByCode } from "@/lib/data/adjustBars";
 import {
   AU_TIME_ZONE,
   decisionCutoffUtc,
@@ -89,6 +92,8 @@ export function fullCoverageFrom(
 
 const MAX_SPLIT_DENOM = 20; // threshold-ok: search bound for a small-integer split ratio
 const RATIO_EPS = 1e-9; // threshold-ok: numeric-stability epsilon
+/** D-1905: outcome re-bases are every recorded one up to the window's end (known-by does not apply). */
+const OUTCOME_KNOWN_BY = "9999-12-31T00:00:00.000Z";
 const RATIO_LOOKBACK = 4; // threshold-ok: last five sessions of volume ratios, as in agents/forwardLedger
 
 type UniverseRow = { d: string; code: string; tier: Tier; halted: number };
@@ -494,6 +499,37 @@ export class SnapshotWorld implements CohortReplaySource {
       const list = (this.bars.get(code) ?? [])
         .filter((b) => b.d >= from && b.d <= to && b.close > 0n && b.open > 0n)
         .map((b) => ({ d: b.d, c: microToFloat(b.close) }));
+      if (list.length > 0) out.set(code, list);
+    }
+    return out;
+  }
+
+  /**
+   * D-1905: the OUTCOME series of the codes from `from` to `to` for the measure test: a total-return
+   * index on the snapshot's recorded re-bases (every one with ex-date <= to: an outcome, not a decision
+   * input) and cash dividends (the snapshot's plus `extraDividends`), segmented at unexplained breaks.
+   */
+  outcomeBarsOf(
+    codes: readonly string[],
+    from: string,
+    to: string,
+    extraDividends?: ReadonlyMap<string, readonly CorpActionRecord[]>,
+  ): Map<string, { d: string; c: number; seg?: number }[]> {
+    const rebases = rebasesByCode(this.actions, to, OUTCOME_KNOWN_BY);
+    const out = new Map<string, { d: string; c: number; seg?: number }[]>();
+    for (const code of codes) {
+      const raw = (this.bars.get(code) ?? [])
+        .filter((b) => b.d <= to && b.close > 0n && b.open > 0n)
+        .map((b) => ({ d: b.d, c: microToFloat(b.close), v: Number(b.volume) }));
+      if (raw.length === 0) continue;
+      const divs = [...this.corpActions(code), ...(extraDividends?.get(code) ?? [])]
+        .filter((a) => a.type === "cash_dividend" || a.type === "special_dividend")
+        .map((a) => ({ exDate: a.exDate, dps: dpsOf(a.payload) ?? 0 }));
+      const seen = new Set<string>();
+      const dividends = divs.filter((x) =>
+        seen.has(x.exDate) ? false : (seen.add(x.exDate), true),
+      );
+      const list = outcomeBars(raw, rebases.get(code) ?? [], dividends).filter((b) => b.d >= from);
       if (list.length > 0) out.set(code, list);
     }
     return out;
