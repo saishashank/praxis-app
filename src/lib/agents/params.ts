@@ -262,6 +262,8 @@ export type PicksParams = {
   pickSuccessMinN: number;
   /** D-1907: 1 = an aggressive profile with nothing in its own band takes balanced-band candidates. */
   bandFallback: number;
+  /** D-1908: shortlist ranks 6 to 5+N replace a name the profile already holds; 0 = off. */
+  reserveRanks: number;
   profiles: Readonly<Record<string, PickProfileParams>>;
   /** A$ per profile (sizing examples only). */
   portfolioAmounts: Readonly<Record<string, number>>;
@@ -653,6 +655,7 @@ export function buildAgentParams(value: ConfigSource): AgentParams {
       pickValidSessions: num("pick_valid_sessions"),
       pickSuccessMinN: num("pick_success_min_n"),
       bandFallback: num("picks_band_fallback"),
+      reserveRanks: num("picks_reserve_ranks"),
       profiles: Object.fromEntries(
         Object.keys(profiles)
           .sort()

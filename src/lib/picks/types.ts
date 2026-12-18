@@ -30,6 +30,8 @@ export type PickInput = {
   readonly tier: Tier;
   /** Signal rank score as stored (`a/b|c/d|unknown`), higher first. */
   readonly rankScore: string;
+  /** D-1908: the 1-based rank on the nightly shortlist (SL.v1 inputs only; 6 and below is the reserve). */
+  readonly slRank?: number;
   /** Validation label of the family's rule version (ARN-086). */
   readonly label: string;
   readonly referenceMicro: bigint;

@@ -549,6 +549,7 @@ const M6_RANGED = [
   ["picks_max_per_family", "int", 10, 10, 10, "picks", "O", LRN, "AGT-113; ch.15 l.211; M17 O-76: no per-family cap; bounds pinned to 10 by D-791", "Fixed at 10 = no per-family cap (Owner decision O-76); kept so a stored value cannot bring the cap back"],
   ["pick_valid_sessions", "int", 2, 1, 5, "sessions", "O", LRN, "UXN-040, AGT-113; ch.15 l.212", "Not used since D-187: a waiting pick is checked each night against information instead of a session count"],
   ["picks_band_fallback", "int", 1, 0, 1, "flag", "O", LRN, "D-1907 (panel: the aggressive band alone left the aggressive profile with no picks)", "1 = an aggressive profile with no candidate in its own band takes balanced-band candidates after its own; 0 = disjoint bands only"],
+  ["picks_reserve_ranks", "int", 7, 0, 7, "ranks", "O", LRN, "D-1908 (panel round 4)", "D-1908 (panel round 4): shortlist ranks 6 to 5+N replace a name the profile already holds; 0 = off"],
   ["pick_success_min_n", "int", 30, 10, 200, "picks", "O", LRN, "UXN-041; ch.15 l.213 (bounds 'as ch. 16' not given, 10-200 agent-chosen, D-111)", "Closed picks needed before model success is shown"],
   // D-950 "My portfolio": three practice portfolios, one per risk profile (Owner 2026-11-11; replaces
   // the D-913 Follow the picks keys picks_portfolio_seed_aud and picks_portfolio_slots)

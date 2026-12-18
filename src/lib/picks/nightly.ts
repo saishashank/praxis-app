@@ -31,10 +31,38 @@ import { runIndustryMomNight, type IndustryMomNight } from "./industryMomNight";
 import { runNetCostNight, type NetCostNight } from "./netCostTrial";
 import { runUniverseScoreNight, type UniverseScoreNight } from "@/lib/scores/universeScoreNight";
 import { loadCandidateInputs } from "./candidates";
+import { TAKE_PER_DAY } from "./shortlist";
 import type { PickInput } from "./types";
 import { trackPicks, type TrackSummary } from "./track";
 import { checkWaitingPicks, type CheckSummary } from "./validity";
 import { errorNote } from "@/lib/ops/errorNote";
+
+/**
+ * D-1908: the codes each profile holds in My portfolio now. runPickPortfolio rewrites the table after the
+ * night's picks, so at generation time these are the previous night's holdings. A failed read means no
+ * names are skipped (the portfolio still skips a held name itself).
+ */
+async function loadHeldCodes(
+  db: Parameters<typeof runPicksNight>[0],
+  market: string,
+): Promise<Map<string, Set<string>> | undefined> {
+  try {
+    // rows-ok: 3 profiles x a few dozen holdings; LIMIT 400 bounds it
+    const r = await db.execute({
+      sql: "SELECT profile, code FROM pick_portfolio_hold WHERE market = ? ORDER BY profile, code LIMIT 400",
+      args: [market],
+    });
+    const out = new Map<string, Set<string>>();
+    for (const x of r.rows) {
+      const p = String(x.profile);
+      if (!out.has(p)) out.set(p, new Set());
+      out.get(p)!.add(String(x.code));
+    }
+    return out;
+  } catch {
+    return undefined;
+  }
+}
 
 export type PicksNightResult = {
   readonly published: number;
@@ -209,6 +237,8 @@ export async function runPicksNight(
   // D-920: the nightly shortlist fills the places the strategy signals leave empty (never blocks them)
   let shortlist: PickInput[] = [];
   let shortlistCount = 0;
+  // D-1908: with the reserve on, the shortlist offers 5 + N names and each profile skips those it holds
+  const reserve = o.params.picks.reserveRanks;
   const shared: { loaded: LoadedBars | null } = { loaded: null };
   try {
     shortlist = await loadShortlistInputs(db, {
@@ -216,6 +246,7 @@ export async function runPicksNight(
       d: o.d,
       exclude: new Set(inputs.map((x) => x.code)),
       costProfile: o.costProfile,
+      take: TAKE_PER_DAY + reserve,
       share: (l) => {
         shared.loaded = l;
       },
@@ -231,12 +262,16 @@ export async function runPicksNight(
     candidates = await loadCandidateInputs(db, {
       market: o.market,
       d: o.d,
-      exclude: new Set([...inputs, ...shortlist].map((x) => x.code)),
+      // D-1908: only the top-5 names are excluded, as before the reserve
+      exclude: new Set(
+        [...inputs, ...shortlist.filter((x) => (x.slRank ?? 0) <= TAKE_PER_DAY)].map((x) => x.code),
+      ),
     });
     candidateCount = candidates.length;
   } catch {
     candidateCount = -1;
   }
+  const held = reserve > 0 ? await loadHeldCodes(db, o.market) : undefined;
   const picks = generatePicks(
     [...inputs, ...shortlist],
     {
@@ -247,6 +282,7 @@ export async function runPicksNight(
       universe,
       createdAt: o.now,
       regime,
+      held,
     },
     { inputs: candidates, perProfile: candidates.length },
   );

@@ -51,6 +51,8 @@ export async function loadShortlistInputs(
     d: string;
     exclude: ReadonlySet<string>;
     costProfile?: string;
+    /** D-1908: names offered tonight (default TAKE_PER_DAY); the history replay stays on TAKE_PER_DAY. */
+    take?: number;
     /** D-1867: receives the bars this read already loaded, so the universe score needs no second read. */
     share?: (loaded: LoadedBars) => void;
   },
@@ -109,6 +111,7 @@ export async function loadShortlistInputs(
     bars: kept.bars,
     exclude: o.exclude,
     costProfile: o.costProfile,
+    take: o.take,
   });
 }
 
@@ -205,6 +208,7 @@ export function shortlistFromBars(o: {
   bars: ReadonlyMap<string, readonly DayBar[]>;
   exclude: ReadonlySet<string>;
   costProfile?: string;
+  take?: number;
 }): PickInput[] {
   const { input, advMicro } = prepareCodes(o);
   return shortlistInputs(input, {
@@ -213,5 +217,6 @@ export function shortlistFromBars(o: {
     costProfile: getCostProfile(o.costProfile ?? "P5"),
     advMicro,
     exclude: o.exclude,
+    take: o.take,
   });
 }
