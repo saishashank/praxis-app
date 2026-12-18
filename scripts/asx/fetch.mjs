@@ -426,7 +426,12 @@ export async function fetchAll(o) {
           stop = "reached";
           break;
         }
-        if (list.length < pageSize && (learned || page > 0)) {
+        // Before the size is learned, a later page is short only against this code's own page 0
+        // (an endpoint that serves 5 a page must not end every probe code at page 1).
+        const short = learned
+          ? list.length < pageSize
+          : page > 0 && list.length < Math.min(pageSize, page0);
+        if (short) {
           stop = "end";
           break;
         }

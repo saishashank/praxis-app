@@ -132,10 +132,13 @@ test("an endpoint that ignores itemsPerPage but pages 5 at a time: the size is l
   assert.equal(r.stats.cdeepPageSize, 5);
   assert.equal(s.stop, "done");
   assert.equal(s.codesDone.length, 12);
-  // the first 10 codes were judged before the size was known (page 0 and page 1, then a short page)
-  assert.equal(s.perCodeStops.end, 10);
-  assert.equal(s.perCodeStops.reached, 2);
-  assert.ok(cdeepItems(r).filter((x) => x.symbol === "Z11").length >= 150);
+  // the probe codes, judged before the size was known, are walked to the date as well (a page of 5
+  // after a page 0 of 5 is not short), so no company is marked done with only its first pages
+  assert.equal(s.perCodeStops.end, 0);
+  assert.equal(s.perCodeStops.reached, 12);
+  for (const c of ["Z00", "Z09", "Z11"]) {
+    assert.ok(cdeepItems(r).filter((x) => x.symbol === c).length >= 150, c);
+  }
 });
 
 test("an endpoint that ignores page aborts no_paging, nothing marked done", async () => {
