@@ -55,19 +55,19 @@ export async function startRun(
  * Record a finished, successful outcome once per concurrency key (a re-run keeps the first row;
  * uq_run_record_success_key makes the insert idempotent). For jobs that only store an outcome.
  */
-export async function recordSuccessOnce(
-  db: Pick<Client, "execute">,
-  p: {
-    job: string;
-    market: string;
-    concurrencyKey: string;
-    scheduledFor: string;
-    now: string;
-    itemsProcessed: number;
-    details: unknown;
-  },
-): Promise<void> {
-  await db.execute({
+export type SuccessOnce = {
+  job: string;
+  market: string;
+  concurrencyKey: string;
+  scheduledFor: string;
+  now: string;
+  itemsProcessed: number;
+  details: unknown;
+};
+
+/** The statement of recordSuccessOnce, for callers that batch many one-off markers. */
+export function successOnceStatement(p: SuccessOnce): { sql: string; args: (string | number)[] } {
+  return {
     sql: `INSERT OR IGNORE INTO run_record
             (job, market, concurrency_key, scheduled_for, started_at, ended_at, status,
              items_processed, details_json)
@@ -82,7 +82,14 @@ export async function recordSuccessOnce(
       p.itemsProcessed,
       JSON.stringify(p.details),
     ],
-  });
+  };
+}
+
+export async function recordSuccessOnce(
+  db: Pick<Client, "execute">,
+  p: SuccessOnce,
+): Promise<void> {
+  await db.execute(successOnceStatement(p));
 }
 
 export async function finishRun(
