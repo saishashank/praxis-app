@@ -381,13 +381,13 @@ export type BaseWeeklyResult = {
 
 type AngleNights = Map<
   string,
-  Map<string, { ic1: number | null; ic20: number | null; regime: string }>
+  Map<string, { ic1: number | null; ic20: number | null; regime: string; top20: number | null }>
 >;
 
 function evidenceOf(nights: AngleNights, angleId: string): EvidenceNight[] {
   return [...(nights.get(angleId) ?? new Map()).entries()]
     .sort((a, b) => byText(a[0], b[0]))
-    .map(([d, x]) => ({ d, ic1: x.ic1, ic20: x.ic20, regime: x.regime }));
+    .map(([d, x]) => ({ d, ic1: x.ic1, ic20: x.ic20, regime: x.regime, top20: x.top20 }));
 }
 
 /** The first night the test of an item reads: the start of its first block in the window. */
@@ -407,6 +407,8 @@ const evidenceJson = (e: BlockEvidence): Record<string, unknown> => ({
   p: e.p,
   mean20: e.mean20,
   regimes: e.regimes,
+  top20Mean: e.top20Mean,
+  top20Hit: e.top20Hit,
 });
 
 /**
@@ -501,11 +503,14 @@ export async function baseWeekly(
   if (from !== undefined && from <= o.d) {
     for (const r of await angleDaysSince(db, o.market, from, o.d)) {
       const perAngle = nights.get(r.angleId) ?? new Map();
-      const x = perAngle.get(r.d) ?? { ic1: null, ic20: null, regime: r.regime };
+      const x = perAngle.get(r.d) ?? { ic1: null, ic20: null, regime: r.regime, top20: null };
       if (r.horizon === 1) {
         x.ic1 = r.ic;
         x.regime = r.regime;
-      } else x.ic20 = r.ic;
+      } else {
+        x.ic20 = r.ic;
+        x.top20 = r.topExcessPpm; // D-1902: the money check
+      }
       perAngle.set(r.d, x);
       nights.set(r.angleId, perAngle);
     }

@@ -46,3 +46,53 @@ export function isTransientNetworkError(e: unknown, depth = 0): boolean {
   }
   return false;
 }
+
+type Stmt = string | { readonly sql: string };
+const sqlOf = (s: Stmt): string => (typeof s === "string" ? s : s.sql);
+/** A statement that only reads (SELECT / WITH ... SELECT / PRAGMA): safe to send again. */
+export const isReadSql = (s: Stmt): boolean => /^\s*(select|with|pragma)\b/i.test(sqlOf(s));
+
+/**
+ * D-1902: the same client whose READ requests (`execute` of a read statement, `batch` of only read
+ * statements) are sent again after a dropped request, up to `tries` times with a growing pause. Writes
+ * pass through untouched (a write the server may have applied is never sent twice).
+ */
+export function withReadRetry<
+  C extends {
+    execute: (...a: never[]) => Promise<unknown>;
+    batch: (...a: never[]) => Promise<unknown>;
+  },
+>(
+  db: C,
+  tries = 5,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+): C {
+  const again = async <T>(read: boolean, f: () => Promise<T>): Promise<T> => {
+    for (let i = 1; ; i += 1) {
+      try {
+        return await f();
+      } catch (e) {
+        if (!read || i >= tries || !isTransientNetworkError(e)) throw e;
+        await sleep(1_000 * i); // threshold-ok: one more second per retry
+      }
+    }
+  };
+  return new Proxy(db, {
+    get(target, prop, receiver) {
+      const v = Reflect.get(target, prop, receiver) as unknown;
+      if (prop === "execute" && typeof v === "function") {
+        return (...a: unknown[]) =>
+          again(isReadSql(a[0] as Stmt), () =>
+            (v as (...x: unknown[]) => Promise<unknown>).apply(target, a),
+          );
+      }
+      if (prop === "batch" && typeof v === "function") {
+        return (...a: unknown[]) =>
+          again(Array.isArray(a[0]) && (a[0] as Stmt[]).every(isReadSql), () =>
+            (v as (...x: unknown[]) => Promise<unknown>).apply(target, a),
+          );
+      }
+      return typeof v === "function" ? (v as (...x: unknown[]) => unknown).bind(target) : v;
+    },
+  });
+}

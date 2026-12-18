@@ -8231,6 +8231,35 @@
       }
     },
     {
+      "id": "slot:replay-learning",
+      "type": "slot",
+      "name": "replay-learning",
+      "purpose": "Weekly learning run (replay mode learning, D-1901): Cortex base, promotion test, re-weighting",
+      "specIds": [
+        "PLT-071",
+        "PLT-073"
+      ],
+      "owner": "worker",
+      "schedule": "02:15 Australia/Sydney local",
+      "inputs": [],
+      "outputs": [],
+      "configKeys": [],
+      "tables": [],
+      "failure": "A missed slot is caught up by the Worker clock or reported by the watchdog.",
+      "runbook": null,
+      "views": [
+        "agents",
+        "platform"
+      ],
+      "source": "worker/src/schedule.ts",
+      "attrs": {
+        "dispatchable": true,
+        "enabled": true,
+        "runner": "actions",
+        "workflow": "replay.yml"
+      }
+    },
+    {
       "id": "slot:turso-usage",
       "type": "slot",
       "name": "turso-usage",
@@ -24787,6 +24816,17 @@
       ]
     },
     {
+      "id": "service:worker|contains|slot:replay-learning",
+      "from": "service:worker",
+      "to": "slot:replay-learning",
+      "kind": "contains",
+      "contract": "Runs or holds this element.",
+      "views": [
+        "agents",
+        "platform"
+      ]
+    },
+    {
       "id": "service:worker|contains|slot:turso-usage",
       "from": "service:worker",
       "to": "slot:turso-usage",
@@ -25088,6 +25128,16 @@
       "views": [
         "agents",
         "email"
+      ]
+    },
+    {
+      "id": "slot:replay-learning|dispatch|workflow:replay",
+      "from": "slot:replay-learning",
+      "to": "workflow:replay",
+      "kind": "dispatch",
+      "contract": "workflow_dispatch from the Worker clock with the dispatch token (name only).",
+      "views": [
+        "agents"
       ]
     },
     {

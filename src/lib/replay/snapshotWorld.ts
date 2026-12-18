@@ -15,7 +15,9 @@ import {
 } from "@/lib/agents/decisionView";
 import { addDays, marketDate, type CalendarRow } from "@/lib/data/calendar";
 import { HOME_MARKET } from "@/lib/market/profileCore.mjs";
+import { benchmarkIndexOf } from "@/lib/market/staticProfile.mjs";
 import type {
+  EventRow,
   HaltRow,
   IndexChangeRow as PitIndexChangeRow,
   IndustryRow as PitIndustryRow,
@@ -52,6 +54,38 @@ import { loadSnapshot, type SnapshotAnnouncement } from "./snapshot";
 import type { FundamentalFact } from "@/lib/data/sources/us/companyFacts";
 
 type LoadedSnapshot = ReturnType<typeof loadSnapshot>;
+
+/** D-1902: sessions of the recent typical day count (one quarter). */
+export const COVERAGE_RECENT_SESSIONS = 60; // threshold-ok: one quarter of sessions
+/** D-1902: a session is covered when it has at least this share of the recent median day count. */
+export const COVERAGE_MIN_SHARE = 0.25; // threshold-ok: a quarter of a typical day
+
+/**
+ * D-1902: the first session from which announcement ingestion is FULL: every session from it to the
+ * last one before the newest (the newest may be partial) has at least COVERAGE_MIN_SHARE of the median
+ * day count of the last COVERAGE_RECENT_SESSIONS sessions. Before it, a code with no announcement may
+ * simply not have been collected, so "no news" is not a fact. Null without any announcement.
+ */
+export function fullCoverageFrom(
+  sessions: readonly string[],
+  perDay: ReadonlyMap<string, number>,
+): string | null {
+  const last = [...perDay.keys()].sort().pop();
+  if (last === undefined) return null;
+  const upTo = sessions.filter((s) => s < last); // the newest day may still be filling
+  if (upTo.length === 0) return null;
+  const recent = upTo.slice(-COVERAGE_RECENT_SESSIONS).map((s) => perDay.get(s) ?? 0);
+  const sorted = [...recent].sort((a, b) => a - b);
+  const median = sorted[sorted.length >> 1]!;
+  if (median <= 0) return null;
+  const floor = median * COVERAGE_MIN_SHARE;
+  let from: string | null = null;
+  for (let i = upTo.length - 1; i >= 0; i -= 1) {
+    if ((perDay.get(upTo[i]!) ?? 0) < floor) break;
+    from = upTo[i]!;
+  }
+  return from;
+}
 
 const MAX_SPLIT_DENOM = 20; // threshold-ok: search bound for a small-integer split ratio
 const RATIO_EPS = 1e-9; // threshold-ok: numeric-stability epsilon
@@ -238,6 +272,8 @@ export class SnapshotWorld implements CohortReplaySource {
   readonly codes: readonly string[];
   /** Announcement days of the snapshot (DAT-125 list input). */
   readonly announcements: readonly { readonly code: string; readonly d: string }[];
+  /** D-1902: the visible announcement rows themselves (GL-05 bound applied). */
+  private readonly annVisible: readonly SnapshotAnnouncement[];
   /** Delisting dates by code, from the confirmed corporate actions of type `delisting`. */
   readonly delistings: ReadonlyMap<string, string>;
   /** M15 P3: the snapshot's raw tables the Cortex replay world is built from (read-only views). */
@@ -293,9 +329,13 @@ export class SnapshotWorld implements CohortReplaySource {
         m.at,
       ]),
     );
-    this.announcements = (snap.tables.announcements as unknown as SnapshotAnnouncement[])
-      .filter((a) => snapshotAnnouncementVisible(a, markers, o.params.decisionCutoff))
-      .map((a) => ({ code: a.code, d: a.published_at.slice(0, 10) })); // threshold-ok: ISO date prefix length
+    this.annVisible = (snap.tables.announcements as unknown as SnapshotAnnouncement[]).filter((a) =>
+      snapshotAnnouncementVisible(a, markers, o.params.decisionCutoff),
+    );
+    this.announcements = this.annVisible.map((a) => ({
+      code: a.code,
+      d: a.published_at.slice(0, 10), // threshold-ok: ISO date prefix length
+    }));
     const dl = new Map<string, string>();
     for (const a of snap.corporateActions) {
       if (a.type === "delisting" && (dl.get(a.code) ?? "9999") > a.ex_date)
@@ -512,6 +552,105 @@ export class SnapshotWorld implements CohortReplaySource {
   /** Macro observations by series, oldest first (empty map: the table is absent). */
   macroSeries(): ReadonlyMap<string, readonly MacroRow[]> {
     return this.macroBy;
+  }
+
+  /**
+   * D-1902: the visible announcements as UNCLASSIFIED Cortex event rows (category "other", not price
+   * sensitive, no polarity, no day-0 facts), by code, oldest publication first. Day 0 is the market
+   * date of publication, moved to the next session when that date is not one. Only an angle that
+   * asks "was there any announcement" (A-D2-07) may read these; a classified-event angle would not
+   * see its categories. Empty when the snapshot has no announcements.
+   */
+  announcementEvents(): ReadonlyMap<string, readonly EventRow[]> {
+    const out = new Map<string, EventRow[]>();
+    const sessions = this.sessions;
+    const nextSession = (d: string): string | null => {
+      let lo = 0;
+      let hi = sessions.length;
+      while (lo < hi) {
+        const m = (lo + hi) >> 1;
+        if (sessions[m]! < d) lo = m + 1;
+        else hi = m;
+      }
+      return lo < sessions.length ? sessions[lo]! : null;
+    };
+    for (const a of this.annVisible) {
+      const day0 = nextSession(marketDate(new Date(a.published_at), AU_TIME_ZONE));
+      if (day0 === null) continue;
+      const row: EventRow = {
+        id: `snapshot|${a.ann_id}`,
+        code: a.code,
+        day0,
+        groupKey: `${a.code}|${day0}`,
+        category: "other",
+        priceSensitive: false,
+        polarity: 0,
+        ar: null,
+        volRatio: null,
+        timed: true,
+        day0LowMicro: null,
+        publishedAt: a.published_at,
+      };
+      const list = out.get(a.code);
+      if (list === undefined) out.set(a.code, [row]);
+      else list.push(row);
+    }
+    for (const list of out.values()) {
+      list.sort((x, y) => cmp(x.publishedAt, y.publishedAt) || cmp(x.id, y.id));
+    }
+    return out;
+  }
+
+  private benchRegime: Map<string, RegimeLabel> | null = null;
+
+  /**
+   * D-1902: the regime the Cortex would have read for night `d`: the benchmark (the market's own
+   * index, as regime_daily) state of the last session before `d`, from the snapshot's index closes.
+   * Null when the snapshot has no such close.
+   */
+  warmRegimeBefore(d: string): string | null {
+    if (this.benchRegime === null) {
+      const rows = this.indexBarsOf(benchmarkIndexOf(this.market));
+      const res = regimeSeries(
+        rows.map((b) => b.close),
+        this.o.params,
+      );
+      this.benchRegime = new Map(rows.map((b, i) => [b.d, res[i]!.state] as const));
+    }
+    let best: string | null = null;
+    for (const s of this.benchRegime.keys()) if (s < d && (best === null || s > best)) best = s;
+    return best === null ? null : this.benchRegime.get(best)!;
+  }
+
+  /** D-1902: the first and last announcement day of the snapshot and the count per month. */
+  announcementCoverage(): {
+    first: string | null;
+    last: string | null;
+    perMonth: Map<string, number>;
+    /** The first session of FULL coverage (fullCoverageFrom), null when there is none. */
+    fullFrom: string | null;
+  } {
+    const perDay = new Map<string, number>();
+    for (const a of this.announcements) perDay.set(a.d, (perDay.get(a.d) ?? 0) + 1);
+    const base = this.coverageOf();
+    return { ...base, fullFrom: fullCoverageFrom(this.sessions, perDay) };
+  }
+
+  private coverageOf(): {
+    first: string | null;
+    last: string | null;
+    perMonth: Map<string, number>;
+  } {
+    let first: string | null = null;
+    let last: string | null = null;
+    const perMonth = new Map<string, number>();
+    for (const a of this.announcements) {
+      if (first === null || a.d < first) first = a.d;
+      if (last === null || a.d > last) last = a.d;
+      const m = a.d.slice(0, 7); // threshold-ok: YYYY-MM prefix length
+      perMonth.set(m, (perMonth.get(m) ?? 0) + 1);
+    }
+    return { first, last, perMonth };
   }
 
   /** Quantity-changing actions by code with their provenance (D-321), for the Cortex corporate-action state. */

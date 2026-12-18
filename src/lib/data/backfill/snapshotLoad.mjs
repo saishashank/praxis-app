@@ -3,10 +3,13 @@
 // scripts/replay/snapshot.mjs; the pure builder is snapshotCore.mjs.
 import { loadConfirmedFactors } from "./priceHistory.mjs";
 import { JOB_ASX, MARKET, addDays, fromJsonlGz, monthOf } from "./rules.mjs";
+import { shortPpm } from "../shortInterest.mjs";
 
 /** About 500 sessions of calendar days (turso_recent_sessions). */
 export const RECENT_DAYS = 730;
 const PRICE_SOURCE = "yahoo_prices";
+/** D-1902: the ASIC short-interest history files (code, as_of, short_positions, total_in_issue). */
+const SHORT_SOURCE = "asic_short_interest";
 
 /** Every `yyyy-mm` between two dates, oldest first. */
 export function monthsBetween(from, to) {
@@ -33,18 +36,30 @@ const num = (v) => (v === null ? null : Number(v));
 /**
  * Load every table of the snapshot.
  * @param {{ db: import("@libsql/client").Client, readAsset: (name: string) => Uint8Array | null,
- *   from: string, to: string, recentFrom?: string, pageRows?: number }} o
+ *   from: string, to: string, recentFrom?: string, pageRows?: number, shorts?: boolean }} o
  */
 export async function loadInputs(o) {
   const cut = addDays(o.to, -RECENT_DAYS);
   const recentFrom = o.recentFrom ?? (cut > o.from ? cut : o.from);
   const bars = [];
   const announcements = [];
+  const shortHistory = [];
   for (const month of monthsBetween(o.from, o.to)) {
     const b = o.readAsset(`${PRICE_SOURCE}-${month}.jsonl.gz`);
     if (b) {
       for (const r of fromJsonlGz(b)) {
         bars.push({ code: r.code, d: r.d, o: r.o, h: r.h, l: r.l, c: r.c, volume: r.volume });
+      }
+    }
+    const s = o.shorts === true ? o.readAsset(`${SHORT_SOURCE}-${month}.jsonl.gz`) : null;
+    if (s) {
+      for (const r of fromJsonlGz(s)) {
+        if (!(Number(r.total_in_issue) > 0) || !(Number(r.short_positions) >= 0)) continue;
+        shortHistory.push({
+          code: r.code,
+          as_of: r.as_of,
+          ppm: shortPpm(Number(r.short_positions), Number(r.total_in_issue)),
+        });
       }
     }
     const a = o.readAsset(`${JOB_ASX}-${month}.jsonl.gz`);
@@ -226,7 +241,21 @@ export async function loadInputs(o) {
     factor: f.factor,
     known_at: f.knownAt ?? null,
   }));
+  // D-1902: the recent short-interest points (the table wins over the history file on the same key)
+  const shortRecent =
+    o.shorts === true
+      ? (
+          await qPaged(
+            "SELECT code, as_of, short_ppm FROM short_interest WHERE market = ? AND as_of >= ? AND as_of <= ?",
+            [MARKET, recentFrom, o.to],
+            ["code", "as_of"],
+          )
+        ).map((r) => ({ code: String(r.code), as_of: String(r.as_of), ppm: Number(r.short_ppm) }))
+      : [];
   return {
+    ...(o.shorts === true
+      ? { short_interest: shortHistory, short_interest_recent: shortRecent }
+      : {}),
     bars,
     bars_recent: barsRecent,
     announcements,

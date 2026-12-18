@@ -8,6 +8,8 @@
 //   replay --mode cortex-warm-start [--sessions N] [--trial]   (D-1078: fills the learning Cortex's scorecard)
 //   replay --mode cortex-trial-warm-start [--sessions N]   (D-1860: the same with --trial: back-scores the
 //          angles not yet proven as trial evidence and stores the computed feature nights)
+//   replay --mode cortex-probe-history [--sessions N] [--dry-run] [--all] [--dividends-dir DIR]   (D-1902: the historic probe check:
+//          scores the candidate measures back over N sessions and runs the strict promotion test once)
 //
 // env: TURSO_MAIN_URL, TURSO_MAIN_TOKEN, DATA_REPO, DATA_REPO_TOKEN, COMMIT_SHA (optional)
 // Output: statuses, counts and minutes only (SEC-110). Never a row, a code, a URL, a token or a driver
@@ -15,6 +17,7 @@
 // 2 usage. The run is idempotent: a run id that already exists is a no-op.
 import type { Client, InStatement } from "@libsql/client";
 import { scriptDb } from "@/lib/db/scriptClient.mjs";
+import { withReadRetry } from "@/lib/cortex/transient";
 import { defaultAgentParams, loadAgentParams, type AgentParams } from "@/lib/agents/params";
 import { marketDate } from "@/lib/data/calendar";
 import { HOME_MARKET } from "@/lib/market/profileCore.mjs";
@@ -32,9 +35,30 @@ import {
   type FeatureNightSource,
   type WarmWorld,
 } from "@/lib/cortex/learn/warmStart";
+import {
+  PROBE_HISTORY_SESSIONS_DEFAULT,
+  PROBE_HISTORY_SESSIONS_MAX,
+} from "@/lib/cortex/learn/warmStart";
+import {
+  PROBE_ANGLE_IDS,
+  allProbeAngleIds,
+  applyCorrections,
+  excessByAngle,
+  historicCorrections,
+  promotedMeasures,
+  shadowVerdicts,
+  readsAnnouncements,
+  applyHistoricCheck,
+  basesFor,
+  evidenceByAngle,
+  historicVerdicts,
+} from "@/lib/cortex/learn/probeHistory";
 import { loadSnapshot } from "./snapshot";
 import { SnapshotWorld } from "./snapshotWorld";
 import { snapshotFeatureSource } from "./warmStartSource";
+import { angleById } from "@/lib/cortex/angles/registry";
+import { loadDerivedDividends } from "./derivedDividends";
+import { loadProbeExtras } from "./probeExtras";
 import type { SkipReasons } from "@/lib/cortex/learn/warmStart";
 import { histogramText, newCortexTally, type CortexTally } from "@/lib/scorecard/pickReplay";
 import { learningDone, learningWeek, runLearning } from "./learningMode";
@@ -49,6 +73,8 @@ import {
 
 const MARKET = HOME_MARKET; // replay is AU-only in M19 (D-1814 j)
 const MARKET_TZ: string = homeProfile().tz!;
+/** D-1902: years of short interest and dividends read before the first night (250 sessions + 365 days). */
+const EXTRAS_YEARS = 2; // threshold-ok: covers both trailing windows
 
 /** D-1083: the skip-reason breakdown of a warm start, counts only. */
 function warmDiagText(skips: SkipReasons, t: CortexTally): string {
@@ -63,6 +89,8 @@ export const SCORECARD_MODE = "pick-scorecard";
 export const WARM_START_MODE = "cortex-warm-start";
 /** D-1860: the warm start with the trial angles (the workflow's way to pass `--trial`). */
 export const TRIAL_WARM_START_MODE = "cortex-trial-warm-start";
+/** D-1902: the historic probe check (one look; `--dry-run` writes nothing). */
+export const PROBE_HISTORY_MODE = "cortex-probe-history";
 const BATCH = 400; // threshold-ok: statements per DB batch
 
 const has = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
@@ -81,7 +109,12 @@ export type CliDeps = {
   readonly nowMs?: () => number;
   readonly out?: (line: string) => void;
   /** Download the history files and build the snapshot for [from, to]; the bytes of snapshot.jsonl.gz. */
-  readonly prepareSnapshot?: (range: { from: string; to: string }) => Promise<Uint8Array>;
+  readonly prepareSnapshot?: (range: {
+    from: string;
+    to: string;
+    /** D-1902: also load ASIC short interest (history files + recent table); historic probe check only. */
+    shorts?: boolean;
+  }) => Promise<Uint8Array>;
   /** Write-once data-repo writer (D-065 pattern); absent: files are not stored (local checks). */
   readonly makeStore?: (repo: string, token: string) => { put: HistoryPut };
   readonly params?: AgentParams;
@@ -343,6 +376,7 @@ export async function replayMain(
   if (mode === WARM_START_MODE || mode === TRIAL_WARM_START_MODE) {
     return warmStartMain(argv, env, deps, out, nowMs, mode === TRIAL_WARM_START_MODE);
   }
+  if (mode === PROBE_HISTORY_MODE) return probeHistoryMain(argv, env, deps, out, nowMs);
   if (mode === null || !RUN_MODES.includes(mode as RunMode)) {
     out(
       `replay: failed (usage: --mode ${[...RUN_MODES, SCORECARD_MODE, WARM_START_MODE, TRIAL_WARM_START_MODE].join("|")})`,
@@ -632,6 +666,7 @@ async function warmStartMain(
         tiersOn: (d) => world.warmTiersOn(d),
         closesOn: (d) => world.warmClosesOn(d),
         barsOf: (codes, from, to) => world.warmBars(codes, from, to),
+        regimeBefore: (d) => world.warmRegimeBefore(d),
       };
       if (plan.missingFeatureNights.length > 0) {
         source = await snapshotFeatureSource({
@@ -665,6 +700,280 @@ async function warmStartMain(
   } catch (e) {
     const name = e instanceof Error ? e.name : "Error";
     out(`replay cortex-warm-start: failed (${name}) stage=${stage}${codeFrames(e)}${causeCode(e)}`);
+    return 1;
+  } finally {
+    db.close();
+  }
+}
+
+/** A number for the report: four significant digits, or "na". */
+const fmt = (v: number | null | undefined): string =>
+  v === null || v === undefined || !Number.isFinite(v) ? "na" : Number(v.toPrecision(4)).toString(); // threshold-ok: significant digits printed
+
+/**
+ * D-1902: `--mode cortex-probe-history [--sessions N] [--dry-run]`. Scores the candidate measures
+ * (PROBE_ANGLE_IDS) back over the last N sessions as of each evening (snapshot world, point in time)
+ * and runs the strict promotion test once (learn/probeHistory.ts). A dry run reads only. A real run
+ * writes the probe rows, opens the probes on the window's first night and runs the weekly base step,
+ * which promotes a measure that passes. Output: angle ids, families and statistics; never a code.
+ */
+async function probeHistoryMain(
+  argv: readonly string[],
+  env: Record<string, string | undefined>,
+  deps: CliDeps,
+  out: (line: string) => void,
+  nowMs: () => number,
+): Promise<number> {
+  const dryRun = argv.includes("--dry-run");
+  // D-1902 `--all`: every untested measure the replay can compute, not only the mover-cause ones
+  const all = argv.includes("--all");
+  const ids = all ? allProbeAngleIds() : PROBE_ANGLE_IDS;
+  // D-1903 `--shadow-ids A,B`: measures that cannot be probed yet (needsData), scored and tested as
+  // evidence only; each is one more try in the BH family; never promoted, never written
+  const shadowText = flagOf(argv, "--shadow-ids");
+  const shadow = shadowText === null ? [] : shadowText.split(",").filter((x) => x !== "");
+  if (
+    shadow.some((id) => {
+      const a = angleById(id);
+      return a === undefined || a.kind !== "score" || a.compute === undefined || ids.includes(id);
+    })
+  ) {
+    out("replay: failed (bad argument)");
+    return 2;
+  }
+  const date = marketDate(new Date(nowMs()), MARKET_TZ);
+  const text = flagOf(argv, "--sessions");
+  const sessions = text === null ? PROBE_HISTORY_SESSIONS_DEFAULT : Number(text);
+  if (
+    !Number.isInteger(sessions) ||
+    sessions < WARM_SESSIONS_MIN ||
+    sessions > PROBE_HISTORY_SESSIONS_MAX ||
+    argv.includes("--sessions") !== (text !== null)
+  ) {
+    out("replay: failed (bad argument)");
+    return 2;
+  }
+  const url = env.TURSO_MAIN_URL;
+  const token = env.TURSO_MAIN_TOKEN;
+  if (!has(url) || (!has(token) && !url.startsWith("file:"))) {
+    out("replay: failed (database not configured)");
+    return 1;
+  }
+  const open = deps.openDb ?? ((u, t) => scriptDb({ url: u, token: t }));
+  let db = withReadRetry(open(url, has(token) ? token : undefined));
+  let stage = "setup";
+  const tag = `replay ${PROBE_HISTORY_MODE}${dryRun ? " (dry run)" : ""}`;
+  try {
+    const calendar = await loadCalendar(db, MARKET);
+    stage = "plan";
+    const plan = await planWarmStart(db, {
+      market: MARKET,
+      calendar,
+      sessions,
+      probeIds: ids,
+    });
+    if (plan.nights.length === 0) {
+      out(`${tag}: failed (no nights)`);
+      return 1;
+    }
+    if (deps.prepareSnapshot === undefined) {
+      out("replay: failed (no snapshot source)");
+      return 1;
+    }
+    const params = deps.params ?? (await loadAgentParams(db).catch(() => defaultAgentParams()));
+    stage = "snapshot";
+    const bytes = await deps.prepareSnapshot({
+      from: addYears(date, -(params.replay.eventBackfillYears + 1)),
+      to: date,
+      shorts: true,
+    });
+    stage = "compute";
+    db.close();
+    db = withReadRetry(open(url, has(token) ? token : undefined));
+    await ping(db, deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))));
+    const world = new SnapshotWorld(loadSnapshot(bytes), { params, tierSource: "bars" });
+    const tally = newCortexTally();
+    // D-1902: short interest and confirmed dividends the snapshot lacks (A-D6-01, A-D4-05): two years
+    // before the first night cover a 250-session short window and a 365-day dividend window
+    const extras = await loadProbeExtras(db, MARKET, addYears(plan.nights[0]!, -EXTRAS_YEARS));
+    // D-1903 `--dividends-dir <dir>[,<dir>]`: dividends from the Yahoo history files (adjclose factor or
+    // explicit events), merged over the database's confirmed actions (prod has none); one <CODE>.json per code
+    const divDir = flagOf(argv, "--dividends-dir");
+    if (divDir !== null) {
+      const derived = loadDerivedDividends(
+        divDir.split(","),
+        addYears(plan.nights[0]!, -EXTRAS_YEARS),
+      );
+      for (const [code, list] of derived.byCode) {
+        const have = extras.corpActions.get(code) ?? [];
+        const days = new Set(have.map((a) => a.exDate));
+        extras.corpActions.set(code, [...have, ...list.filter((a) => !days.has(a.exDate))]);
+      }
+      out(
+        `${tag}: derived_dividends files=${derived.files} rows=${derived.rows} codes=${derived.byCode.size} history_to=${derived.last ?? "none"}`,
+      );
+    }
+    out(
+      `${tag}: extras short_rows=${extras.shortRows} short_codes=${extras.shorts.size} dividend_rows=${extras.dividendRows} dividend_codes=${extras.corpActions.size}`,
+    );
+    const source = await snapshotFeatureSource({
+      db,
+      world,
+      params,
+      market: MARKET,
+      firstNight: plan.nights[0]!,
+      tally,
+      trial: true,
+      events: true,
+      extraShorts: extras.shorts,
+      extraCorpActions: extras.corpActions,
+    });
+    const cov = world.announcementCoverage();
+    out(
+      `${tag}: measures=${ids.length} announcements first=${cov.first ?? "none"} last=${cov.last ?? "none"} per_month=${[
+        ...cov.perMonth,
+      ]
+        .sort()
+        .map(([m, n]) => `${m}:${n}`)
+        .join(",")}`,
+    );
+    const r = await warmStart(db, {
+      market: MARKET,
+      calendar,
+      sessions,
+      now: new Date(nowMs()).toISOString(),
+      probeIds: [...ids, ...shadow],
+      dryRun: true,
+      source,
+      world: {
+        tiersOn: (d) => world.warmTiersOn(d),
+        closesOn: (d) => world.warmClosesOn(d),
+        barsOf: (codes, from, to) => world.warmBars(codes, from, to),
+        regimeBefore: (d) => world.warmRegimeBefore(d),
+      },
+    });
+    const rows = r.collected ?? [];
+    out(
+      `${tag}: nights_scored=${r.written} skipped_no_data=${r.skippedNoData} first=${r.firstD ?? "none"} last=${r.lastD ?? "none"} rows=${rows.length} ${warmDiagText(r.skipReasons, tally)}`,
+    );
+    if (r.firstD === null || r.lastD === null) {
+      out(`${tag}: failed (no scored nights)`);
+      return 1;
+    }
+    stage = "test";
+    const { bases, status, charged, openPairs } = await basesFor(db, MARKET, r.lastD);
+    // D-1902: an announcement-reading measure counts only from the second session of FULL announcement
+    // coverage (it reads D-1 and D); before that "no announcement" would be missing data, not a fact
+    const nights = evidenceByAngle(rows);
+    const covFrom =
+      cov.fullFrom === null ? null : (world.sessions.filter((s) => s >= cov.fullFrom!)[1] ?? null);
+    out(
+      `${tag}: announcement_full_coverage_from=${cov.fullFrom ?? "none"} event_measures_count_from=${covFrom ?? "none"}`,
+    );
+    for (const [id, list] of nights) {
+      if (!readsAnnouncements(id)) continue;
+      nights.set(id, covFrom === null ? [] : list.filter((n) => n.d >= covFrom));
+    }
+    const check = historicVerdicts({
+      openedD: r.firstD,
+      d: r.lastD,
+      calendar,
+      bases,
+      status,
+      nights,
+      charged,
+      ids,
+      alreadyCharged: openPairs,
+    });
+    for (const [family, base] of [...bases].sort()) {
+      out(`${tag}: base ${family} measures=${base.length}`);
+    }
+    // D-1902: the money side, once per measure: does its top tenth beat the liquid universe?
+    const excess = excessByAngle(
+      rows.filter((x) => !readsAnnouncements(x.angleId) || (covFrom !== null && x.d >= covFrom)),
+    );
+    for (const id of [...ids, ...shadow]) {
+      const x = excess.get(id);
+      if (x === undefined) continue;
+      out(
+        `${tag}: excess ${id} top1_bp=${fmt(x.top1Bp)} top20_bp=${fmt(x.top20Bp)} bottom20_bp=${fmt(x.bottom20Bp)} top20_hit=${fmt(x.top20Hit)}`,
+      );
+    }
+    for (const p of check.probes) {
+      const e = p.evidence;
+      out(
+        `${tag}: probe ${p.family} ${p.angleId} pass=${p.verdict.pass ? 1 : 0} failed=${p.verdict.failed.join(",") || "none"} blocks=${e.blockMeans.map(fmt).join("/")} nights=${e.nights} mean_ic1=${fmt(e.mean)} t=${fmt(e.t)} p=${fmt(e.p)} p_bh=${fmt(p.verdict.adjustedP)} mean_ic20=${fmt(e.mean20)} regimes=${e.regimes.map((g) => `${g.regime}:${g.nights}:${fmt(g.mean)}`).join(";")}`,
+      );
+    }
+    // D-1902: a measure a historic check promoted that fails the stricter test (money included)
+    const freshPairs = check.probes.filter(
+      (p) => !openPairs.has(`${p.family}|${p.angleId}`),
+    ).length;
+    const corrections = historicCorrections({
+      openedD: check.openedD,
+      d: check.d,
+      calendar,
+      promoted: await promotedMeasures(db, MARKET),
+      nights,
+      familySize: charged + freshPairs + shadow.length,
+    });
+    for (const s of shadowVerdicts({
+      openedD: check.openedD,
+      d: check.d,
+      calendar,
+      nights,
+      ids: shadow,
+      familySize: charged + freshPairs + shadow.length,
+    })) {
+      const e = s.evidence;
+      out(
+        `${tag}: shadow ${s.angleId} pass=${s.verdict.pass ? 1 : 0} failed=${s.verdict.failed.join(",") || "none"} blocks=${e.blockMeans.map(fmt).join("/")} nights=${e.nights} t=${fmt(e.t)} p_bh=${fmt(s.verdict.adjustedP)} top20_bp=${fmt(e.top20Mean === null ? null : e.top20Mean / 100)} top20_hit=${fmt(e.top20Hit)}`,
+      );
+    }
+    for (const c of corrections) {
+      const e = c.evidence;
+      out(
+        `${tag}: correction ${c.family} ${c.angleId} failed=${c.verdict.failed.join(",")} t=${fmt(e.t)} p_bh=${fmt(c.verdict.adjustedP)} top20_bp=${fmt(e.top20Mean === null ? null : e.top20Mean / 100)} top20_hit=${fmt(e.top20Hit)}`,
+      );
+    }
+    out(
+      `${tag}: sessions=${check.sessions} opened=${check.openedD} tested_to=${check.d} probes=${check.probes.length} bh_family=${charged + freshPairs} corrections=${corrections.length} promotions=${check.promotions.map((x) => `${x.family}:${x.angleId}`).join(",") || "none"}`,
+    );
+    if (dryRun) return 0;
+    stage = "apply";
+    const applied = await applyHistoricCheck(db, {
+      market: MARKET,
+      calendar,
+      check,
+      // the same coverage cut as the verdicts, so the weekly step sees exactly what was tested
+      rows: rows.filter(
+        (x) => !readsAnnouncements(x.angleId) || (covFrom !== null && x.d >= covFrom),
+      ),
+      nowMs: nowMs(),
+    });
+    const corrected = await applyCorrections(db, {
+      market: MARKET,
+      d: check.d,
+      calendar,
+      now: new Date(nowMs() + 3_000).toISOString(), // threshold-ok: after the weekly step's instants
+      corrections,
+    });
+    out(
+      `${tag}: corrected ${corrected.map((x) => `${x.family}:${x.angleId}:v${x.version}`).join(",") || "none"}`,
+    );
+    const changes = (applied.weekly?.families ?? [])
+      .filter((f) => f.change !== null)
+      .map(
+        (f) =>
+          `${f.family}:${f.change}${f.angleId === undefined ? "" : `:${f.angleId}`}:v${f.version}`,
+      );
+    out(
+      `${tag}: applied rows_inserted=${applied.rowsInserted} probes_opened=${applied.opened.length} base_changes=${changes.join(",") || "none"}`,
+    );
+    return 0;
+  } catch (e) {
+    const name = e instanceof Error ? e.name : "Error";
+    out(`${tag}: failed (${name}) stage=${stage}${codeFrames(e)}${causeCode(e)}`);
     return 1;
   } finally {
     db.close();

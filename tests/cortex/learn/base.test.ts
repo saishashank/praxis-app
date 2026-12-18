@@ -49,6 +49,8 @@ function series(seed: string, n: number, mu: number, sd = 0.08): EvidenceNight[]
       ic1: Math.max(-1, Math.min(1, ic1)),
       ic20: mu === 0 ? sd * normal(prng) : mu,
       regime: Math.floor(i / 40) % 2 === 0 ? "RISK-ON" : "NEUTRAL",
+      // D-1902: the top tenth's four-week excess, same sign as the signal (noise: none either way)
+      top20: mu === 0 ? 20_000 * normal(prng) : Math.sign(mu) * 20_000,
     };
   });
 }
@@ -154,6 +156,7 @@ describe("promotion: the Learning tier (two blocks, t > 3, BH q 0.05 over all pr
       ic1: 0.025 + (i % 2 === 0 ? 0.08 : -0.08),
       ic20: 0.025,
       regime: "X",
+      top20: 20_000,
     }));
     const alone = pass(marginal, 120, 1);
     expect(alone.pass).toBe(true);
