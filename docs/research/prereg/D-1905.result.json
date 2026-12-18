@@ -1,0 +1,332 @@
+{
+  "spec": "D-1905",
+  "specSha256": "8db23b5c4e305d084c9a36e6e13e2fa177d11e7f40c300e5a8f2a87c30482105",
+  "lookedAt": "2026-12-18T12:50:00Z",
+  "oneLook": "spent; never re-run on 2022-01-03..2026-05-19",
+  "placebo": {
+    "window": "2025-10-08..2026-05-19",
+    "random": {
+      "top_bp": -27.47,
+      "top_t": -1.2,
+      "ic_t": -1.057
+    },
+    "shuffle": {
+      "top_bp": 6.901,
+      "top_t": 0.7767,
+      "ic_t": -1.093
+    },
+    "passed": true
+  },
+  "sessions": 1105,
+  "passed": [],
+  "verdicts": [
+    {
+      "angleId": "A-D1-02",
+      "horizon": 20,
+      "nights": 1105,
+      "df": 54,
+      "meanIc": 0.059122230888076936,
+      "t": 3.17680975571303,
+      "p": 0.001231301748178093,
+      "adjustedP": 0.006156508740890465,
+      "eraIc": [
+        {
+          "label": "2022",
+          "nights": 251,
+          "mean": 0.07304015925078193
+        },
+        {
+          "label": "2023-24",
+          "nights": 506,
+          "mean": 0.062498518948151595
+        },
+        {
+          "label": "2025-26",
+          "nights": 348,
+          "mean": 0.04417452463107477
+        }
+      ],
+      "erasOk": true,
+      "moneyMean": -0.00888971521730928,
+      "moneyT": -3.571469904014204,
+      "moneyErasPositive": 0,
+      "moneyOk": false,
+      "meanTurnover": 0.6411440207603132,
+      "regimes": [
+        {
+          "regime": "NEUTRAL",
+          "nights": 370,
+          "t": 4.578895125991874
+        },
+        {
+          "regime": "RISK-OFF",
+          "nights": 155,
+          "t": 0.5483853051553857
+        },
+        {
+          "regime": "RISK-ON",
+          "nights": 549,
+          "t": 2.219483662338292
+        },
+        {
+          "regime": "SHOCK",
+          "nights": 31,
+          "t": -1.4925602502744872
+        }
+      ],
+      "regimeVeto": false,
+      "failed": [
+        "money"
+      ],
+      "pass": false
+    },
+    {
+      "angleId": "A-D4-08",
+      "horizon": 126,
+      "nights": 1105,
+      "df": 7,
+      "meanIc": 0.11523072697070813,
+      "t": 3.041223365340948,
+      "p": 0.00940722242221248,
+      "adjustedP": 0.0156787040370208,
+      "eraIc": [
+        {
+          "label": "2022",
+          "nights": 251,
+          "mean": 0.209803386997041
+        },
+        {
+          "label": "2023-24",
+          "nights": 506,
+          "mean": 0.11831438243566245
+        },
+        {
+          "label": "2025-26",
+          "nights": 348,
+          "mean": 0.04253513118945398
+        }
+      ],
+      "erasOk": true,
+      "moneyMean": 0.0016467594409735747,
+      "moneyT": 0.1437488892516327,
+      "moneyErasPositive": 2,
+      "moneyOk": false,
+      "meanTurnover": 0.3052179784738114,
+      "regimes": [
+        {
+          "regime": "NEUTRAL",
+          "nights": 370,
+          "t": 3.1431242251235956
+        },
+        {
+          "regime": "RISK-OFF",
+          "nights": 155,
+          "t": 10.953304958467557
+        },
+        {
+          "regime": "RISK-ON",
+          "nights": 549,
+          "t": 2.1945691912364023
+        },
+        {
+          "regime": "SHOCK",
+          "nights": 31,
+          "t": -4.317103774843842
+        }
+      ],
+      "regimeVeto": true,
+      "failed": [
+        "money",
+        "regime"
+      ],
+      "pass": false
+    },
+    {
+      "angleId": "A-D4-05",
+      "horizon": 60,
+      "nights": 1105,
+      "df": 17,
+      "meanIc": 0.07376694202220184,
+      "t": 2.9022168870827056,
+      "p": 0.004957936612974279,
+      "adjustedP": 0.012394841532435696,
+      "eraIc": [
+        {
+          "label": "2022",
+          "nights": 251,
+          "mean": 0.16487031640680241
+        },
+        {
+          "label": "2023-24",
+          "nights": 506,
+          "mean": 0.04617480935292247
+        },
+        {
+          "label": "2025-26",
+          "nights": 348,
+          "mean": 0.048176919493812684
+        }
+      ],
+      "erasOk": true,
+      "moneyMean": 0.0014098917233871938,
+      "moneyT": 0.21267821262212858,
+      "moneyErasPositive": 1,
+      "moneyOk": false,
+      "meanTurnover": 0.3128642445403456,
+      "regimes": [
+        {
+          "regime": "NEUTRAL",
+          "nights": 370,
+          "t": 4.985033124325337
+        },
+        {
+          "regime": "RISK-OFF",
+          "nights": 155,
+          "t": 4.040611233028166
+        },
+        {
+          "regime": "RISK-ON",
+          "nights": 549,
+          "t": 0.9036866641225509
+        },
+        {
+          "regime": "SHOCK",
+          "nights": 31,
+          "t": 0.08550211912516958
+        }
+      ],
+      "regimeVeto": false,
+      "failed": [
+        "t",
+        "money"
+      ],
+      "pass": false
+    },
+    {
+      "angleId": "A-D5-03",
+      "horizon": 21,
+      "nights": 1105,
+      "df": 51,
+      "meanIc": -0.010228601925215202,
+      "t": -0.5689184887325892,
+      "p": 0.7140457490320873,
+      "adjustedP": 0.7140457490320873,
+      "eraIc": [
+        {
+          "label": "2022",
+          "nights": 251,
+          "mean": -0.019894212492102648
+        },
+        {
+          "label": "2023-24",
+          "nights": 506,
+          "mean": -0.04707316178611996
+        },
+        {
+          "label": "2025-26",
+          "nights": 348,
+          "mean": 0.05031569560899901
+        }
+      ],
+      "erasOk": false,
+      "moneyMean": -0.006348141484588404,
+      "moneyT": -1.5781504943330467,
+      "moneyErasPositive": 1,
+      "moneyOk": false,
+      "meanTurnover": 0.5407185196918504,
+      "regimes": [
+        {
+          "regime": "NEUTRAL",
+          "nights": 370,
+          "t": -0.6777311013588782
+        },
+        {
+          "regime": "RISK-OFF",
+          "nights": 155,
+          "t": 0.2239681092753651
+        },
+        {
+          "regime": "RISK-ON",
+          "nights": 549,
+          "t": -0.2179819212848843
+        },
+        {
+          "regime": "SHOCK",
+          "nights": 31,
+          "t": -1.7014470620234123
+        }
+      ],
+      "regimeVeto": false,
+      "failed": [
+        "t",
+        "bh",
+        "eras",
+        "money"
+      ],
+      "pass": false
+    },
+    {
+      "angleId": "A-D5-04",
+      "horizon": 21,
+      "nights": 1105,
+      "df": 51,
+      "meanIc": -0.003278897307664223,
+      "t": -0.18103979742646048,
+      "p": 0.5714730522565263,
+      "adjustedP": 0.7140457490320873,
+      "eraIc": [
+        {
+          "label": "2022",
+          "nights": 251,
+          "mean": -0.004227492337396774
+        },
+        {
+          "label": "2023-24",
+          "nights": 506,
+          "mean": -0.03719013697884664
+        },
+        {
+          "label": "2025-26",
+          "nights": 348,
+          "mean": 0.046713012537396625
+        }
+      ],
+      "erasOk": false,
+      "moneyMean": 0.0004378753616561797,
+      "moneyT": 0.12683414520883585,
+      "moneyErasPositive": 1,
+      "moneyOk": false,
+      "meanTurnover": 0.2090944825020877,
+      "regimes": [
+        {
+          "regime": "NEUTRAL",
+          "nights": 370,
+          "t": -0.217299185430547
+        },
+        {
+          "regime": "RISK-OFF",
+          "nights": 155,
+          "t": 0.24759638857664154
+        },
+        {
+          "regime": "RISK-ON",
+          "nights": 549,
+          "t": -0.046073563253896825
+        },
+        {
+          "regime": "SHOCK",
+          "nights": 31,
+          "t": -1.5957989440814975
+        }
+      ],
+      "regimeVeto": false,
+      "failed": [
+        "t",
+        "bh",
+        "eras",
+        "money"
+      ],
+      "pass": false
+    }
+  ]
+}
