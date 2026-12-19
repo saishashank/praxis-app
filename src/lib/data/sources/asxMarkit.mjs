@@ -14,6 +14,9 @@
 export const MARKIT_BASE = "https://asx.api.markitdigital.com/asx-research/1.0";
 export const marketFeedUrl = (page, perPage) =>
   `${MARKIT_BASE}/markets/announcements?page=${page}&itemsPerPage=${perPage}`;
+/** D-1911: the market list restricted to price-sensitive announcements (its own 100-page cap, the probe's m01). */
+export const marketFeedPsUrl = (page, perPage) =>
+  `${marketFeedUrl(page, perPage)}&priceSensitiveOnly=true`;
 export const companyFeedUrl = (code) =>
   `${MARKIT_BASE}/companies/${encodeURIComponent(code)}/announcements`;
 

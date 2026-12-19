@@ -69,6 +69,7 @@ export const NOT_CONFIG = new Set([
   "HISTORY_FLAG", // asx-fetch.yml: the --history switch of a dispatch (D-194), not configuration
   "DEEP_FLAG", // asx-fetch.yml: the --deep-since switch of a dispatch (D-1904), not configuration
   "CDEEP_FLAG", // asx-fetch.yml: the --company-deep-since switch of a dispatch (D-1909), not configuration
+  "PSDEEP_FLAG", // asx-fetch.yml: the --deep-since + --deep-filter price_sensitive switch of a dispatch (D-1911), not configuration
   "DATES", // diagnose-signals.yml: the sessions input of a read-only dispatch, not configuration
   "SCENARIO", // diagnose-signals.yml: the optional named read-only scenario of a dispatch (D-1791), not configuration
   "ASX_FETCH_BUDGET_MS", // scripts/asx/fetch.mjs: optional run-budget override (D-1789), not configuration

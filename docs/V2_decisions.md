@@ -1397,3 +1397,4 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1908 | (Build, Sat 19 Dec 2026, part 2: SL.52h shadow and its pre-registered trial.) SL.52h keeps SL.v1's universe, trend filters, stop and top-fifth cut and ranks... |
 | D-1909 | (Build, Sat 19 Dec 2026, following D-1904.) The market-wide announcement list ends after 100 pages (page 101 is empty), so D-1904's deep run reached only bac... |
 | D-1910 | (Build, Sat 19 Dec 2026, panel round 5, five Opus agents agreed.) No known route reaches announcements from January to 25 Nov 2026: the market list ends afte... |
+| D-1911 | (Build, Sat 19 Dec 2026, after the D-1910 probe, which PASSED.) The probe (run 50451091279, Sat 19 Dec 2026) found that markets/announcements?page=99&itemsPe... |

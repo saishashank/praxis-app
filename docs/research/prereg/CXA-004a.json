@@ -1,0 +1,38 @@
+{
+  "item": "CXA-004a",
+  "amends": "CXA-004",
+  "decision": "D-1911",
+  "dated": "2026-12-19",
+  "summary": "Amendment fixed before any back-filled row exists and before any count is seen. It changes only which sessions count toward the CXA-004 counter and what the holdout may contain. Nothing else of CXA-004 changes.",
+  "full_coverage_from": "2026-11-25",
+  "marker_job": "asx-ps-backfill",
+  "marker_key": "asx-ps-backfill:<market>:<coveredFrom>",
+  "coverage_kinds": {
+    "full": "a session on or after 2026-11-25: every archived item with a timing class counts, as in CXA-004",
+    "ps_only": "a session before 2026-11-25 and on or after the coveredFrom of an asx-ps-backfill success marker: only price-sensitive archived items count and are read"
+  },
+  "counter_rule": "Sessions before 2026-11-25 count toward the CXA-004 counter only if they are on or after the coveredFrom recorded by an asx-ps-backfill success marker, and only from price-sensitive items (coverage_kind ps_only). Sessions from 2026-11-25 are coverage_kind full. With no marker the counter is exactly as in CXA-004 (forward only).",
+  "development_rule": "Development (the first 70 % of the sessions, fixing only each angle's sign) may include ps_only sessions; within them only price-sensitive items are read.",
+  "holdout_rule": "The holdout (the last 30 % of the sessions, the one test) must consist only of full sessions. If any ps_only session falls in the holdout, the look is INCONCLUSIVE (holdout not full coverage) and is not spent.",
+  "audit_gates": {
+    "contiguity": "over the walked pages of the price-sensitive list, items are in non-increasing date order across page boundaries (each page's oldest is at or after the next page's newest), with no duplicate documentKey across pages other than at a boundary instant",
+    "overlap_share": 0.95,
+    "overlap_window": "for the items dated 2026-11-25 to 2026-12-19, at least 95 % already exist in announcement with the same ann_id, price_sensitive = 1 and a published_at within 1 minute",
+    "price_sensitive_flag": "only items with priceSensitive true are stored from the back-fill files; any item the filter let through without the flag is dropped and counted",
+    "failure": "if contiguity is false or the overlap audit fails, nothing from the back-fill files is stored and no marker is written"
+  },
+  "replaces_d1910_gates": [
+    "full coverage from 2026-01-05: the route cannot reach January",
+    "each month within +/-30 % of the forward median: August is reporting season, a monthly count band would reject real data; contiguity of the paged list is the structural completeness check instead",
+    "95 % of the 2026 traded codes: a price-sensitive-only fill cannot cover every code"
+  ],
+  "replacement_decided": "before any back-filled row exists or any count is seen",
+  "unchanged_from_cxa_004": {
+    "floor_sessions": 252,
+    "development_share": 0.7,
+    "statistic": "Spearman rank IC of the angle value and the outcome, sign from development, mean over the holdout",
+    "multiplicity": "Benjamini-Hochberg across the angles that reached a statistic, q = 0.10",
+    "outcome": "20-session market-adjusted return",
+    "labels": "the labels rule (labelled holdout announcements at least 70 %)"
+  }
+}

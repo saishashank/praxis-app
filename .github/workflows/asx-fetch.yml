@@ -25,6 +25,11 @@ on:
         type: string
         required: false
         default: ""
+      ps_backfill_since:
+        description: "D-1911 one-off back-fill: page the PRICE-SENSITIVE market list back to this date (YYYY-MM-DD), capped at page 99, audited for contiguity before anything is stored; replaces deep_since for this run; empty = off"
+        type: string
+        required: false
+        default: ""
       company_deep_since:
         description: "D-1909 one-off back-fill: page each company's own list back to this date (YYYY-MM-DD), resumable across runs; empty = off"
         type: string
@@ -107,12 +112,14 @@ jobs:
       # with the Owner's acceptance, to Wikidata) and writes the files on the runner.
       - name: Fetch from the ASX (no secrets)
         if: inputs.ann_probe != true
-        run: node scripts/asx/fetch.mjs --out-dir asx --state asx/state.json $HISTORY_FLAG $DEEP_FLAG $CDEEP_FLAG
+        run: node scripts/asx/fetch.mjs --out-dir asx --state asx/state.json $HISTORY_FLAG $DEEP_FLAG $PSDEEP_FLAG $CDEEP_FLAG
         env:
           HISTORY_FLAG: ${{ inputs.history && '--history' || '' }}
           # D-1904: the date is checked by the script (YYYY-MM-DD only); passed through env, never
           # interpolated into the shell line
           DEEP_FLAG: ${{ inputs.deep_since != '' && format('--deep-since {0}', inputs.deep_since) || '' }}
+          # D-1911: same shape as DEEP_FLAG; the script validates the date and the filter (the flag pair is fixed text)
+          PSDEEP_FLAG: ${{ inputs.ps_backfill_since != '' && format('--deep-since {0} --deep-filter price_sensitive', inputs.ps_backfill_since) || '' }}
           # D-1909: same shape as DEEP_FLAG; the script validates the date
           CDEEP_FLAG: ${{ inputs.company_deep_since != '' && format('--company-deep-since {0}', inputs.company_deep_since) || '' }}
           ASX_USER_AGENT: ${{ vars.ASX_USER_AGENT }}

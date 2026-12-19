@@ -7,6 +7,10 @@
 //   deep-NNN.json  with --deep-since YYYY-MM-DD (D-1904): the market-wide list paged back past the
 //                  48 h window until its oldest item is before that date (a one-off back-fill of the
 //                  announcement history; metadata only, the original publish time kept)
+//   psdeep-NNN.json with --deep-since AND --deep-filter price_sensitive (D-1911): the same walk with
+//                  `&priceSensitiveOnly=true` on every page (the 100-page cap is per query, so the filtered
+//                  list reaches further back); replaces the plain deep walk; stops at page 99 (cap) and on
+//                  the first 403, 429 or non-JSON body; writes psdeep-meta.json (contiguity audit, coveredFrom)
 //   cdeep-NNN.json with --company-deep-since YYYY-MM-DD (D-1909): each company's OWN announcement
 //                  list paged back to that date (the market list ends after ~3.5 weeks), resumable
 //                  across runs through state.companyDeepDone; the walk aborts early when the endpoint
@@ -27,7 +31,7 @@
 // (Retry-After, capped at MAX_RETRY_AFTER_MS, else doubled) and the history loop stops when the run
 // budget (ASX_FETCH_BUDGET_MS, default 8 minutes) is spent; the codes left over wait for the next run.
 // A parse failure records the SHA-256 of the body, never the body.
-//   node scripts/asx/fetch.mjs --out-dir <dir> [--history] [--deep-since YYYY-MM-DD]
+//   node scripts/asx/fetch.mjs --out-dir <dir> [--history] [--deep-since YYYY-MM-DD [--deep-filter price_sensitive]]
 //     [--company-deep-since YYYY-MM-DD] [--state <state.json>]
 //   node scripts/asx/fetch.mjs --ann-probe --out-dir <dir>
 // state.json (written by the store step's `--write-state`, read-only): { delisted: string[],
@@ -40,8 +44,10 @@ import {
   MARKIT_BASE,
   companyFeedPageUrl,
   companyFeedUrl,
+  marketFeedPsUrl,
   marketFeedUrl,
 } from "../../src/lib/data/sources/asxMarkit.mjs";
+import { sydneyDate } from "../../src/lib/data/pipeline/rules.mjs";
 import { convert } from "../data/universe-from-wikidata.mjs";
 
 export const COMPANIES_URL = "https://www.asx.com.au/asx/research/ASXListedCompanies.csv";
@@ -243,6 +249,100 @@ export async function runAnnProbe(o = {}) {
   return { probe, lines };
 }
 
+// D-1911: the price-sensitive back-fill. The market list stops after page 99 (a 100-page cap per query); the
+// priceSensitiveOnly query is a different query, so its own 100 pages reach further back.
+/** At least 3 s between deep requests of the price-sensitive walk (the probe's gap). */
+export const PS_DEEP_GAP_MS = PROBE_GAP_MS; // threshold-ok: D-1911, same politeness as the probe
+/** The last page asked: the per-query cap. */
+export const PS_DEEP_LAST_PAGE = 99; // threshold-ok: D-1910 probe, the cap is page 99
+/** At most this many deep requests in one run. */
+export const PS_DEEP_MAX_REQUESTS = 100; // threshold-ok: D-1911, pages 0..99
+/** The Sydney calendar date (YYYY-MM-DD) of an instant; null when it is not a date. */
+export function sydneyDateOf(ms) {
+  return Number.isFinite(ms) ? sydneyDate(ms) : null;
+}
+
+/**
+ * D-1911: the first Sydney trading date strictly after the Sydney date of the oldest walked item (the oldest
+ * day is partial and is dropped). The fetch step has no calendar, so a trading date is a weekday; a public
+ * holiday has no session, which leaves the date harmlessly early. Null when there is no oldest item.
+ */
+export function coveredFromOf(oldestIso) {
+  const ms = Date.parse(oldestIso ?? "");
+  const d = sydneyDateOf(ms);
+  if (d === null) return null;
+  const day = new Date(`${d}T00:00:00Z`);
+  do day.setUTCDate(day.getUTCDate() + 1);
+  while (day.getUTCDay() === 0 || day.getUTCDay() === 6);
+  return day.toISOString().slice(0, 10);
+}
+
+/**
+ * D-1911 contiguity audit of the walked pages (newest page first), pure. Over the pages: each page's oldest
+ * item is at or after the next page's newest (non-increasing date across page boundaries), and no documentKey
+ * repeats across pages except at a boundary instant (the oldest instant of one page equal to the newest of
+ * the next). `firstGap` names the first failure; `coveredFrom` is null when nothing was walked.
+ * @param {{ date?: string, documentKey?: string }[][]} pages
+ * @returns {{ contiguous: boolean, firstGap: null | { page: number, reason: string }, pages: number,
+ *   items: number, oldest: string | null, newest: string | null, coveredFrom: string | null }}
+ */
+export function contiguityAudit(pages) {
+  const spans = [];
+  let items = 0;
+  let oldest = Number.POSITIVE_INFINITY;
+  let newest = Number.NEGATIVE_INFINITY;
+  for (const list of pages) {
+    const times = list.map((x) => Date.parse(x?.date ?? "")).filter((t) => Number.isFinite(t));
+    items += list.length;
+    if (times.length === 0) {
+      spans.push(null);
+      continue;
+    }
+    const lo = Math.min(...times);
+    const hi = Math.max(...times);
+    spans.push({ lo, hi });
+    oldest = Math.min(oldest, lo);
+    newest = Math.max(newest, hi);
+  }
+  let firstGap = null;
+  const gap = (page, reason) => {
+    if (firstGap === null) firstGap = { page, reason };
+  };
+  const firstSeen = new Map(); // documentKey -> page index of its first sighting
+  pages.forEach((list, i) => {
+    if (spans[i] === null) {
+      gap(i, "no_dates");
+      return;
+    }
+    const next = spans[i + 1];
+    if (next !== undefined && next !== null && spans[i].lo < next.hi) gap(i, "order");
+    for (const x of list) {
+      const key = x?.documentKey;
+      if (typeof key !== "string") continue;
+      const at = firstSeen.get(key);
+      if (at === undefined) {
+        firstSeen.set(key, i);
+        continue;
+      }
+      if (at === i) continue; // a repeat inside one page is not a paging fault
+      const t = Date.parse(x?.date ?? "");
+      const boundary =
+        at === i - 1 && spans[at] !== null && t === spans[at].lo && t === spans[i].hi;
+      if (!boundary) gap(i, "duplicate");
+    }
+  });
+  const have = Number.isFinite(oldest);
+  return {
+    contiguous: firstGap === null,
+    firstGap,
+    pages: pages.length,
+    items,
+    oldest: have ? new Date(oldest).toISOString() : null,
+    newest: have ? new Date(newest).toISOString() : null,
+    coveredFrom: have ? coveredFromOf(new Date(oldest).toISOString()) : null,
+  };
+}
+
 /** Codes of the listed-companies CSV (header rows skipped). */
 export function codesOf(csv) {
   const out = [];
@@ -281,6 +381,8 @@ export async function fetchAll(o) {
     deepPages: 0,
     deepOldest: null,
     deepStop: "off",
+    deepNewest: null,
+    blocked: false,
     cdeepItems: 0,
     cdeepWalked: 0,
     cdeepDone: [],
@@ -295,8 +397,8 @@ export async function fetchAll(o) {
     stats.causes[cause] += 1;
     if (cause !== "ok") stats.failed += 1;
   };
-  const call = async (url, accept) => {
-    if (stats.requests > 0) await wait(gap);
+  const call = async (url, accept, minGap = 0) => {
+    if (stats.requests > 0) await wait(Math.max(gap, minGap));
     stats.requests += 1;
     const r = await get(url, ua, o.fetchImpl, accept);
     if (r.cause === "rate_limited") gap = r.retryAfter ?? Math.min(gap * 2, MAX_GAP_MS);
@@ -342,7 +444,96 @@ export async function fetchAll(o) {
   // D-1904: the deep back-fill pages on past the 48 h window. It stops at the first of: an item older
   // than deepSince (reached), an empty page (end of the list), a page with nothing new (the source does
   // not page that far), a failed request, or the run budget.
-  if (typeof o.deepSince === "number" && Number.isFinite(o.deepSince)) {
+  let psMeta = null;
+  if (
+    typeof o.deepSince === "number" &&
+    Number.isFinite(o.deepSince) &&
+    o.deepFilter === "price_sensitive"
+  ) {
+    // D-1911: the price-sensitive walk REPLACES the plain deep walk. Same stop rules as D-1904 (reached, end,
+    // no_paging, a failed request, the budget) plus: page 99 inclusive is the cap, the first 403, 429 or a body
+    // that is not the expected JSON (a challenge page) aborts the walk and the run (no request after it), at
+    // least PS_DEEP_GAP_MS between requests, at most PS_DEEP_MAX_REQUESTS requests.
+    const pages = [];
+    const seen = new Set();
+    const all = [];
+    const deepBudget = o.budgetMs ?? DEEP_BUDGET_MS;
+    stats.deepStop = "cap";
+    for (
+      let page = 0;
+      page <= PS_DEEP_LAST_PAGE && stats.deepPages < PS_DEEP_MAX_REQUESTS;
+      page += 1
+    ) {
+      if (clock() - startedAt >= deepBudget) {
+        stats.deepStop = "budget";
+        break;
+      }
+      const r = await call(marketFeedPsUrl(page, PER_PAGE), undefined, PS_DEEP_GAP_MS);
+      stats.deepPages += 1;
+      if (r.status === 403 || r.status === 429) {
+        note(r.cause);
+        stats.deepStop = String(r.status);
+        stats.blocked = true;
+        break;
+      }
+      if (r.body === null) {
+        note(r.cause);
+        stats.deepStop = r.cause;
+        break;
+      }
+      const list = json(r, "psdeep", (j) => {
+        const l = j?.data?.items;
+        if (!Array.isArray(l)) throw new Error("shape");
+        return l;
+      });
+      if (list === undefined) {
+        stats.deepStop = "non_json";
+        stats.blocked = true;
+        break;
+      }
+      note("ok");
+      if (list.length === 0) {
+        stats.deepStop = "end";
+        break;
+      }
+      const fresh = list.filter(
+        (x) => typeof x?.documentKey === "string" && !seen.has(x.documentKey),
+      );
+      pages.push(list);
+      for (const x of fresh) seen.add(x.documentKey);
+      all.push(...fresh);
+      if (page > 0 && fresh.length === 0) {
+        stats.deepStop = "no_paging";
+        break;
+      }
+      const oldest = Date.parse(list[list.length - 1]?.date ?? "");
+      if (!(oldest >= o.deepSince)) {
+        stats.deepStop = "reached";
+        break;
+      }
+    }
+    const audit = contiguityAudit(pages);
+    stats.deepItems = all.length;
+    stats.deepOldest = audit.oldest;
+    stats.deepNewest = audit.newest;
+    psMeta = {
+      filter: "price_sensitive",
+      stop: stats.deepStop,
+      pages: audit.pages,
+      items: all.length,
+      oldest: audit.oldest,
+      newest: audit.newest,
+      contiguous: audit.contiguous,
+      firstGap: audit.firstGap,
+      coveredFrom: audit.coveredFrom,
+    };
+    files["psdeep-meta.json"] = JSON.stringify(psMeta);
+    for (let i = 0; i * HISTORY_CHUNK < all.length; i++) {
+      files[`psdeep-${String(i + 1).padStart(3, "0")}.json`] = JSON.stringify({
+        data: { items: all.slice(i * HISTORY_CHUNK, (i + 1) * HISTORY_CHUNK) },
+      });
+    }
+  } else if (typeof o.deepSince === "number" && Number.isFinite(o.deepSince)) {
     const deep = [];
     // progress is judged against the deep walk's own pages (it re-reads the feed's first pages);
     // items the 48 h feed already holds are left out of the deep files
@@ -402,9 +593,10 @@ export async function fetchAll(o) {
     }
   }
 
-  const c = await call(COMPANIES_URL);
+  // D-1911: after a block signal (403, 429, a challenge body) in the price-sensitive walk nothing more is asked.
+  const c = stats.blocked ? { cause: null, body: null } : await call(COMPANIES_URL);
   stats.companiesCause = c.cause;
-  note(c.cause);
+  if (c.cause !== null) note(c.cause);
   const csv = c.body;
   if (csv !== null) {
     files["companies.csv"] = csv;
@@ -412,7 +604,11 @@ export async function fetchAll(o) {
   }
 
   // DAT-252 (D-1791): the third failed run in a row, and only when the Owner enabled the register row.
-  if (csv === null && (state.consecutiveFailures ?? 0) + 1 >= FALLBACK_AFTER_RUNS) {
+  if (
+    !stats.blocked &&
+    csv === null &&
+    (state.consecutiveFailures ?? 0) + 1 >= FALLBACK_AFTER_RUNS
+  ) {
     if (state.wikidataEnabled === true) {
       const w = await call(WIKIDATA_URL, "application/sparql-results+json");
       stats.fallback = "requested";
@@ -435,7 +631,7 @@ export async function fetchAll(o) {
     } else stats.fallback = "disabled";
   }
 
-  if (o.history && csv !== null) {
+  if (o.history && csv !== null && !stats.blocked) {
     const hist = [];
     const all = codesOf(csv);
     const codes = all.filter((x) => !skip.has(x));
@@ -485,7 +681,11 @@ export async function fetchAll(o) {
   // on page 0, the endpoint ignores itemsPerPage: the size becomes the largest page 0 seen and a page
   // shorter than that ends a code. Five failing codes in a row stop the walk too (a block). Items carry
   // `symbol: code`, as history does.
-  if (typeof o.companyDeepSince === "number" && Number.isFinite(o.companyDeepSince)) {
+  if (
+    typeof o.companyDeepSince === "number" &&
+    Number.isFinite(o.companyDeepSince) &&
+    !stats.blocked
+  ) {
     const doneBefore = new Set(state.companyDeepDone ?? []);
     const codes =
       csv === null ? [] : codesOf(csv).filter((x) => !skip.has(x) && !doneBefore.has(x));
@@ -634,7 +834,7 @@ export async function fetchAll(o) {
         }
       : {}),
   });
-  return { files, stats };
+  return { files, stats, psMeta };
 }
 
 function readState(file) {
@@ -679,11 +879,25 @@ export async function main(argv, deps = {}) {
     );
     return 2;
   }
+  if (argv.filter((x) => x === "--deep-since").length > 1) {
+    // D-1911: deep_since and ps_backfill_since together name two walks; the run asks for one
+    console.log(
+      "asx-fetch: failed (--deep-since given twice: use deep_since or ps_backfill_since)",
+    );
+    return 2;
+  }
   const ds = argv.indexOf("--deep-since");
   const deepText = ds >= 0 ? (argv[ds + 1] ?? "") : null;
   const deepSince = deepText === null ? undefined : Date.parse(`${deepText}T00:00:00Z`);
   if (deepText !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(deepText) || !Number.isFinite(deepSince))) {
     console.log("asx-fetch: failed (bad --deep-since)");
+    return 2;
+  }
+  // D-1911: the only filter is price_sensitive, and only with --deep-since
+  const df = argv.indexOf("--deep-filter");
+  const deepFilter = df >= 0 ? (argv[df + 1] ?? "") : undefined;
+  if (deepFilter !== undefined && (deepFilter !== "price_sensitive" || deepText === null)) {
+    console.log("asx-fetch: failed (--deep-filter price_sensitive needs --deep-since)");
     return 2;
   }
   const cs = argv.indexOf("--company-deep-since");
@@ -698,13 +912,14 @@ export async function main(argv, deps = {}) {
   }
   const s = argv.indexOf("--state");
   const budget = Number(process.env.ASX_FETCH_BUDGET_MS);
-  const { files, stats } = await fetchAll({
+  const { files, stats, psMeta } = await fetchAll({
     nowMs: Date.now(),
     history: argv.includes("--history"),
     ua: process.env.ASX_USER_AGENT,
     state: readState(s >= 0 ? argv[s + 1] : undefined),
     budgetMs: Number.isFinite(budget) && budget > 0 ? budget : undefined,
     deepSince,
+    deepFilter,
     companyDeepSince,
     fetchImpl: deps.fetchImpl,
     sleep: deps.sleep,
@@ -726,6 +941,14 @@ export async function main(argv, deps = {}) {
         ? ""
         : ` cdeep_items=${stats.cdeepItems} cdeep_codes=${stats.cdeepWalked} cdeep_left=${stats.cdeepLeft} cdeep_oldest=${stats.cdeepOldest ?? "none"} cdeep_stop=${stats.cdeepStop} cdeep_page_size=${stats.cdeepPageSize}`),
   );
+  if (psMeta !== null) {
+    console.log(
+      `asx-psdeep: stop=${psMeta.stop} pages=${psMeta.pages} items=${psMeta.items} oldest=${psMeta.oldest ?? "none"} newest=${psMeta.newest ?? "none"}`,
+    );
+    console.log(
+      `asx-psdeep: contiguous=${psMeta.contiguous} covered_from=${psMeta.coveredFrom ?? "none"} first_gap=${psMeta.firstGap === null ? "none" : `page${psMeta.firstGap.page}:${psMeta.firstGap.reason}`}`,
+    );
+  }
   if (stats.cdeepStop === "no_paging") {
     console.log(
       `asx-fetch: PROBE RESULT the company endpoint does not page (no_paging); company deep walk aborted`,

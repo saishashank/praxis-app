@@ -30,6 +30,7 @@ import {
   type PanelReader,
 } from "../lineages/annAngles";
 import { preregister, takeLook, type LookComputed } from "../registry";
+import { countedSessions, loadCoverage } from "../annCoverage";
 import { diskIo, type LedgerIo } from "./lookSync";
 
 const MAX_HOPS = 4000; // threshold-ok: a bound on the session list read (about sixteen years of sessions)
@@ -37,12 +38,17 @@ const RATE_SESSIONS = 60; // threshold-ok: D-1623 the trailing 60-session rate
 const CLOSED_AHEAD = 400; // threshold-ok: a bound on the holiday rows read for the projection
 const LOG_MAX = 500; // threshold-ok: an app_log line is cut at 500 characters
 
-/** Reads the panel of every key for the sessions of a look (built only after the floor is met); not wired until a source exists. */
+/**
+ * Reads the panel of every key for the sessions of a look (built only after the floor is met); not wired until a source exists.
+ * CXA-004a: `psOnly` names the sessions of coverage_kind ps_only (development only); in those a loader reads price-sensitive
+ * announcements only. Absent or empty: every session is read as before.
+ */
 export type PanelLoader = (
   db: Client,
   market: string,
   sessions: readonly string[],
   keys: readonly string[],
+  psOnly?: ReadonlySet<string>,
 ) => Promise<PanelReader>;
 
 /** Labelled and total announcements of the holdout sessions (counts only). */
@@ -64,6 +70,8 @@ export type AnnOutcome = {
   readonly status: "collecting" | "met" | "looked" | "blocked";
   readonly projectedD: string | null;
   readonly looked: number;
+  /** CXA-004a: set when the holdout held a ps_only session, so the look was INCONCLUSIVE and left unspent. */
+  readonly holdoutNotFull?: true;
 };
 
 const str = (v: unknown): string => String(v);
@@ -121,6 +129,7 @@ async function projection(
   d: string,
   n: number,
   target: number,
+  notBefore: string | null,
 ): Promise<string | null> {
   // rows-ok: the market's last 60 sessions up to the night, LIMIT 60
   const cal = await db.execute({
@@ -133,17 +142,20 @@ async function projection(
   if (days.length < 2) return null;
   const cutoff = days[days.length - 1]!;
   // rows-ok: primary key range (market, lineage, d) descending, LIMIT 1: the meter row at or before the cutoff
+  // CXA-004a: a rate is read only from meter rows written after the back-fill marker (the recount step is not a rate)
+  const since = notBefore === null ? "" : " AND created_at >= ?";
+  const sinceArgs = notBefore === null ? [] : [notBefore];
   let base = await db.execute({
     sql:
-      "SELECT d, n FROM research_meter WHERE market = ? AND lineage = ? AND d <= ? AND d < ? " +
-      "ORDER BY d DESC LIMIT 1",
-    args: [market, ANN_METER_LINEAGE, cutoff, d],
+      "SELECT d, n FROM research_meter WHERE market = ? AND lineage = ? AND d <= ? AND d < ?" +
+      `${since} ORDER BY d DESC LIMIT 1`,
+    args: [market, ANN_METER_LINEAGE, cutoff, d, ...sinceArgs],
   });
   if (base.rows.length === 0) {
     // rows-ok: primary key range (market, lineage, d) ascending, LIMIT 1: the first meter row
     base = await db.execute({
-      sql: "SELECT d, n FROM research_meter WHERE market = ? AND lineage = ? AND d < ? ORDER BY d LIMIT 1",
-      args: [market, ANN_METER_LINEAGE, d],
+      sql: `SELECT d, n FROM research_meter WHERE market = ? AND lineage = ? AND d < ?${since} ORDER BY d LIMIT 1`,
+      args: [market, ANN_METER_LINEAGE, d, ...sinceArgs],
     });
   }
   const b = base.rows[0];
@@ -175,7 +187,8 @@ function computeOf(
     f: Extract<FamilyResult, { status: "looked" }>,
   ) => Record<string, number | string | null>,
 ): LookComputed {
-  if (f.status === "below_sample") return { status: "below_sample", reason: f.reason };
+  if (f.status === "below_sample" || f.status === "holdout_not_full")
+    return { status: "below_sample", reason: f.reason };
   if (r === undefined) return { status: "below_sample", reason: "the key was not read" };
   return {
     verdict: r.verdict,
@@ -190,7 +203,8 @@ function computeOf(
  * INCONCLUSIVE; aggregates only. Shared with the automatic label evaluation (M3), which takes this look later when coverage was short.
  */
 export function labelsComputed(lf: FamilyResult): LookComputed {
-  if (lf.status === "below_sample") return { status: "below_sample", reason: lf.reason };
+  if (lf.status === "below_sample" || lf.status === "holdout_not_full")
+    return { status: "below_sample", reason: lf.reason };
   const stats: Record<string, number | string | null> = {
     sessions: lf.sessions,
     holdSessions: lf.holdSessions,
@@ -236,22 +250,30 @@ export async function runAnnCalibration(
   }
 
   // 2. Count the sessions from their dates: the last meter row before tonight, then the sessions after it (D-1641).
+  // CXA-004a (D-1911): with a back-fill marker the coverage rule applies. A meter row written BEFORE the marker was
+  // counted without the back-filled sessions, so on that one night the count starts again from the beginning (a
+  // bounded walk of one keyed hop per session, at most MAX_HOPS) and the new row, written after the marker, is the
+  // base of every later night. With no marker nothing changes.
+  const coverage = await loadCoverage(db, o.market, io);
   // rows-ok: primary key range (market, lineage, d) descending, LIMIT 1
   const prev = await db.execute({
-    sql: "SELECT d, n FROM research_meter WHERE market = ? AND lineage = ? AND d < ? ORDER BY d DESC LIMIT 1",
+    sql: "SELECT d, n, created_at FROM research_meter WHERE market = ? AND lineage = ? AND d < ? ORDER BY d DESC LIMIT 1",
     args: [o.market, ANN_METER_LINEAGE, o.d],
   });
-  const fresh = await sessionsAfter(
-    db,
-    o.market,
-    prev.rows[0] === undefined ? "" : str(prev.rows[0].d),
-    o.d,
-  );
-  const n = (prev.rows[0] === undefined ? 0 : num(prev.rows[0].n)) + fresh.length;
+  const recount =
+    coverage !== null &&
+    prev.rows[0] !== undefined &&
+    str(prev.rows[0].created_at) < coverage.markerAt;
+  const base = prev.rows[0] === undefined || recount ? null : prev.rows[0];
+  const fresh = (
+    await countedSessions(db, o.market, base === null ? "" : str(base.d), o.d, coverage)
+  ).sessions;
+  const n = (base === null ? 0 : num(base.n)) + fresh.length;
 
   // 3. At or above the floor, take the looks that are not on file; below it, nothing is read.
   let status: AnnOutcome["status"] = planOk ? "collecting" : "blocked";
   let looked = 0;
+  let holdoutNotFull = false;
   if (planOk && n >= ANN_SESSION_FLOOR) {
     status = "met";
     // rows-ok: the 23 lineages of this item by primary key (json_each list), at most 23 rows
@@ -263,11 +285,21 @@ export async function runAnnCalibration(
     looked = ANNOUNCEMENT_ANGLES.filter((a) => done.has(annAngleLineage(a))).length;
     const pending = lineages.filter((l) => !done.has(l));
     const anglePending = ANNOUNCEMENT_ANGLES.some((a) => !done.has(annAngleLineage(a)));
-    if (anglePending && deps.panel) {
-      const all = [...(await sessionsAfter(db, o.market, "", o.d))];
+    // CXA-004a: a ps_only session in the holdout makes the look INCONCLUSIVE ("holdout not full coverage") and leaves it
+    // unspent: checked on the session dates alone, before the panel source is asked for anything, so no outcome is read.
+    const counted =
+      anglePending && deps.panel ? await countedSessions(db, o.market, "", o.d, coverage) : null;
+    if (counted !== null) {
+      holdoutNotFull = counted.sessions
+        .slice(developmentCount(counted.sessions.length))
+        .some((d) => counted.psOnly.has(d));
+    }
+    if (anglePending && deps.panel && counted !== null && !holdoutNotFull) {
+      const all = counted.sessions;
+      const psOnly = counted.psOnly;
       const keys = [...ANNOUNCEMENT_ANGLES, ...ANN_LABEL_KEYS];
-      const panel = await deps.panel(db, o.market, all, keys);
-      const fam = annFamilyLook(all, ANNOUNCEMENT_ANGLES, panel);
+      const panel = await deps.panel(db, o.market, all, keys, psOnly);
+      const fam = annFamilyLook(all, ANNOUNCEMENT_ANGLES, panel, { psOnly });
       let taken = 0;
       for (const a of ANNOUNCEMENT_ANGLES) {
         const lineage = annAngleLineage(a);
@@ -294,7 +326,7 @@ export async function runAnnCalibration(
         const from = all[developmentCount(all.length)]!;
         const cov = await (deps.labelCoverage ?? labelCoverageFromDb)(db, o.market, from);
         if (labelsCovered(cov.labelled, cov.items)) {
-          const lf = annFamilyLook(all, ANN_LABEL_KEYS, panel);
+          const lf = annFamilyLook(all, ANN_LABEL_KEYS, panel, { psOnly });
           const r = await takeLook(db, {
             lineage: ANN_LABELS_LINEAGE,
             market: o.market,
@@ -319,7 +351,9 @@ export async function runAnnCalibration(
 
   // 4. The meter row of the night (append-only, one per lineage and day).
   const projectedD =
-    status === "collecting" ? await projection(db, o.market, o.d, n, ANN_SESSION_FLOOR) : null;
+    status === "collecting"
+      ? await projection(db, o.market, o.d, n, ANN_SESSION_FLOOR, coverage?.markerAt ?? null)
+      : null;
   // rows-ok: one insert per market and night; a repeat is ignored
   await db.execute({
     sql:
@@ -327,7 +361,13 @@ export async function runAnnCalibration(
       "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
     args: [o.market, ANN_METER_LINEAGE, o.d, n, ANN_SESSION_FLOOR, projectedD, status, o.now],
   });
-  return { n, status, projectedD, looked };
+  return {
+    n,
+    status,
+    projectedD,
+    looked,
+    ...(holdoutNotFull ? { holdoutNotFull: true as const } : {}),
+  };
 }
 
 export const annCalibrationStep: ResearchStep = {
