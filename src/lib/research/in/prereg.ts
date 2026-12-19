@@ -1,0 +1,193 @@
+// D-1912: the pre-registration draft, built from the code's own constants so the document cannot drift from the code
+// (a test pins them). `buildPrereg` is pure; the CLI writes the result to docs/research/prereg/D-1912.json and NEVER writes
+// the sha256 file: hashing is a separate, deliberate act that comes after the Stage 0 placebo passes.
+import {
+  BREAK_BOUND,
+  BREAK_EXCLUDE_SESSIONS,
+  FACTOR_TOL,
+  LIQUID_MEDIAN_VALUE_INR,
+  LIQUID_MIN_ROWS,
+  LIQUID_WINDOW_SESSIONS,
+  LISTED_MIN_DAYS,
+  LOCK_MOVE,
+  MIN_HISTORY_ROWS,
+  PRICE_EQ_TOL,
+  PRICE_FLOOR_INR,
+} from "./clean";
+import {
+  BH_Q,
+  ENTER_PCT,
+  ERAS_POSITIVE_MIN,
+  FILL_DEFER_MAX,
+  IN_ROUND_TRIP,
+  LOWER_BOUND_LEVEL,
+  MIN_UNIVERSE,
+  NW_LAG,
+  PASS_T,
+  PLACEBO_SE,
+  REGIME_VETO_T,
+  ROUND_TRIP_COST,
+  VARIANTS,
+} from "./engine";
+import { BRIDGE_MAX_GAP_SESSIONS } from "./bhavcopy";
+import {
+  ERAS,
+  REGIME_MIN_BLOCKS,
+  REGIME_MIN_VOL_HISTORY,
+  REGIME_WINDOW,
+  REVIEW_EVERY,
+  WARMUP_SESSIONS,
+  WINDOW_END,
+  WINDOW_START,
+} from "./schedule";
+
+/** The files whose normalised sha256 the prereg freezes (the cleaning and engine code, and the one scorer). */
+export const SOURCE_FILES: readonly string[] = [
+  "src/lib/research/in/bhavcopy.ts",
+  "src/lib/research/in/clean.ts",
+  "src/lib/research/in/schedule.ts",
+  "src/lib/research/in/engine.ts",
+  "src/lib/research/in/lookScore.ts",
+];
+
+export type PreregInputs = {
+  readonly sources: Readonly<Record<string, string>>;
+  readonly placebo: unknown;
+  readonly dataReport: unknown;
+  readonly auTurnover: unknown;
+};
+
+export function buildPrereg(i: PreregInputs): Record<string, unknown> {
+  return {
+    id: "D-1912",
+    decision: "D-1912",
+    status:
+      "DRAFT: not hashed. D-1912.sha256 is written only after the Stage 0 placebo passes and the Owner side has read this file.",
+    hypothesis:
+      "A-D1-02 (52-week-high proximity, highProximityOf, lookback 250) held by a low-turnover rule in the liquid tiers of NSE India earns a positive excess over the equal-weight liquid universe net of 1.6 % per round trip x measured turnover. FAIL is the likely outcome and means: stop trying to harvest A-D1-02 at retail parcels, recorded.",
+    stage: {
+      stage0:
+        "this build: loader, cleaning, validation by planted breaks and by placebo rankings, AU rank-only turnover. No A-D1-02 value, rank, portfolio or return exists on IN data.",
+      stageA: "ONE look on IN, below, then spent.",
+    },
+    window: {
+      from: WINDOW_START,
+      to: WINDOW_END,
+      warmupSessions: WARMUP_SESSIONS,
+      data: "NSE bhavcopy, series EQ, 2018-11-12 to 2026-11-12, one file per session",
+    },
+    family: {
+      m: 3,
+      bh: { q: BH_Q, across: "V1, V2, V3" },
+      universe: `liquid: median traded value over ${LIQUID_WINDOW_SESSIONS} sessions >= INR ${LIQUID_MEDIAN_VALUE_INR} (the stored IN tier U2 floor; U1 lies inside it), at least ${LIQUID_MIN_ROWS} rows in the window, listed >= ${LISTED_MIN_DAYS} calendar days (a share present on the first loaded day counts as old), raw close >= INR ${PRICE_FLOOR_INR}; scored only with ${MIN_HISTORY_ROWS} rows since its last break; not within ${BREAK_EXCLUDE_SESSIONS} sessions of a break. The U2 market-cap floor cannot be applied (no share counts on disk): a recorded deviation.`,
+      enterPercentile: ENTER_PCT,
+      variants: VARIANTS.map((v) => ({
+        id: v.id,
+        exitBelow: v.exitBelow,
+        minHoldSessions: v.minHold,
+      })),
+      minUniverse: MIN_UNIVERSE,
+      excluded: "A-D4-08 stays out (money t 0.14, SHOCK veto, nothing to cut)",
+    },
+    cleaning: {
+      adjustment: `factor_t = PREVCLOSE_t / CLOSE_(previous row); applied when |factor - 1| > ${FACTOR_TOL}; adjusted price = raw x product of later factors`,
+      priceReturnOnly:
+        "no dividend is added; NSE's PREVCLOSE removes some cash dividends, which then enter as factors when above the tolerance",
+      break: {
+        bound: BREAK_BOUND,
+        excludeSessions: BREAK_EXCLUDE_SESSIONS,
+        rule: "an adjusted close-to-close move beyond the bound ends the series segment; the share is unscored for the exclusion sessions and its history restarts at the break; a block that spans a break counts zero for that name (no return spans a break)",
+      },
+      circuitLock: {
+        move: LOCK_MOVE,
+        priceEqualityTolerance: PRICE_EQ_TOL,
+        rule:
+          "no fill when OPEN = HIGH = LOW, or OPEN equals the previous HIGH (scaled by the factor) and the close-to-close move from PREVCLOSE is >= +19.5 %, or OPEN equals the previous LOW and the move is <= -19.5 %; a fill defers up to " +
+          FILL_DEFER_MAX +
+          " sessions, else the order is dropped (an exit is retried at the next review)",
+      },
+      isinBridge: `a new ISIN under the same symbol within ${BRIDGE_MAX_GAP_SESSIONS} sessions of an old ISIN's last row continues it; delisted ISINs are kept to their last day`,
+      stoppedTrading:
+        "a held name that stops trading is closed at its last adjusted close; no delisting loss is modelled beyond it (flagged)",
+    },
+    schedule: {
+      reviewEverySessions: REVIEW_EVERY,
+      day1: `the first session on or after ${WINDOW_START} with at least ${WARMUP_SESSIONS} sessions of history`,
+      fill: "the open of the next session; blocks are non-overlapping 20-session blocks",
+      eras: ERAS,
+    },
+    regimeProxy: {
+      why: "no IN index on disk",
+      universe:
+        "equal-weight (winsorised 1/99) one-session return of the liquid universe (no history requirement)",
+      window: REGIME_WINDOW,
+      classes: {
+        SHOCK: "60-session return < 0 and 60-session volatility above its expanding median",
+        QUIET_DOWN: "return < 0, volatility at or below its expanding median",
+        TURBULENT_UP: "return >= 0, volatility above",
+        CALM_UP: "return >= 0, volatility at or below",
+        NA: `fewer than ${REGIME_MIN_VOL_HISTORY} volatility values yet`,
+      },
+      minBlocksForVeto: REGIME_MIN_BLOCKS,
+    },
+    statistic: {
+      perBlock:
+        "portfolio mean (equal weight) minus the winsorised (1/99) equal-weight mean of the review's eligible universe; price return",
+      cost: {
+        roundTrip: ROUND_TRIP_COST,
+        rule: "round-trip cost x one-way turnover, turnover = names bought in the block / names held in the block; the first block buys everything (charged); the D-1906 AU basis, deliberately conservative: no cheaper basis may be picked later",
+      },
+      test: { nwLagBlocks: NW_LAG, oneSidedT: PASS_T, bhQ: BH_Q, p: "1 - Phi(t) of the net NW t" },
+      pass: {
+        eras: `net mean > 0 in at least ${ERAS_POSITIVE_MIN} of 3 eras`,
+        regimeVeto: `no regime with at least ${REGIME_MIN_BLOCKS} blocks and net NW t <= ${REGIME_VETO_T}`,
+      },
+      reportOnly: [
+        "IC and its t",
+        "gross",
+        "turnover",
+        `break-even cost c* = mean gross excess / mean turnover with its ${LOWER_BOUND_LEVEL * 100} % lower bound (delta method, turnover fixed)`,
+        `net at IN cost (${IN_ROUND_TRIP} round trip, 0.25 % a side)`,
+        "net at AU P6 round-trip costs for parcels of 500, 1,000 and 2,000 Australian dollars (tierRoundTripPpm at the U1 and U2 ADV floors)",
+        "a rerun with PREVCLOSE-implied dividends removed (reviewer A): listed, report only, not a gate",
+      ],
+      expectedPassChance: "about 15 to 30 %; FAIL is likely",
+    },
+    stage0Validation: {
+      planted:
+        "synthetic series: a planted split and a planted bonus are removed by the chain; a planted unexplained break is excluded (unit tests)",
+      placebo: {
+        rule: `random and shuffled rankings (read no price), V1/V2/V3, 1.6 % x turnover; PASS when the top excess gross lies within 0 +/- ${PLACEBO_SE} SE and the hit rate within ${PLACEBO_SE} binomial SDs of 0.5`,
+        result: i.placebo,
+        ifItFails:
+          "stop and fix the cleaning code BEFORE hashing, never during or after the look; any threshold changed after a failed placebo is stated in this file",
+      },
+      dataReport: i.dataReport,
+      auRankOnlyTurnover: i.auTurnover,
+    },
+    sources: i.sources,
+    statements: [
+      "The thresholds were chosen knowing D-1906's AU turnover (64 % x 1.6 %).",
+      "Price return only on both sides: a small yield bias sits in the excess.",
+      "c* is an India estimate, not an AU one.",
+      "An IN PASS is not AU proof (transfer limit): 'transfer laundering' is a named risk.",
+      "If the Stage 0 placebo fails, stop and fix the cleaning code before hashing, never during or after the look.",
+      "Finding at Stage 0: the bhavcopy PREVCLOSE is NOT re-based for splits, bonuses or demergers (HDFCBANK 2019-09-19, RELIANCE 2024-10-28, SIEMENS 2025-04-07 show the raw previous close). The PREVCLOSE chain therefore catches only special-session gaps and some dividends; a split or bonus appears as an unexplained break and the share is unscored for the exclusion sessions and until a full look-back exists again. This is a stated, conservative limitation (it drops recent splitters from the ranking), not a repaired one; no price-ratio or volume-based re-base is inferred (DAT-002).",
+      "Cleaning freedom after a peek is the biggest risk, hence the source hashes above before any value exists.",
+    ],
+    liveGate: {
+      requires: [
+        "IN PASS",
+        "at least 1 completed AU shadow block with no HARM",
+        "the Owner's real round-trip cost <= the c* lower bound",
+        "the Owner's yes",
+        "at most 10 % of the book",
+        "automatic stop on HARM",
+      ],
+      label: "ranks well in AU; profit after cost shown in India only, not proven in AU",
+      nothingChangesInJanuary: true,
+    },
+    lookGuards:
+      "the look command refuses unless this file exists, D-1912.sha256 matches it, every source file's sha256 matches the table above, --i-am-the-one-look is given, and no look record exists in --out; the record is created (exclusive) before any value is computed",
+  };
+}
