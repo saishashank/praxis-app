@@ -6,8 +6,10 @@
 // sees the Sentinel polling. Bundled and run by scripts/asx/ingest.mjs. Output: counts only, never
 // a row, a URL or a driver error.
 //   asx-ingest --dir <dir>
-//   asx-ingest --write-state <file>   read-only: the delisted codes, the list-failure counter and
-//                                     whether the Wikidata fallback row is enabled (D-1789, D-1791)
+//   asx-ingest --write-state <file> [--company-deep-since YYYY-MM-DD]
+//                                     read-only: the delisted codes, the list-failure counter and
+//                                     whether the Wikidata fallback row is enabled (D-1789, D-1791);
+//                                     with the date, the codes the per-company deep walk finished (D-1909)
 // env: TURSO_MAIN_URL, TURSO_MAIN_TOKEN
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -22,7 +24,12 @@ import { decisionCutoffUtc } from "@/lib/agents/decisionView";
 import { cutoffPollStatement } from "@/lib/sentinel/cutoffPoll";
 import { importUniverse } from "@/lib/data/universe/import";
 import { parseListedCompanies } from "@/lib/data/universe/parse.mjs";
-import { applyFetchStatus, parseFetchStatus, readFetchState } from "@/lib/data/codeHistory";
+import {
+  applyFetchStatus,
+  parseFetchStatus,
+  readFetchState,
+  recordCompanyDeepDone,
+} from "@/lib/data/codeHistory";
 import { loadEffectiveCap } from "@/lib/sentinel/cap";
 import { ingestFeed } from "@/lib/sentinel/ingest";
 
@@ -76,7 +83,9 @@ export async function asxIngestMain(
   const db = open(env.TURSO_MAIN_URL, has(env.TURSO_MAIN_TOKEN) ? env.TURSO_MAIN_TOKEN : undefined);
   if (w >= 0 && has(stateFile)) {
     try {
-      const s = await readFetchState(db);
+      const cs = argv.indexOf("--company-deep-since");
+      const since = cs >= 0 ? argv[cs + 1] : undefined;
+      const s = await readFetchState(db, since);
       writeFileSync(stateFile, JSON.stringify(s));
       out(
         `asx-ingest state: delisted=${s.delisted.length} list_failures=${s.consecutiveFailures} fallback_row=${s.wikidataEnabled ? "enabled" : "off"}`,
@@ -104,7 +113,9 @@ export async function asxIngestMain(
     let feedOk = false;
     const history = existsSync(dir)
       ? readdirSync(dir)
-          .filter((n) => /^history-\d{3}\.json$/.test(n))
+          // D-1904: deep-NNN.json is the one-off back-fill of the market list (same shape);
+          // D-1909: cdeep-NNN.json is the per-company walk (history shape, symbol on each item)
+          .filter((n) => /^(history|deep|cdeep)-\d{3}\.json$/.test(n))
           .sort()
       : [];
     for (const name of ["feed.json", ...history]) {
@@ -167,6 +178,23 @@ export async function asxIngestMain(
     }
     // D-1789 / D-1791: what the fetch learned (causes, not_found codes, the list-failure counter).
     const status = parseFetchStatus(read("fetch-status.json"));
+    if (status?.companyDeep != null && status.companyDeep.codesDone.length > 0) {
+      // D-1909: the finished codes are marked once, after their items were stored above
+      try {
+        await recordCompanyDeepDone(
+          db,
+          status.companyDeep.since,
+          status.companyDeep.codesDone,
+          now,
+        );
+        out(
+          `asx-ingest company-deep: done_codes=${status.companyDeep.codesDone.length} since=${status.companyDeep.since}`,
+        );
+      } catch {
+        out("asx-ingest company-deep: failed (could not store the done markers)");
+        exit = 1;
+      }
+    }
     if (status !== null) {
       try {
         const parsed = asxCsv !== null ? parseListedCompanies(asxCsv) : null;

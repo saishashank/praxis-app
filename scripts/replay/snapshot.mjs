@@ -34,6 +34,8 @@ export async function run(argv, env, deps = {}) {
   const dir = flag(argv, "--history-dir");
   const outDir = flag(argv, "--out");
   const recentFrom = flag(argv, "--recent-from") ?? undefined;
+  // D-1902: opt-in ASIC short interest (the historic probe check); other snapshots are unchanged
+  const shorts = argv.includes("--shorts");
   if (!isRealDate(from) || !isRealDate(to) || from > to || dir === null || outDir === null) {
     out("replay snapshot: failed (usage: --from D --to D --history-dir <dir> --out <dir>)");
     return 1;
@@ -56,6 +58,7 @@ export async function run(argv, env, deps = {}) {
       from,
       to,
       recentFrom,
+      shorts,
       readAsset: (name) => {
         const p = path.join(dir, name);
         return existsSync(p) ? new Uint8Array(readFileSync(p)) : null;
@@ -69,7 +72,18 @@ export async function run(argv, env, deps = {}) {
     return 0;
   } catch (e) {
     // Never print a driver error: it can carry the database URL.
-    out(`replay snapshot: failed (${e?.name === "SnapshotError" ? e.reason : "unexpected error"})`);
+    // D-1902: the name, code and code frames are safe (never the message: it can carry the URL)
+    const code = typeof e?.code === "string" ? ` code=${e.code}` : "";
+    const cause = typeof e?.cause?.code === "string" ? ` cause=${e.cause.code}` : "";
+    const frames = String(e?.stack ?? "")
+      .split("\n")
+      .slice(1, 4)
+      .map((l) => (l.match(/([\w.-]+\.m?[jt]s):(\d+)/) ?? []).slice(1, 3).join(":"))
+      .filter((x) => x !== "")
+      .join(",");
+    out(
+      `replay snapshot: failed (${e?.name === "SnapshotError" ? e.reason : `unexpected error ${e?.name ?? "Error"}${code}${cause} at=${frames}`})`,
+    );
     return 1;
   } finally {
     db.close();

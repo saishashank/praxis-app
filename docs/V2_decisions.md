@@ -1369,3 +1369,31 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1880 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 5: a take-or-skip model on published picks (meta-labelling: Chalkidis and Savani 2... |
 | D-1881 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 6: probabilistic Sharpe ratio, minimum track record length and a sequential bounda... |
 | D-1882 | (Owner, Thu 3 Dec 2026: "Implement all the ideas".) Research round 2, idea 7: the US overnight move as an entry gate, SHADOW ONLY (Firstlinks "Night moves":... |
+| D-1883 | (Owner, Mon 7 Dec 2026: "Fix everything that you feel will add value".) Research round 3: calibration upgrades, OFFLINE and SHADOW (nothing live reads them). |
+| D-1884 | (Owner, Mon 7 Dec 2026.) Research round 3: |
+| D-1885 | (Owner, Mon 7 Dec 2026.) Research round 3: pick splits, an OFFLINE report (no database, no live reader). |
+| D-1886 | (Owner, Mon 7 Dec 2026.) Research round 3: realised delisting return per reason, an OFFLINE report. |
+| D-1887 | (Owner, Mon 7 Dec 2026.) Research round 3: label-horizon sweep in the offline ML research harness (scores/mlResearch.ts, horizonSweep), SHADOW and OFFLINE. |
+| D-1888 | (Owner, Mon 7 Dec 2026.) Research round 3: momentum crash gate, SHADOW ONLY (Daniel and Moskowitz 2016; FAJ 2020 conditional volatility targeting: act only a... |
+| D-1889 | (Owner, Mon 7 Dec 2026.) Research round 3: turnover and hold band, SHADOW ONLY (Novy-Marx and Velikov 2016: only strategies under about 50 % monthly one-side... |
+| D-1890 | (Owner, Mon 7 Dec 2026.) Research round 3: capital-raising flag on picks, SHADOW ONLY, no veto (ASX share purchase plan study: deeper discount and larger iss... |
+| D-1891 | (Owner, Mon 7 Dec 2026.) Research round 3: market-level short interest and days to cover, SHADOW ONLY (Rapach, Ringgenberg and Zhou 2016, including Australia). |
+| D-1892 | (Owner, Mon 7 Dec 2026.) Research round 3: net-of-cost judging, SHADOW ONLY (Chen and Velikov: the average published anomaly nets about 8 bps a month after c... |
+| D-1893 | (Owner, Mon 7 Dec 2026.) Research round 3: |
+| D-1894 | (Owner, Mon 7 Dec 2026.) Research round 3: three pre-registered SHADOW challengers appended to learning/preRegistered.ts (list now 15; ids R3-...; created on... |
+| D-1895 | (Owner, Mon 7 Dec 2026: "the portfolio tab can show investments in table. I want to see what's invested and when and days old and profit or loss till date".)... |
+| D-1896 | (Owner, Thu 10 Dec 2026: a pick of a stock already invested said "Waiting to buy"; the portfolio had no profit or loss for today; long strategy names wrapped... |
+| D-1897 | (Build, Sun 13 Dec 2026: the weekly Mutation run of 13 Dec failed 7 of 8 shards.) Not D-1855: the mutants did run their tests (shard 3 killed 402). |
+| D-1898 | (Build, Sun 13 Dec 2026: the Nightly backup of Sat 12 Dec failed in production with main_dump: unexpected error; the drill passed, staging is off.) Not the T... |
+| D-1899 | (Owner, Tue 15 Dec 2026: "Fix what needs to be fixed", after the read-only performance check.) Four nightly steps failed silently, so no log could say why: |
+| D-1900 | (Owner, Tue 15 Dec 2026: "Yes, all of it", to fixing attribution at the cause once the night's log named it.) The first night with the D-1899 notes (Wed 16 D... |
+| D-1901 | (Build, Thu 17 Dec 2026: a dropped Turso request lost the Cortex stage of a night.) The Cortex stage retries transient read failures, the 7 pm arena run fail... |
+| D-1902 | (Owner, Fri 18 Dec 2026: "check the last 150 sessions as if it's that day … promote automatically … proven angles before you raise PR".) replay --mode cortex... |
+| D-1903 | (Owner, Fri 18 Dec 2026: "fill the thin data".) Dividend history for A-D4-05 is derived from Yahoo adjclose (dps = prior close x (1 - r(t-1)/r(t))) or Yahoo'... |
+| D-1904 | (Owner, Fri 18 Dec 2026: "don't wait till April, back-date and fill the gap; standard rule".) The ASX announcement history is back-filled in one Owner-starte... |
+| D-1905 | (Owner, Fri 18 Dec 2026: "come out of the loop only when angles are proven and Praxis is live"; decided by a five-reviewer panel, unanimous after two rounds.... |
+| D-1906 | (Build, Fri 18 Dec 2026, the one D-1905 look; result in docs/research/prereg/D-1905.result.json.) Placebo passed first (random top -27 bp, NW t -1.2; shuffle... |
+| D-1907 | (Build, Sat 19 Dec 2026, panel round 3, unanimous.) Use the proven ranking without adding turnover, and fix the idle cash first. |
+| D-1908 | (Build, Sat 19 Dec 2026, part 2: SL.52h shadow and its pre-registered trial.) SL.52h keeps SL.v1's universe, trend filters, stop and top-fifth cut and ranks... |
+| D-1909 | (Build, Sat 19 Dec 2026, following D-1904.) The market-wide announcement list ends after 100 pages (page 101 is empty), so D-1904's deep run reached only bac... |
+| D-1910 | (Build, Sat 19 Dec 2026, panel round 5, five Opus agents agreed.) No known route reaches announcements from January to 25 Nov 2026: the market list ends afte... |

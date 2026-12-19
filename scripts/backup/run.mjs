@@ -49,9 +49,23 @@ class StageError extends Error {
   }
 }
 
-// Only our own short messages (stage + HTTP status); never a driver error, URL or body.
-const summaryOf = (e, stage) =>
-  e instanceof StageError || e instanceof GithubError ? e.message : `${stage}: unexpected error`;
+// Only our own short messages (stage + HTTP status); never a driver error, URL or body. D-1898: a
+// driver error's code (an upper-case word such as SERVER_ERROR or STREAM_EXPIRED, never its message)
+// is added so a failed night says what went wrong.
+const SAFE_CODE = /^[A-Z][A-Z0-9_]{1,39}$/;
+const codeOf = (e) =>
+  e !== null && typeof e === "object" && typeof e.code === "string" && SAFE_CODE.test(e.code)
+    ? e.code
+    : null;
+const summaryOf = (e, stage) => {
+  if (e instanceof StageError || e instanceof GithubError) return e.message;
+  const code = codeOf(e);
+  return code ? `${stage}: unexpected error (${code})` : `${stage}: unexpected error`;
+};
+
+// D-1898: the main dump is read-only, so a failed attempt (the 12 Dec 2026 night failed once while
+// every other Turso job that night passed) is tried once more on a fresh connection.
+const DUMP_ATTEMPTS = 2; // threshold-ok: D-1898
 
 async function hasSuccess(db, key) {
   const r = await db.execute({
@@ -201,16 +215,22 @@ export async function run(env, deps = {}) {
     stage = "main_dump";
     // A lossless client for the dump only (D-175): cohort.rng_seed is a full 64-bit integer, which
     // the default number mode refuses to read. The run record keeps the normal client.
-    const dumpDb = openDb(env.TURSO_MAIN_URL, env.TURSO_MAIN_TOKEN, "bigint");
     let main;
-    try {
-      main = await exportEncrypted(dumpDb, {
-        name: "main",
-        createdAt: new Date(startedMs).toISOString(),
-        recipient,
-      });
-    } finally {
-      if (dumpDb !== db) dumpDb.close();
+    for (let attempt = 1; ; attempt += 1) {
+      const dumpDb = openDb(env.TURSO_MAIN_URL, env.TURSO_MAIN_TOKEN, "bigint");
+      try {
+        main = await exportEncrypted(dumpDb, {
+          name: "main",
+          createdAt: new Date(startedMs).toISOString(),
+          recipient,
+        });
+        break;
+      } catch (e) {
+        if (attempt >= DUMP_ATTEMPTS) throw e;
+        out(`backup: main dump attempt ${attempt} failed (${summaryOf(e, stage)}); retrying`);
+      } finally {
+        if (dumpDb !== db) dumpDb.close();
+      }
     }
     const files = [{ name: assetName("main", date), bytes: main.data }];
 

@@ -123,3 +123,49 @@ export function turnoverRatio(rawBars: readonly ViewBar[]): Rational | null {
   );
   return divRat(mean, median);
 }
+
+/** D-1894 R3-F3-no-runup: a cross-section needs at least this many U1/U2 codes with a return, else the fixed 10 % line. */
+export const RUNUP_MIN_CROSS = 20; // threshold-ok: D-1894 smallest cross-section that ranks a code
+export const RUNUP_FALLBACK = makeRational(1n, 10n); // threshold-ok: D-1894 fallback run-up line, +10 %
+const RUNUP_SESSIONS = 5; // threshold-ok: D-1894 five sessions before the announcement
+const RUNUP_FIFTH = 5n; // threshold-ok: D-1894 top fifth of the night
+
+export type Runup = {
+  /** The 5-session return ending the session BEFORE D (D is the announcement day); null = no history. */
+  readonly value: Rational | null;
+  readonly flagged: boolean;
+  readonly basis: "cross-section" | "fixed-line";
+};
+
+/**
+ * The pre-announcement run-up flag (ASIC REP 787 leakage signal). Reads only bars before the announcement day:
+ * the 5-session return of the adjusted closes without the last bar (D). Flagged when the value is in the top
+ * fifth of the night U1/U2 cross-section (fewer than a fifth of the ranked values are strictly above it and it is positive); with
+ * fewer than 20 ranked values, when it is above +10 %. A common subtraction (the ASX 200 or a median) cannot
+ * change a rank, so none is made.
+ */
+export function inRunupTopFifth(codes: readonly CodeFacts[], code: string): Runup {
+  const values = new Map<string, Rational | null>();
+  for (const c of codes) {
+    values.set(c.code, lookbackReturn(c.closesAdj.slice(0, -1), RUNUP_SESSIONS));
+  }
+  const own = values.get(code) ?? null;
+  const ranked: Rational[] = [];
+  for (const c of codes) {
+    if (c.tier !== "U1" && c.tier !== "U2") continue;
+    const v = values.get(c.code) ?? null;
+    if (v !== null) ranked.push(v);
+  }
+  if (own === null) return { value: null, flagged: false, basis: "fixed-line" };
+  if (ranked.length < RUNUP_MIN_CROSS) {
+    return { value: own, flagged: cmpRat(own, RUNUP_FALLBACK) > 0, basis: "fixed-line" };
+  }
+  const above = ranked.filter((v) => cmpRat(v, own) > 0).length;
+  return {
+    value: own,
+    // a run-up needs a positive return: in a flat cross-section nothing is flagged
+    flagged:
+      cmpRat(own, makeRational(0n)) > 0 && BigInt(above) * RUNUP_FIFTH < BigInt(ranked.length),
+    basis: "cross-section",
+  };
+}

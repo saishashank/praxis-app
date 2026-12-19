@@ -39,3 +39,22 @@ export async function loadRegimeRows(
   for (const r of rs.rows) byDay.set(String(r.d), String(r.state)); // the later version overwrites
   return [...byDay.entries()].map(([d, state]) => ({ d, state }));
 }
+
+/** D-1888: the market volatility percentile and 5-session fall (ppm) of the latest row on or before D; null when none is recent. */
+export async function loadRegimeVol(
+  db: Pick<Client, "execute">,
+  market: string,
+  d: string,
+): Promise<{ readonly volPct: number | null; readonly fall5Ppm: number | null } | null> {
+  const rs = await db.execute({
+    sql: `SELECT vol_pct, fall5_ppm FROM regime_daily WHERE market = ? AND d <= ? AND d >= ?
+          ORDER BY d DESC, version DESC LIMIT 1`,
+    args: [market, d, addDays(d, -STALE_DAYS)],
+  });
+  const row = rs.rows[0];
+  if (row === undefined) return null;
+  return {
+    volPct: row.vol_pct === null ? null : Number(row.vol_pct),
+    fall5Ppm: row.fall5_ppm === null ? null : Number(row.fall5_ppm),
+  };
+}

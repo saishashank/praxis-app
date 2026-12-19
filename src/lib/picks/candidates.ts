@@ -31,6 +31,8 @@ import type { CandidateTally } from "@/lib/cortex/learn/top5";
 import { addDays } from "@/lib/data/calendar";
 import { divFloor } from "@/lib/money/rational";
 import type { DayBar } from "./shortlist";
+import { adjustForShortlist } from "./shortlistLoad";
+import { decisionCutoffOf, loadRebases } from "@/lib/data/adjustLoad";
 import type { PickInput, Tier } from "./types";
 
 /** Rule version prefix of a candidate pick (the portfolio builder leaves these out; keep it). */
@@ -266,9 +268,18 @@ export async function loadCandidateInputs(
       bars.get(k)!.push(b);
     }
   }
+  // D-1907: stops and ATR on the basis of D (confirmed re-bases); a code with an unexplained price break
+  // (D-1863) is left out tonight, as in the shortlist
+  const rebases = await loadRebases(db as never, {
+    market: o.market,
+    d: o.d,
+    fromD: addDays(o.d, -BAR_DAYS),
+    cutoffIso: await decisionCutoffOf(db as never, o.market, o.d),
+  });
+  const adjusted = adjustForShortlist(codes, bars, rebases);
   const shares = new Map<string, CandidateCode>();
-  for (const code of codes) {
-    shares.set(code, { code, tier: tierOf.get(code)!, bars: bars.get(code) ?? [] });
+  for (const code of adjusted.codes) {
+    shares.set(code, { code, tier: tierOf.get(code)!, bars: adjusted.bars.get(code) ?? [] });
   }
   return candidateInputs(measures, shares, {
     market: o.market,

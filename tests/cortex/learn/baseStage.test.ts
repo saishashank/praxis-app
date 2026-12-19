@@ -94,6 +94,7 @@ const row = (
   horizon: 1 | 20,
   ic: number,
   version = 1,
+  top = 0,
 ): AngleDayRow => ({
   market: "AU",
   d,
@@ -103,7 +104,7 @@ const row = (
   featureD: "2020-01-01",
   n: 400,
   ic: Math.max(-1, Math.min(1, ic)),
-  topExcessPpm: 0,
+  topExcessPpm: top,
   bottomExcessPpm: 0,
   basePpm: 0,
   regime: "NEUTRAL",
@@ -120,7 +121,10 @@ async function seedNights(db: Client, last: number): Promise<void> {
   const rows: AngleDayRow[] = [];
   for (let i = 1; i <= last; i += 1) {
     const d = S[i]!;
-    rows.push(row("A-D2-07", d, 1, 0.05 + 0.05 * normal(p), 2), row("A-D2-07", d, 20, 0.04, 2));
+    rows.push(
+      row("A-D2-07", d, 1, 0.05 + 0.05 * normal(p), 2),
+      row("A-D2-07", d, 20, 0.04, 2, 20_000),
+    );
     rows.push(row("A-D1-11", d, 1, 0.08 * normal(p)), row("A-D1-11", d, 20, 0.01));
   }
   // the sealed holdout years: strongly negative rows the test must never read

@@ -7,11 +7,17 @@
 // code_history (< 500) and one source_fetch_status row; the history list itself is never read here.
 import type { Client } from "@libsql/client";
 import { HOME_MARKET } from "@/lib/market/homeMarket.mjs";
+import { successOnceStatement } from "@/lib/runs/runRecord";
 
 export const LIST_SOURCE = "asx_listed_companies";
 export const DELIST_AFTER_RUNS = 3; // threshold-ok: DAT-251 a, three consecutive not_found runs
 export const FALLBACK_REGISTER_ROW = "wikidata_asx";
 const MARKET = HOME_MARKET;
+/** D-1909: one run_record success per company finished by the per-company deep walk, per since date. */
+export const COMPANY_DEEP_JOB = "asx-company-deep";
+const SINCE = /^\d{4}-\d{2}-\d{2}$/;
+const companyDeepPrefix = (since: string) => `${COMPANY_DEEP_JOB}:${MARKET}:${since}:`;
+const BATCH = 500; // threshold-ok: statements per batch call, well inside the driver's limits
 
 export type FetchStatus = {
   companiesCause: string | null;
@@ -19,10 +25,18 @@ export type FetchStatus = {
   attempted: string[];
   historyRan: boolean;
   fallback: string;
+  /** D-1909: the codes the per-company deep walk finished, with the date it walked back to. */
+  companyDeep: { since: string; codesDone: string[] } | null;
 };
 
 const CAUSES = new Set(["ok", "not_found", "rate_limited", "server_error", "network", "parse"]);
 const CODE = /^[A-Z0-9]{1,6}$/;
+
+function companyDeepOf(v: unknown, codes: (x: unknown) => string[]): FetchStatus["companyDeep"] {
+  const c = v as { since?: unknown; codesDone?: unknown } | null | undefined;
+  if (typeof c?.since !== "string" || !SINCE.test(c.since)) return null;
+  return { since: c.since, codesDone: codes(c.codesDone) };
+}
 
 /** Reads fetch-status.json defensively: anything off becomes "nothing learned". */
 export function parseFetchStatus(text: string | null): FetchStatus | null {
@@ -40,6 +54,7 @@ export function parseFetchStatus(text: string | null): FetchStatus | null {
       attempted: codes(j.attempted),
       historyRan: j.historyRan === true,
       fallback: typeof j.fallback === "string" ? j.fallback : "off",
+      companyDeep: companyDeepOf(j.companyDeep, codes),
     };
   } catch {
     return null;
@@ -50,10 +65,49 @@ export type FetchState = {
   delisted: string[];
   consecutiveFailures: number;
   wikidataEnabled: boolean;
+  /** D-1909: only with a since date; the codes already finished by the per-company deep walk. */
+  companyDeepDone?: string[];
 };
 
+/**
+ * D-1909: the codes marked done for one since date. A range on the partial unique index of
+ * run_record (no LIKE, no OFFSET); rows-ok: at most one row per listed company (~2,000), one run.
+ */
+export async function readCompanyDeepDone(db: Client, since: string): Promise<string[]> {
+  const prefix = companyDeepPrefix(since);
+  const r = await db.execute({
+    sql: `SELECT concurrency_key AS k FROM run_record
+          WHERE status = 'success' AND concurrency_key >= ? AND concurrency_key < ?
+          ORDER BY concurrency_key LIMIT 20000`,
+    args: [prefix, `${prefix.slice(0, -1)};`],
+  });
+  return r.rows.map((x) => String(x.k).slice(prefix.length)).filter((c) => CODE.test(c));
+}
+
+/** D-1909: marks codes done once (a re-run keeps the first row), in batches. */
+export async function recordCompanyDeepDone(
+  db: Client,
+  since: string,
+  codes: readonly string[],
+  now: string,
+): Promise<void> {
+  const prefix = companyDeepPrefix(since);
+  const stmts = codes.map((code) =>
+    successOnceStatement({
+      job: COMPANY_DEEP_JOB,
+      market: MARKET,
+      concurrencyKey: `${prefix}${code}`,
+      scheduledFor: since,
+      now,
+      itemsProcessed: 0,
+      details: { code },
+    }),
+  );
+  for (let i = 0; i < stmts.length; i += BATCH) await db.batch(stmts.slice(i, i + BATCH), "write");
+}
+
 /** What the (secret-free) fetch step needs to know, read-only. */
-export async function readFetchState(db: Client): Promise<FetchState> {
+export async function readFetchState(db: Client, since?: string): Promise<FetchState> {
   const d = await db.execute({
     sql: `SELECT code FROM code_history WHERE market = ? AND event = 'delisted' AND closed_d IS NULL
           ORDER BY code`,
@@ -71,6 +125,9 @@ export async function readFetchState(db: Client): Promise<FetchState> {
     delisted: d.rows.map((x) => String(x.code)),
     consecutiveFailures: s.rows.length > 0 ? Number(s.rows[0]!.n) : 0,
     wikidataEnabled: r.rows.length > 0 && String(r.rows[0]!.status) === "enabled",
+    ...(since !== undefined && SINCE.test(since)
+      ? { companyDeepDone: await readCompanyDeepDone(db, since) }
+      : {}),
   };
 }
 

@@ -1,0 +1,68 @@
+{
+  "id": "D-1908",
+  "decision": "D-1908",
+  "hypothesis": "SL.52h, the shortlist that keeps SL.v1's universe, trend filters, stop and top-fifth cut (by the 63-session rise) but ranks the survivors by Cortex measure A-D1-02 (52-week-high proximity) instead of rise / volatility, earns more per 20 sessions than SL.v1 on the same nights, net of trading cost. SHADOW ONLY: nothing live reads it; a PASS is recorded and reported, never acted on.",
+  "discovery": "D-1906: A-D1-02 ranks correctly (IC 0.059, NW t 3.18) but its top tenth lost net of cost at 64 % turnover x 1.6 % (-89 bp per 20 sessions). That window is spent and is not used here. This trial reads forward nights only.",
+  "arms": {
+    "treatment": "SL.52h: the SL.v1 filters and cut; the survivors ordered by A-D1-02 (highProximityOf on adjusted closes, lookback 250, young_floor 0, a code too young for 250 sessions ranks last); top 5 per night (TAKE_PER_DAY)",
+    "control": "SL.v1: the same bars, the same night, ordered by 63-session rise / 20-session volatility; top 5",
+    "stored": "run_record job sl52h-shadow, key sl52h-shadow:<market>:<d>, row { version SL.52h.v1, d, codes, v1, pool }; codes in loaded.left are excluded"
+  },
+  "window": {
+    "kind": "forward nights only",
+    "from": "the first night the sl52h-shadow row is stored",
+    "to": "open-ended until a verdict; no stored night is added, dropped or re-ordered afterwards",
+    "history": "none: no past night is back-filled or scored"
+  },
+  "cost": {
+    "parcel": "A$500 for each side",
+    "profile": "P6 (the portfolio default cost profile, cost_profile_default)",
+    "rule": "tierRoundTripPpm: costPerOrder (fee plus the larger of the ARN-032 slippage and the tier half-spread floor on both fills) plus the square-root impact, with the code's tier and ADV from the latest universe_snapshot on or before the as-of day; no snapshot row = tier U3 at the ADV floor (the dearest case); priced at the entry open"
+  },
+  "blocks": {
+    "rule": "non-overlapping, so the bets form a martingale",
+    "first": "block 1 uses the first stored night",
+    "entry": "the open of the 1st session after the night (nthSessionAfter)",
+    "exit": "the close of the 20th session after the night",
+    "next": "the next block uses the first stored night on or after the previous block's exit session",
+    "counted": "a block counts only once its exit session is on or before the as-of day"
+  },
+  "x": {
+    "perCode": "net return = exit close / entry open - 1 - round-trip cost",
+    "value": "mean net return over the SL.52h codes minus mean over the SL.v1 codes, counting codes with both bars only",
+    "zeroRule": "x = 0 when fewer than 2 codes differ between the two sets, or when either side has no code with bars",
+    "clip": [-0.5, 0.5],
+    "y": "x / 0.5"
+  },
+  "superiority": {
+    "wealth": "K = product of (1 + lambda_i * y_i)",
+    "lambda": "clamp(m / (v + m^2), 0, 0.5), m and v the mean and the mean of squares minus mean^2 of y_1..y_(i-1) plus one prior pseudo-observation with mean 0 and variance 0.01; lambda_i uses only past blocks (predictable)",
+    "pass": "K >= 120",
+    "family": "e-BH over the registry family m = 6 (the five D-1905 tries plus this one), alpha = 0.05, threshold m / alpha = 120"
+  },
+  "harm": {
+    "wealth": "H: the same construction on -y",
+    "stop": "H >= 20 stops the trial as HARM"
+  },
+  "verdict": {
+    "states": ["pending", "PASS", "HARM"],
+    "decision": "the first block at which K >= 120 or H >= 20 decides (both on one block: HARM)",
+    "store": "run_record job sl52h-trial, key sl52h-trial:<market>, once; never re-decided"
+  },
+  "reportOnly": [
+    "blocks counted, K, H, the block mean of x",
+    "the overlap share between the two sets (mean over nights of the shared codes over the SL.52h codes)",
+    "the all-nights descriptive mean of the paired h20 difference (every night with a finished 20th session; overlapping windows, descriptive only)",
+    "non-inferiority (report only): the one-sided 90 % lower bound of that mean, Newey-West (Bartlett) lag 19, against -0.2 % per 20 sessions; needs at least 40 nights"
+  ],
+  "randomness": "none; no clock",
+  "expectedTimeToDecision": {
+    "formula": "about 2 * ln(120) / (edge / sd)^2 blocks of 20 sessions",
+    "priorGuess": { "edgePerBlock": 0.005, "sdPerBlock": 0.03 },
+    "blocks": 345,
+    "sessions": 6900,
+    "years": 27.4,
+    "plainly": "THIS IS LONG. At the prior guess (edge 0.5 % per block, sd 3 %) a decision needs about 345 blocks, about 6,900 sessions, about 27 years of forward nights. A real edge much larger than the guess (about 2 % per block) would take about 22 blocks, under 2 years; an edge near the guess will not decide in any practical time. The trial is a safeguard against acting on noise, and a cheap watch for harm; it is not expected to promote SL.52h soon."
+  },
+  "proven": "PASS here is evidence for the Owner's review only; it never changes a live pick, rank or portfolio."
+}

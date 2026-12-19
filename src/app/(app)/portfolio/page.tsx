@@ -20,7 +20,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
   const portfolio = await loadMyPortfolios(env);
   return (
     <main className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-4 px-4 py-6">
-      <PortfolioCard v={portfolio} headingLevel={1} />
+      <PortfolioCard v={portfolio} headingLevel={1} holdingsTable />
       <p className="m-0 text-xs text-text-muted">{NOT_REAL_ORDERS}</p>
     </main>
   );

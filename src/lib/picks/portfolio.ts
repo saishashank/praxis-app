@@ -149,7 +149,25 @@ export type PortfolioInput = {
    */
   readonly overnightGate?: boolean;
   readonly overnightLabels?: ReadonlyMap<string, OvernightLabel>;
+  /**
+   * D-1888 (replay only, live never passes it): with `crashGate: true` SL and F1 buys take the size scale of their
+   * session in `crashScales` (by session date, from crashGateScale with data known at that session's cut-off)
+   * INSTEAD of the RISK-OFF halving, never below the D-1875 smallest buy. A session with no entry takes full size.
+   */
+  readonly crashGate?: boolean;
+  readonly crashScales?: ReadonlyMap<string, Rational>;
+  /**
+   * D-1907 (carry-forward): a pick skipped as full, share, cash or small on its buy session may still be
+   * bought on one of the next `carrySessions` sessions, when free cash allows it: never held, its bar's
+   * open above the stop and at or below the pick's own buy price (no chasing), no share re-base since,
+   * and only the remaining sessions of its time frame. Bought after the session's own picks. Absent or
+   * 0: the same-session rule as before.
+   */
+  readonly carrySessions?: number;
 };
+
+/** D-1907: the skip reasons a carried-forward pick may recover from (money or room, not the pick). */
+const CARRY_REASONS: readonly SkipReason[] = ["full", "share", "cash", "small"];
 
 export type PortfolioTrade = {
   /** Order of the trade in the run (1, 2, ...). */
@@ -281,6 +299,10 @@ export function simulatePortfolio(input: PortfolioInput, p: PortfolioParams): Po
     barAt.set(code, m);
   }
   const sessions = [...sessionSet].sort(cmp);
+  const sessionIdx = new Map(sessions.map((x, i) => [x, i] as const));
+  const carry = Math.max(0, Math.floor(input.carrySessions ?? 0));
+  const pending: { k: PortfolioPick }[] = [];
+  const carriedOf = new Map<PortfolioPick, { k: PortfolioPick }>();
   const regimeRows = input.regimeRows;
   const entriesOn = new Map<string, PortfolioPick[]>();
   const pickedOn = new Map<string, PortfolioPick[]>(); // by `${code}|${pubD}`
@@ -479,7 +501,29 @@ export function simulatePortfolio(input: PortfolioInput, p: PortfolioParams): Po
     }
     open = kept;
     // 3. the split of the session: the strategies with a holding or a pick bought today
-    const today = (entriesOn.get(d) ?? []).filter((k) => barOf(k.code, d) !== null);
+    const own = (entriesOn.get(d) ?? []).filter((k) => barOf(k.code, d) !== null);
+    // D-1907: the carried picks still valid tonight, priced at the session's open (after the own picks)
+    const dIdx = sessionIdx.get(d) ?? -1;
+    const carriedNow: PortfolioPick[] = [];
+    for (const c of pending) {
+      const elapsed = dIdx - (sessionIdx.get(c.k.entryD!) ?? dIdx);
+      if (elapsed < 1 || elapsed > carry || elapsed >= c.k.timeFrameSessions) continue;
+      const at = barOf(c.k.code, d);
+      if (at === null) continue;
+      const open0 = at.bar.openMicro;
+      if (!(open0 > c.k.stopMicro) || open0 > c.k.entryMicro!) continue;
+      if ((input.actions?.get(c.k.code) ?? []).some((a) => a.exD > c.k.entryD! && a.exD <= d))
+        continue;
+      const v: PortfolioPick = {
+        ...c.k,
+        entryD: d,
+        entryMicro: open0,
+        timeFrameSessions: c.k.timeFrameSessions - elapsed,
+      };
+      carriedOf.set(v, c);
+      carriedNow.push(v);
+    }
+    const today = [...own, ...carriedNow];
     const inPlay = new Set<StrategyKey>([
       ...open.map((x) => x.strategy),
       ...today.map((k) => k.strategy),
@@ -490,6 +534,7 @@ export function simulatePortfolio(input: PortfolioInput, p: PortfolioParams): Po
     // 4. buys: strategy by strategy (largest share first), each through its picks by publication, rank
     const byStrategy = [...today].sort(
       (a, b) =>
+        Number(carriedOf.has(a)) - Number(carriedOf.has(b)) ||
         (targetOf.get(b.strategy) ?? 0) - (targetOf.get(a.strategy) ?? 0) ||
         STRATEGIES.indexOf(a.strategy) - STRATEGIES.indexOf(b.strategy) ||
         cmp(a.pubD, b.pubD) ||
@@ -498,8 +543,11 @@ export function simulatePortfolio(input: PortfolioInput, p: PortfolioParams): Po
     for (const k of byStrategy) {
       const at = barOf(k.code, d)!;
       const entry = k.entryMicro!;
-      const skip = (reason: SkipReason) =>
+      const skip = (reason: SkipReason) => {
+        if (carriedOf.has(k)) return; // a carried pick keeps waiting; its skip was recorded once
         skipped.push({ pubD: k.pubD, rank: k.rank, code: k.code, reason });
+        if (carry > 0 && CARRY_REASONS.includes(reason)) pending.push({ k });
+      };
       if (input.overnightGate === true && input.overnightLabels?.get(d) === "delay") {
         skip("overnight"); // D-1882: replay only, a big US fall overnight delays the entry
         continue;
@@ -529,9 +577,11 @@ export function simulatePortfolio(input: PortfolioInput, p: PortfolioParams): Po
       // D-1866: a risk-off market (known at the previous close) halves the trend and breakout budgets
       const momentum = k.strategy === "SL" || k.strategy === "F1";
       const volScaled = input.sizing === "volScaled" && momentum;
+      const crashOn = input.crashGate === true && momentum && !volScaled;
       const halved =
         momentum &&
         !volScaled &&
+        !crashOn &&
         regimeRows !== undefined &&
         (() => {
           const sc = momentumScale(regimeAsOf(regimeRows, d, true));
@@ -544,6 +594,14 @@ export function simulatePortfolio(input: PortfolioInput, p: PortfolioParams): Po
         const floor = divCeil(p.minParcelMicro, entry) * entry;
         const half = divFloor(budget * scale.num, scale.den);
         budget = half >= floor ? half : min(floor, budget);
+      } else if (crashOn) {
+        // D-1888: replay only. The crash-gate scale of the session (1, 1/2 or 1/4), same D-1875 floor
+        const sc = input.crashScales?.get(d);
+        if (sc !== undefined && sc.num !== sc.den) {
+          const floor = divCeil(p.minParcelMicro, entry) * entry;
+          const scaled = divFloor(budget * sc.num, sc.den);
+          budget = scaled >= floor ? scaled : min(floor, budget);
+        }
       } else if (volScaled) {
         // D-1877: replay only. Scaled by the stock's own volatility (closes up to the day before), same D-1875 floor
         const list = input.bars.get(k.code)!;
@@ -611,6 +669,8 @@ export function simulatePortfolio(input: PortfolioInput, p: PortfolioParams): Po
         closes: false,
         words: buyWords(k.strategy, ppmOf(amount, v), target, p, halved),
       });
+      const carried = carriedOf.get(k);
+      if (carried !== undefined) pending.splice(pending.indexOf(carried), 1);
       // the buy session's own range can already reach the stop or the aim (as the pick tracking)
       if (!exitOnBar(pos, d, at.bar)) open.push(pos);
     }

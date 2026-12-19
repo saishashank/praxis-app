@@ -404,8 +404,24 @@ function learnSummary(r: LearnResult): string {
     `arena-learn ${r.market} ${r.d}: ${r.status}${why} variant=${s.variant ?? "none"}` +
     ` comparisons=${s.comparisons} lessonsChanged=${s.lessonsChanged}` +
     ` playbookChanges=${s.laneA?.changes ?? 0} injectionEvents=${s.laneA?.injectionEvents ?? 0}` +
-    ` planItems=${s.planItems} planReviewed=${s.planReviewed} stepsFailed=${s.stepsFailed.length}`
+    ` planItems=${s.planItems} planReviewed=${s.planReviewed} stepsFailed=${s.stepsFailed.length}` +
+    (s.stepNotes.length > 0 ? ` errors=${s.stepNotes.join(",")}` : "") +
+    conflictNote(s.attribution?.finalConflicts, s.blocked?.finalConflicts)
   );
+}
+
+/** D-1900: final attribution rows the night contradicted (kept as stored): the count and the first one's fields. */
+export function conflictNote(
+  ...sinks: ({ n: number; first: string | null } | undefined)[]
+): string {
+  let n = 0;
+  let first: string | null = null;
+  for (const c of sinks) {
+    if (c === undefined) continue;
+    n += c.n;
+    first ??= c.first;
+  }
+  return n === 0 ? "" : ` final_conflicts=${n}${first === null ? "" : ` (${first})`}`;
 }
 
 function wordsSummary(r: WordsResult): string {
@@ -554,6 +570,12 @@ export async function signalsMain(
       out(signalsSummary(result));
       last = `status=${result.status}`;
       if (result.status === "failed") exit = 1;
+      // D-1901: a lost Cortex night fails the job (red run, the 19:00 fixer sees it); batch 3 and the
+      // picks still run, the exit code is decided at the end
+      if (result.cortexFailed === true) {
+        out(`arena-2b ${market} ${d}: failed (cortex stage: no Cortex night saved)`);
+        exit = 1;
+      }
       // 2a missing after the wait: a visible failure, never orders on a stale ledger
       if (result.status === "skipped" && result.reason === "no_2a_success") exit = 1;
       // M18 (D-1782): after 18:40 the night is recorded degraded `late_2a`: just as visible, and 2b decided nothing

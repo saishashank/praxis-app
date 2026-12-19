@@ -332,6 +332,23 @@
       "minute": 15
     },
     {
+      "id": "replay-learning",
+      "time": "02:15",
+      "runner": "actions",
+      "workflow": "replay.yml",
+      "fixedInputs": {
+        "mode": "learning"
+      },
+      "weekly": "weekend",
+      "tradingDaysOnly": false,
+      "marketBound": false,
+      "priority": 24,
+      "catchUpMin": 60,
+      "enabled": true,
+      "note": "Weekly learning run (replay mode learning, D-1901): Cortex base, promotion test, re-weighting",
+      "minute": 135
+    },
+    {
       "id": "kb-archive",
       "time": "22:15",
       "runner": "actions",

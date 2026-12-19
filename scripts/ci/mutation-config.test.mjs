@@ -111,3 +111,15 @@ test("the job has room for the run (D-1854)", () => {
   const m = /timeout-minutes: (\d+)/.exec(wf);
   assert.ok(m !== null && Number(m[1]) >= 240 && Number(m[1]) <= 360);
 });
+
+// D-1897: the run of 13 Dec 2026 failed 7 of 8 shards: about 20 statistics and rule files added after
+// D-1854 had their unit tests missing from the hand-kept list, so all their mutants counted as "no
+// coverage" (0 %). Every unit test of the two pure groups must now be listed.
+test("every unit test of the statistics and rule-interpreter groups is listed (D-1897)", () => {
+  const pure = globSync("tests/{stats,agents/families}/**/*.test.{ts,tsx}", { cwd: root })
+    .map((f) => f.replaceAll("\\", "/"))
+    .sort();
+  assert.ok(pure.length >= 20);
+  const missing = pure.filter((f) => !listed.includes(f));
+  assert.deepEqual(missing, [], `add these to MUTATION_TESTS in vitest.mutation.config.mts`);
+});

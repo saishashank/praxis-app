@@ -91,6 +91,7 @@ type Extra = {
   profile?: Partial<ProfileParams>;
   asOfD?: string;
   regimeRows?: { d: string; state: string }[];
+  carry?: number;
 };
 const run = (picks: PortfolioPick[], barsBy: Record<string, DatedBar[]>, x: Extra = {}) =>
   simulatePortfolio(
@@ -103,6 +104,7 @@ const run = (picks: PortfolioPick[], barsBy: Record<string, DatedBar[]>, x: Extr
       advMicro: new Map(),
       asOfD: x.asOfD ?? DAYS[last]!,
       regimeRows: x.regimeRows,
+      ...(x.carry === undefined ? {} : { carrySessions: x.carry }),
     },
     { ...P, ...x.p, profile: { ...PROFILE, ...x.profile } },
   );
@@ -498,6 +500,7 @@ describe("evidence and profiles (D-951, D-956)", () => {
       minParcelAud: 100,
       costProfile: "P6",
       startD: "2026-11-23",
+      carrySessions: 0,
       profiles: MY_PORTFOLIO_PROFILES_DEFAULT,
     };
     const of = (name: "conservative" | "balanced" | "aggressive") =>
@@ -631,5 +634,41 @@ describe("risk-off halves the trend and breakout buys (D-1866)", () => {
     expect(qty(sl, { regimeRows: [{ d: DAYS[1]!, state: "RISK-OFF" }] })).toEqual([25n]);
     expect(qty(sl, { regimeRows: [{ d: DAYS[2]!, state: "RISK-OFF" }] })).toEqual([25n]);
     expect(qty(sl, { regimeRows: [{ d: DAYS[0]!, state: "unknown" }] })).toEqual([25n]);
+  });
+});
+
+describe("D-1907 carry-forward", () => {
+  // one holding at a time: ZZB is skipped as full on day 1; ZZA reaches its aim on day 3 and frees the cash
+  const twoPicks = [
+    pick({ code: "ZZA", rank: 1, aimMicro: 11n * M }),
+    pick({ code: "ZZB", rank: 2 }),
+  ];
+  const zza = bars([10, 10, 10, 11.5, 11.5, 11.5, 11.5, 11.5]);
+
+  it("off (0): a pick skipped as full is never bought later, as before", () => {
+    const r = run(twoPicks, { ZZA: zza, ZZB: flat() }, { profile: { holdings: 1 } });
+    expect(buys(r).map((t) => t.code)).toEqual(["ZZA"]);
+    expect(r.skipped.map((x) => [x.code, x.reason])).toEqual([["ZZB", "full"]]);
+  });
+
+  it("on: freed cash buys the still-valid pick at the open, its skip recorded once", () => {
+    const r = run(twoPicks, { ZZA: zza, ZZB: flat() }, { profile: { holdings: 1 }, carry: 5 });
+    const b = buys(r);
+    expect(b.map((t) => t.code)).toEqual(["ZZA", "ZZB"]);
+    expect(b[1]!.d > DAYS[1]!).toBe(true);
+    expect(b[1]!.priceMicro).toBe(10n * M);
+    expect(r.skipped.filter((x) => x.code === "ZZB")).toHaveLength(1);
+  });
+
+  it("never chases: an open above the pick's buy price is not bought", () => {
+    const zzb = bars([10, 10, 10, 10.5, 10.5, 10.5, 10.5, 10.5]);
+    const r = run(twoPicks, { ZZA: zza, ZZB: zzb }, { profile: { holdings: 1 }, carry: 5 });
+    expect(buys(r).map((t) => t.code)).toEqual(["ZZA"]);
+  });
+
+  it("never past the carry window", () => {
+    const late = bars([10, 10, 10, 10, 10, 10, 11.5, 11.5]);
+    const r = run(twoPicks, { ZZA: late, ZZB: flat() }, { profile: { holdings: 1 }, carry: 2 });
+    expect(buys(r).map((t) => t.code)).toEqual(["ZZA"]);
   });
 });

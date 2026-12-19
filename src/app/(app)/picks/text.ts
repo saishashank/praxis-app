@@ -148,6 +148,10 @@ export function stateText(
 
 export const trackStateText = (r: TrackRow): string => stateText(r);
 
+/** D-1896: a waiting pick of a stock My portfolio already holds ("Already held since Thu 3 Dec"). */
+export const heldText = (since: string | null): string =>
+  since === null ? "Already held" : `Already held since ${formatDay(since)}`;
+
 /** UXN-311: the one badge table lives in src/lib/ui/familyBadge.ts (D-393). */
 export { FAMILY_BADGE as FAMILY_BADGES } from "@/lib/ui/familyBadge";
 

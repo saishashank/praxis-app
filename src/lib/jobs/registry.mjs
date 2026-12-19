@@ -20,7 +20,7 @@
 //              "worker-internal" (runs inside the Worker; never started by hand)
 //  schedule    plain-words schedule, Melbourne time
 //  time        first start of the day, "HH:MM" (Melbourne; same clock as the Worker table)
-//  days        "daily" | "trading" (trading days only) | "first-saturday"
+//  days        "daily" | "trading" (trading days only) | "first-saturday" | "weekend" (Saturday and Sunday)
 //  safety      "always-on"  runs whatever the Owner list says (backup, maintenance, ingest, ASX fetch)
 //              "go-live"    runs by hand only when the Owner has listed it (same rule as the schedule)
 //              "internal"   never started by hand
@@ -33,7 +33,7 @@
 
 /** @typedef {"workflow" | "route" | "worker-internal"} JobKind */
 /** @typedef {"always-on" | "go-live" | "internal"} JobSafety */
-/** @typedef {"daily" | "trading" | "first-saturday"} JobDays */
+/** @typedef {"daily" | "trading" | "first-saturday" | "weekend"} JobDays */
 /**
  * @typedef {object} Job
  * @property {string} id
@@ -265,6 +265,17 @@ export const JOBS = [
     time: "00:15",
     days: "daily",
     safety: "go-live",
+  }),
+  job({
+    id: "replay-learning",
+    label: "Weekly learning run",
+    kind: "workflow",
+    workflow: "replay.yml",
+    schedule: `Saturdays and Sundays at ${OPS_SLOT_TIMES.replay_learning.at}`,
+    time: OPS_SLOT_TIMES.replay_learning.at,
+    days: "weekend",
+    safety: "always-on",
+    note: "Once per week: Sunday only finishes a run that Saturday paused; otherwise a repeat in the same week does nothing (D-1901).",
   }),
   job({
     id: "turso-usage",

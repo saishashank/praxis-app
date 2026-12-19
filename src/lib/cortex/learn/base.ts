@@ -15,7 +15,12 @@
 //     across ALL probes ever tried in the market (untested ones count as p = 1);
 //   - the four-week rows (horizon 20) of the same nights must not point the other way;
 //   - no market regime with ≥ REGIME_MIN_NIGHTS nights against the direction;
-//   - the trial was charged to the ledger before this result (the caller passes `charged`).
+//   - the trial was charged to the ledger before this result (the caller passes `charged`);
+//   - D-1902 MONEY: over the same nights, the measure's top tenth must beat the liquid universe over
+//     four weeks on average AND on at least MONEY_MIN_HIT of the nights (the mean of the top tenth's
+//     20-session excess, `topExcessPpm` of the horizon-20 rows). A rank correlation can pass while the
+//     top picks lose to the average stock (a few small-cap winners dominate the mean): such a measure
+//     ranks, but does not pay, and does not join the base. No money data = fail.
 // Retirement mirrors it: every block negative, t < −T_MIN, BH over the family's base measures, no
 // regime of ≥ REGIME_MIN_NIGHTS nights positive. At most one base change per family per
 // CHANGE_GAP_SESSIONS (a month); a change is a new version and a new system cortex_map row.
@@ -48,6 +53,8 @@ export const T_MIN = 3; // threshold-ok: Harvey–Liu-strict t > 3 (design B.2)
 export const REGIME_MIN_NIGHTS = 30; // threshold-ok: design B.2 "each regime with ≥ 30 nights"
 /** BH q of a base change (C.9 learn_probe_q default). */
 export const BASE_Q = 0.05; // threshold-ok: C.9 learn_probe_q default
+/** D-1902: the top tenth must beat the universe on at least this share of the nights. */
+export const MONEY_MIN_HIT = 0.5; // threshold-ok: more often than not
 /** At most one base change per family per month of trading days. */
 export const CHANGE_GAP_SESSIONS = 21; // threshold-ok: one month of trading days
 /** The system rows' rule-version suffix: `<fixed rule>+b<version>`. */
@@ -63,6 +70,11 @@ export type EvidenceNight = {
   /** Four-week rank correlation (horizon 20) known that night; null when absent. */
   readonly ic20: number | null;
   readonly regime: string;
+  /**
+   * D-1902: the top tenth's four-week excess over the liquid universe known that night (ppm of a
+   * return; the horizon-20 row's `topExcessPpm`); null or absent when not measured.
+   */
+  readonly top20?: number | null;
 };
 
 export type BlockEvidence = {
@@ -85,6 +97,10 @@ export type BlockEvidence = {
     readonly mean: number;
   }[];
   readonly regimesOk: boolean;
+  /** D-1902: mean top-tenth four-week excess (ppm) over the nights read, and the share in `direction`. */
+  readonly top20Mean: number | null;
+  readonly top20Hit: number | null;
+  readonly moneyOk: boolean;
   /** At least MIN_BLOCKS complete blocks were read. */
   readonly ready: boolean;
 };
@@ -157,6 +173,17 @@ export function blockEvidence(
   const regimesOk = regimes.every(
     (r) => r.nights < REGIME_MIN_NIGHTS || Math.sign(r.mean) !== -sign,
   );
+  const top20 = used
+    .map((n) => n.top20)
+    .filter((x): x is number => x !== null && x !== undefined && Number.isFinite(x));
+  const top20Mean = top20.length === 0 ? null : avg(top20);
+  const top20Hit =
+    top20.length === 0 ? null : top20.filter((x) => Math.sign(x) === sign).length / top20.length;
+  const moneyOk =
+    top20Mean !== null &&
+    top20Hit !== null &&
+    Math.sign(top20Mean) === sign &&
+    top20Hit >= MONEY_MIN_HIT;
   return {
     direction,
     blocksDone,
@@ -171,6 +198,9 @@ export function blockEvidence(
     fourWeeksAgree,
     regimes,
     regimesOk,
+    top20Mean,
+    top20Hit,
+    moneyOk,
     ready,
   };
 }
@@ -217,6 +247,7 @@ export function strictVerdicts(
     if (!bh.rejected[i]) failed.push("bh");
     if (!e.fourWeeksAgree) failed.push("four_weeks");
     if (!e.regimesOk) failed.push("regime");
+    if (!e.moneyOk) failed.push("money");
     return { angleId: c.angleId, pass: failed.length === 0, adjustedP: bh.adjusted[i]!, failed };
   });
 }

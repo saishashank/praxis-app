@@ -548,6 +548,8 @@ const M6_RANGED = [
   ["picks_per_profile", "int", 10, 0, 10, "picks", "O", LRN, "AGT-113; ch.15 l.208; M17 O-76 default 10", "Picks per profile per night"],
   ["picks_max_per_family", "int", 10, 10, 10, "picks", "O", LRN, "AGT-113; ch.15 l.211; M17 O-76: no per-family cap; bounds pinned to 10 by D-791", "Fixed at 10 = no per-family cap (Owner decision O-76); kept so a stored value cannot bring the cap back"],
   ["pick_valid_sessions", "int", 2, 1, 5, "sessions", "O", LRN, "UXN-040, AGT-113; ch.15 l.212", "Not used since D-187: a waiting pick is checked each night against information instead of a session count"],
+  ["picks_band_fallback", "int", 1, 0, 1, "flag", "O", LRN, "D-1907 (panel: the aggressive band alone left the aggressive profile with no picks)", "1 = an aggressive profile with no candidate in its own band takes balanced-band candidates after its own; 0 = disjoint bands only"],
+  ["picks_reserve_ranks", "int", 7, 0, 7, "ranks", "O", LRN, "D-1908 (panel round 4)", "D-1908 (panel round 4): shortlist ranks 6 to 5+N replace a name the profile already holds; 0 = off"],
   ["pick_success_min_n", "int", 30, 10, 200, "picks", "O", LRN, "UXN-041; ch.15 l.213 (bounds 'as ch. 16' not given, 10-200 agent-chosen, D-111)", "Closed picks needed before model success is shown"],
   // D-950 "My portfolio": three practice portfolios, one per risk profile (Owner 2026-11-11; replaces
   // the D-913 Follow the picks keys picks_portfolio_seed_aud and picks_portfolio_slots)
@@ -556,6 +558,7 @@ const M6_RANGED = [
   ["my_portfolio_strategy_max_pct", "int", 40, 20, 100, "%", "O", LRN, "D-951 (Owner 2026-11-11: at most 40 % per strategy)", "Most of a My portfolio given to one strategy; what the cap frees goes to the other strategies (D-1864)"],
   ["my_portfolio_cost_max_pct", "num", 1.5, 0.5, 5, "%", "O", LRN, "D-952 (Owner 2026-11-11: brokerage matters with A$1,000)", "Most a buy's brokerage both ways may cost, as a share of the buy (a trim: half); a dearer trade is not made"],
   ["my_portfolio_min_parcel_aud", "int", 200, 0, 500, "market currency", "O", LRN, "D-952 (the ASX first-buy minimum parcel is A$500; at A$1,000 it would allow one stock)", "Smallest buy of My portfolio"],
+  ["my_portfolio_carry_sessions", "int", 5, 0, 10, "sessions", "O", LRN, "D-1907 (panel: idle cash buys a still-valid pick skipped for room or money in the last N sessions; 0 = same-session only)", "Sessions a pick skipped for room or money may still be bought"],
   // D-980 candidate picks (Owner 2026-11-11: "start picking stocks based on new candidates so that you can validate")
   ["picks_candidate_per_measure", "int", 1, 0, 2, "picks", "O", LRN, "D-980 (Owner 2026-11-11)", "Candidate picks per candidate measure per night (0 = none)"],
   ["picks_candidate_max", "int", 3, 0, 5, "picks", "O", LRN, "D-980 (Owner 2026-11-11)", "Most candidate picks per night in total, placed after the strategy and shortlist picks (0 = none)"],
@@ -1201,8 +1204,14 @@ export const SETTLEMENT_STATS_MODES = ["conservative", "matched"] as const;
 export const F5_UNIVERSES = ["U1", "U2", "U3"] as const;
 export const F1_MOMENTUM_VARIANTS = ["v1", "skip_month_u2", "turnover_cont"] as const;
 export const RANK_VARIANTS = ["v1", "composite3", "vol_scaled"] as const;
-export const F4_ENTRY_VARIANTS = ["v1", "reversal5_u2", "rebound_rel"] as const;
-export const F3_SURPRISE_MODES = ["category", "day0_ar"] as const;
+export const F4_ENTRY_VARIANTS = [
+  "v1",
+  "reversal5_u2",
+  "rebound_rel",
+  "price_floor",
+  "u2_quiet",
+] as const;
+export const F3_SURPRISE_MODES = ["category", "day0_ar", "category_no_runup"] as const;
 
 // prettier-ignore
 const M14_ENUM_ROWS = [

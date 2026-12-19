@@ -2,7 +2,7 @@
 // similar trades instead of cases; an ordinary pick has neither. Synthetic ZZ data.
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PickCard } from "@/app/(app)/picks/PickCard";
+import { PickCard, StateBadge } from "@/app/(app)/picks/PickCard";
 import type { PickRowView } from "@/lib/ui/loaders/picks";
 
 vi.mock("next/link", () => ({
@@ -51,6 +51,8 @@ const view = (over: Partial<PickRowView> = {}): PickRowView => ({
   expectedGainPpm: null,
   stamp: "Published 18:10 on Tue 20 Oct from closing prices",
   candidate: true,
+  held: false,
+  heldSince: null,
   ...over,
 });
 
@@ -66,5 +68,27 @@ describe("PickCard for a candidate pick (D-984)", () => {
     render(<PickCard pick={view({ candidate: false })} masked={false} beatsLuck={false} />);
     expect(screen.queryByTestId("candidate-badge")).toBeNull();
     expect(screen.getByText("not enough similar cases yet")).toBeInTheDocument();
+  });
+});
+
+describe("StateBadge for a stock My portfolio already holds (D-1896)", () => {
+  const waiting = {
+    state: "waiting",
+    entry: null,
+    exitReason: null,
+    netPpm: null,
+    withdrawnReason: null,
+  };
+  it("a waiting pick of a held stock says held since the buy day, not waiting to buy", () => {
+    render(<StateBadge pick={view({ outcome: waiting, held: true, heldSince: "2026-12-03" })} />);
+    expect(screen.getByTestId("state-badge")).toHaveTextContent(/^Already held since Thu 3 Dec/);
+  });
+  it("a masked viewer gets no date", () => {
+    render(<StateBadge pick={view({ outcome: waiting, held: true, heldSince: null })} />);
+    expect(screen.getByTestId("state-badge")).toHaveTextContent(/^Already held$/);
+  });
+  it("a waiting pick of a stock not held still waits to buy", () => {
+    render(<StateBadge pick={view({ outcome: waiting })} />);
+    expect(screen.getByTestId("state-badge")).toHaveTextContent("Waiting to buy");
   });
 });

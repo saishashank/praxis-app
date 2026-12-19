@@ -330,6 +330,59 @@ describe("A2 events: reader (TST-109 unit: a poisoned future row is never read)"
     expect(JSON.stringify(await run(true))).toBe(JSON.stringify(await run(true)));
   });
 
+  // D-1899: one bad announcement no longer fails the whole step (it failed every night from 2 Dec 2026)
+  it("with onSkip, a bad announcement is skipped and reported; the others still give rows", async () => {
+    const db = await freshDb("main");
+    await seed(db, false);
+    await db.execute({
+      sql: `INSERT INTO announcement (market, code, ann_id, published_at, ingested_at, type, price_sensitive, title, source)
+            VALUES ('AU', 'AAA', 'bad', '2026-10-14Tnot-a-time', '2026-10-14', NULL, 1, 'Odd item', 'asx')`,
+      args: [],
+    });
+    const view = createDecisionView(db, { market: "AU", d: D, cutoff: CUTOFF });
+    await expect(
+      eventsForDecision(view, { params: p, calendar, hours, indexCode: "AXJO" }),
+    ).rejects.toThrow(RangeError);
+    const skipped: [string, unknown][] = [];
+    const rows = await eventsForDecision(view, {
+      params: p,
+      calendar,
+      hours,
+      indexCode: "AXJO",
+      onSkip: (key, error) => skipped.push([key, error]),
+    });
+    expect(rows.map((r) => r.ann_id).sort()).toEqual(["n1", "n2"]);
+    expect(skipped.map(([k]) => k)).toEqual(["asx|bad"]);
+    expect(skipped[0]![1]).toBeInstanceOf(RangeError);
+  });
+
+  it("with onSkip, a row that throws while being built is skipped; a look-ahead refusal still throws", async () => {
+    const db = await freshDb("main");
+    await seed(db, false);
+    const view = createDecisionView(db, { market: "AU", d: D, cutoff: CUTOFF });
+    const skipped: string[] = [];
+    const rows = await eventsForDecision(view, {
+      params: p,
+      calendar,
+      hours,
+      indexCode: "AXJO",
+      prevCloseFactor: () => makeRational(1n, 0n), // division by zero, as a zero split ratio would give
+      onSkip: (key) => skipped.push(key),
+    });
+    expect(rows).toEqual([]);
+    expect(skipped.sort()).toEqual(["asx|n1", "asx|n2"]);
+    await expect(
+      eventsForDecision(view, {
+        params: p,
+        calendar,
+        hours,
+        indexCode: "AXJO",
+        sinceIso: "2026-10-16T00:00:00.000Z", // after the cut-off: the view refuses it
+        onSkip: () => undefined,
+      }),
+    ).rejects.toThrow(/look-ahead/);
+  });
+
   it("already-recorded events are not produced again", async () => {
     const db = await freshDb("main");
     await seed(db, false);

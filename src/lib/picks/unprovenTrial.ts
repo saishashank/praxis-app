@@ -40,6 +40,8 @@ const PCT = 100; // threshold-ok: percent base
 
 export type TrialPick = { readonly d: string; readonly code: string };
 export type TrialBar = { readonly o: bigint; readonly c: bigint };
+/** D-1892: an optional cost of one trade as a FRACTION (0.005 = 0.5 %), by code, night and entry open; default = the flat 0.5 %. */
+export type CostFn = (code: string, d: string, entryOpenMicro: bigint) => number;
 export const barKey = (code: string, d: string): string => `${code}|${d}`;
 
 export type TrialInput = {
@@ -75,6 +77,7 @@ export function tradeReturn(
   bars: ReadonlyMap<string, TrialBar>,
   calendar: readonly CalendarRow[],
   asOfD: string,
+  costOf?: CostFn,
 ): number | null {
   const last = nthSessionAfter(d, HOLD_SESSIONS, calendar);
   if (last > asOfD) return null; // not finished: no look-ahead
@@ -82,7 +85,8 @@ export function tradeReturn(
   const a = bars.get(barKey(code, first));
   const b = bars.get(barKey(code, last));
   if (a === undefined || b === undefined || a.o <= 0n) return null;
-  return Number(b.c) / Number(a.o) - 1 - COST; // money-float-ok: statistic, never a price
+  const cost = costOf === undefined ? COST : costOf(code, d, a.o);
+  return Number(b.c) / Number(a.o) - 1 - cost; // money-float-ok: statistic, never a price
 }
 
 /** mulberry32: a small seeded generator, uniform in [0, 1). */
@@ -97,11 +101,15 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
-export function runTrial(inp: TrialInput, seed: number = TRIAL_SEED): TrialResult {
+export function runTrial(
+  inp: TrialInput,
+  seed: number = TRIAL_SEED,
+  costOf?: CostFn, // D-1892: shadow re-score with another cost; omitted = the pre-registered flat 0.5 %
+): TrialResult {
   // our counted picks by night
   const byNight = new Map<string, number[]>();
   for (const p of [...inp.picks].sort((x, y) => (x.d + x.code < y.d + y.code ? -1 : 1))) {
-    const r = tradeReturn(p.code, p.d, inp.bars, inp.calendar, inp.asOfD);
+    const r = tradeReturn(p.code, p.d, inp.bars, inp.calendar, inp.asOfD, costOf);
     if (r === null) continue;
     const list = byNight.get(p.d) ?? [];
     list.push(r);
@@ -118,7 +126,7 @@ export function runTrial(inp: TrialInput, seed: number = TRIAL_SEED): TrialResul
   const pool = window.map((d) => {
     const rs: number[] = [];
     for (const code of [...(inp.pools.get(d) ?? [])].sort()) {
-      const r = tradeReturn(code, d, inp.bars, inp.calendar, inp.asOfD);
+      const r = tradeReturn(code, d, inp.bars, inp.calendar, inp.asOfD, costOf);
       if (r !== null) rs.push(r);
     }
     return rs;

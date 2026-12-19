@@ -15,6 +15,7 @@ import type { PicksParams } from "@/lib/agents/params";
 import { canonicalJson, sha256Hex } from "./canonical";
 import { isMomentumPick, momentumScale, RISK_OFF_BASED_ON } from "./momentumScale";
 import { firstBlock, type BlockReason } from "./noPicks";
+import { SHORTLIST_RULE, TAKE_PER_DAY } from "./shortlist";
 import type { Pick, PickInput, Tier, UniverseCode } from "./types";
 
 const PPM = 1_000_000n; // threshold-ok: parts per million
@@ -136,6 +137,12 @@ export type GenerateContext = {
    * null or any other label leaves every size as it was.
    */
   readonly regime?: string | null;
+  /**
+   * D-1908: the codes each profile already holds in My portfolio (profile -> codes), read before the night's
+   * picks. With `picks.reserveRanks` > 0 a profile's SL.v1 picks are the first TAKE_PER_DAY shortlist names
+   * (ranks 1 to 5+N) it does not hold. Absent or empty: the shortlist is used as it comes.
+   */
+  readonly held?: ReadonlyMap<string, ReadonlySet<string>>;
 };
 
 /** D-1856: one published pick of the session (rank, company, family). */
@@ -427,6 +434,27 @@ function build(
   };
 }
 
+/**
+ * D-1908: a profile's SL.v1 inputs under the reserve rule: the first TAKE_PER_DAY shortlist names it does not
+ * hold, looking at ranks 1 to TAKE_PER_DAY + reserve (the reserve is the ranks after the fifth). The strategy
+ * inputs and every other input pass through unchanged. Pure.
+ */
+export function applyReserve(
+  inputs: readonly PickInput[],
+  held: ReadonlySet<string> | undefined,
+  reserve: number,
+): PickInput[] {
+  const isSl = (i: PickInput) => i.ruleVersion === SHORTLIST_RULE && i.slRank !== undefined;
+  const keep = new Set(
+    inputs
+      .filter(isSl)
+      .filter((i) => i.slRank! <= TAKE_PER_DAY + reserve && !(held?.has(i.code) ?? false))
+      .sort((a, b) => a.slRank! - b.slRank!)
+      .slice(0, TAKE_PER_DAY),
+  );
+  return inputs.filter((i) => !isSl(i) || keep.has(i));
+}
+
 /** The highest rank the pick table allows (its CHECK rank BETWEEN 1 AND 10). */
 export const PICK_RANK_MAX = 10; // threshold-ok: pick.rank CHECK (migration 0010)
 
@@ -442,7 +470,7 @@ export type ExtraInputs = { readonly inputs: readonly PickInput[]; readonly perP
  * belongs to one risk band only, so it appears in one of the three default profiles per night.
  */
 export function generatePicks(
-  inputs: readonly PickInput[],
+  allInputs: readonly PickInput[],
   ctx: GenerateContext,
   extras?: ExtraInputs,
   /** D-1858: when given, filled with why each candidate did not become a pick (never changes the picks). */
@@ -454,6 +482,11 @@ export function generatePicks(
     const spec = ctx.picks.profiles[profile]!;
     const amount = ctx.picks.portfolioAmounts[profile];
     if (amount === undefined) continue; // no portfolio amount: nothing to size against
+    // D-1908: reserve off (0) leaves the inputs exactly as they come
+    const inputs =
+      ctx.picks.reserveRanks > 0
+        ? applyReserve(allInputs, ctx.held?.get(profile), ctx.picks.reserveRanks)
+        : allInputs;
     // only inputs that can ever be picked are sorted (the order reads their scenario)
     const usable = (inp: PickInput) => eligible(inp, profile, spec.tiers, bandOf);
     const tally: Partial<Record<SkipReason, number>> = {};
@@ -508,6 +541,32 @@ export function generatePicks(
       seen.add(inp.code);
       perFamily.set(inp.family, (perFamily.get(inp.family) ?? 0) + 1);
       out.push(pick);
+    }
+    // D-1907: an aggressive profile that found nothing in its own band takes the balanced band's
+    // candidates next (same tiers, same basics, its own order), so its money is not left idle
+    if (
+      profile === "aggressive" &&
+      ctx.picks.bandFallback === 1 &&
+      rank === 0 &&
+      (before ?? []).length === 0
+    ) {
+      const fallback = inputs
+        .filter(
+          (inp) =>
+            spec.tiers.includes(inp.tier) && bandOf(inp) === "balanced" && firstBlock(inp) === null,
+        )
+        .sort(cmp);
+      for (const inp of fallback) {
+        if (rank >= limit) break;
+        if (seen.has(inp.code)) continue;
+        if ((perFamily.get(inp.family) ?? 0) >= ctx.picks.picksMaxPerFamily) continue;
+        const pick = build(inp, profile, rank + 1, ctx, caps, spec.tiers);
+        if (pick === null) continue;
+        rank += 1;
+        seen.add(inp.code);
+        perFamily.set(inp.family, (perFamily.get(inp.family) ?? 0) + 1);
+        out.push(pick);
+      }
     }
     let extra = 0;
     for (const inp of extraSorted) {

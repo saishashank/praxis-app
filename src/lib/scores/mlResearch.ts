@@ -9,6 +9,7 @@ import type { DayBar } from "@/lib/picks/shortlist";
 import { deflatedSharpe, seriesStats } from "./deflatedSharpe";
 import { forwardReturn, indexBars } from "./mlFeatures";
 import type { ExtraInputs } from "./mlFeaturesExt";
+import { probabilityOfBacktestOverfitting, type PboResult } from "@/lib/stats/pbo";
 import { trainAndRank, type CrossCache } from "./mlRanker";
 import { ML_VARIANTS, type MlVariant } from "./mlVariants";
 
@@ -93,5 +94,67 @@ export function walkForwardResearch(o: {
         varSharpe,
       }),
     })),
+  };
+}
+
+// D-1887: the label-horizon sweep. The same walk-forward is run for each label horizon (sessions the label looks
+// ahead) with purge and embargo set to at least the horizon, so a longer label never leaks into its own training
+// window. The sweep reports the deflated Sharpe ratio per horizon and, across the horizons, the probability of
+// backtest overfitting (Bailey, Borwein, Lopez de Prado, Zhu 2015). The real harness takes its label horizon from
+// `forwardReturn` (5 sessions); the sweep therefore works through an injected `evaluate(spec)` so a caller can wire
+// the harness (or a stub) without this file changing `walkForwardResearch`. Offline, shadow, adds nothing live.
+export const LABEL_HORIZONS = [3, 5, 10, 20] as const; // threshold-ok: D-1887 sessions
+const SWEEP_PBO_MIN_VARIANTS = 2; // threshold-ok: D-1887 four horizons are fewer than the default five variants
+
+export type HorizonSpec = {
+  readonly horizon: number;
+  /** Sessions purged before each night's training window: at least the horizon. */
+  readonly purge: number;
+  /** Sessions embargoed after a validation night: at least the horizon. */
+  readonly embargo: number;
+};
+
+export type HorizonEvaluation = {
+  readonly sharpe: number;
+  readonly deflatedSharpe: number;
+  /** The night-by-night spreads of the run, aligned across horizons by night. */
+  readonly series: readonly number[];
+};
+
+export type HorizonSweepResult = {
+  readonly horizons: readonly (HorizonSpec & {
+    readonly nights: number;
+    readonly sharpe: number;
+    readonly deflatedSharpe: number;
+  })[];
+  /** PBO over the per-night series of the horizons (cut to the shortest series). */
+  readonly pbo: PboResult;
+};
+
+export function horizonSweep(o: {
+  evaluate: (spec: HorizonSpec) => HorizonEvaluation;
+  horizons?: readonly number[];
+  /** Blocks of the PBO split (even; default as `pbo.ts`). */
+  pboBlocks?: number;
+}): HorizonSweepResult {
+  const hs = o.horizons ?? LABEL_HORIZONS;
+  const runs = hs.map((horizon) => {
+    const spec: HorizonSpec = { horizon, purge: horizon, embargo: horizon };
+    return { spec, ev: o.evaluate(spec) };
+  });
+  const T = runs.length === 0 ? 0 : Math.min(...runs.map((r) => r.ev.series.length));
+  const matrix: number[][] = [];
+  for (let t = 0; t < T; t += 1) matrix.push(runs.map((r) => r.ev.series[t]!));
+  return {
+    horizons: runs.map((r) => ({
+      ...r.spec,
+      nights: r.ev.series.length,
+      sharpe: r.ev.sharpe,
+      deflatedSharpe: r.ev.deflatedSharpe,
+    })),
+    pbo: probabilityOfBacktestOverfitting(matrix, {
+      blocks: o.pboBlocks,
+      minVariants: SWEEP_PBO_MIN_VARIANTS,
+    }),
   };
 }

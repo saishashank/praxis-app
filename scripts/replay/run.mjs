@@ -31,16 +31,30 @@ export async function run(argv, env, deps = {}) {
   try {
     return await replayMain(argv, env, {
       makeStore: (repo, token) => createHistoryStore({ repo, token }),
-      prepareSnapshot: async ({ from, to }) => {
-        const hist = path.join(work, "history");
-        await (deps.downloadHistory ?? downloadHistory)({
-          repo: env.DATA_REPO ?? "",
-          token: env.DATA_REPO_TOKEN ?? "",
-          dir: hist,
-        });
+      prepareSnapshot: async ({ from, to, shorts }) => {
+        // D-1902: a local run may point at history files already on disk (never committed)
+        const local = env.REPLAY_HISTORY_DIR ?? "";
+        const hist = local !== "" && existsSync(local) ? local : path.join(work, "history");
+        if (hist !== local) {
+          await (deps.downloadHistory ?? downloadHistory)({
+            repo: env.DATA_REPO ?? "",
+            token: env.DATA_REPO_TOKEN ?? "",
+            dir: hist,
+          });
+        }
         const outDir = path.join(work, "snapshot");
         const code = await (deps.snapshotRun ?? snapshotRun)(
-          ["--from", from, "--to", to, "--history-dir", hist, "--out", outDir],
+          [
+            "--from",
+            from,
+            "--to",
+            to,
+            "--history-dir",
+            hist,
+            "--out",
+            outDir,
+            ...(shorts === true ? ["--shorts"] : []),
+          ],
           env,
         );
         if (code !== 0) throw new Error("snapshot failed");

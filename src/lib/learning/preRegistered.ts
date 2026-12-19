@@ -122,6 +122,25 @@ export const PRE_REGISTERED: readonly PreRegistered[] = [
     label: "F1: heavy-volume relative rise, no bad news (continuation, D-1876)",
     ...set("f1_momentum_variant", "turnover_cont"),
   },
+  // D-1894 (research round 3): appended at the end; the list only grows
+  {
+    id: "R3-F4-price-floor",
+    family: "F4",
+    label: "F4: skip closes below 0.50 (bid-ask bounce, D-1894)",
+    ...set("f4_entry_variant", "price_floor"),
+  },
+  {
+    id: "R3-F4-u2-quiet",
+    family: "F4",
+    label: "F4: 5-session reversal on U2 with no announcement (D-1894)",
+    ...set("f4_entry_variant", "u2_quiet"),
+  },
+  {
+    id: "R3-F3-no-runup",
+    family: "F3",
+    label: "F3: skip when the 5 sessions before the announcement ran up (leakage, D-1894)",
+    ...set("f3_surprise_mode", "category_no_runup"),
+  },
 ];
 
 /** Listed in the pre-registration but not buildable on the stored data (D-233): never created, never charged. */

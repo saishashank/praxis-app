@@ -1,6 +1,7 @@
 export const MARKIT_BASE: string;
 export function marketFeedUrl(page: number, perPage: number): string;
 export function companyFeedUrl(code: string): string;
+export function companyFeedPageUrl(code: string, page: number, perPage: number): string;
 export function announcementLink(documentKey: string): string | null;
 export type MarkitItem = {
   annId: string;

@@ -22,11 +22,48 @@ import { loadNightIndexBars, type NightIndexBars } from "./nightIndex";
 import { runMetaLabelNight, type MetaLabelNight } from "./metaLabelNight";
 import { runOvernightGateNight, type OvernightNight } from "./overnightNight";
 import { runSlResShadow, type SlResNight } from "./slResNight";
+import { runSl52hShadow, type Sl52hNight } from "./sl52hNight";
+import { loadNightPicks, loadPriorPicks, type NightPick } from "./nightPicks";
+import { runCrashGateNight, type CrashGateNight } from "./crashGateNight";
+import { runTurnoverNight, type TurnoverNight } from "./turnoverNight";
+import { runRaiseFlagNight, type RaiseFlagNight } from "./raiseFlagNight";
+import { runShortMarketNight, type ShortMarketNight } from "./shortMarketNight";
+import { runIndustryMomNight, type IndustryMomNight } from "./industryMomNight";
+import { runNetCostNight, type NetCostNight } from "./netCostTrial";
 import { runUniverseScoreNight, type UniverseScoreNight } from "@/lib/scores/universeScoreNight";
 import { loadCandidateInputs } from "./candidates";
+import { TAKE_PER_DAY } from "./shortlist";
 import type { PickInput } from "./types";
 import { trackPicks, type TrackSummary } from "./track";
 import { checkWaitingPicks, type CheckSummary } from "./validity";
+import { errorNote } from "@/lib/ops/errorNote";
+
+/**
+ * D-1908: the codes each profile holds in My portfolio now. runPickPortfolio rewrites the table after the
+ * night's picks, so at generation time these are the previous night's holdings. A failed read means no
+ * names are skipped (the portfolio still skips a held name itself).
+ */
+async function loadHeldCodes(
+  db: Parameters<typeof runPicksNight>[0],
+  market: string,
+): Promise<Map<string, Set<string>> | undefined> {
+  try {
+    // rows-ok: 3 profiles x a few dozen holdings; LIMIT 400 bounds it
+    const r = await db.execute({
+      sql: "SELECT profile, code FROM pick_portfolio_hold WHERE market = ? ORDER BY profile, code LIMIT 400",
+      args: [market],
+    });
+    const out = new Map<string, Set<string>>();
+    for (const x of r.rows) {
+      const p = String(x.profile);
+      if (!out.has(p)) out.set(p, new Set());
+      out.get(p)!.add(String(x.code));
+    }
+    return out;
+  } catch {
+    return undefined;
+  }
+}
 
 export type PicksNightResult = {
   readonly published: number;
@@ -46,6 +83,8 @@ export type PicksNightResult = {
    * null when no regime row was found, which is recorded here and never blocks the night.
    */
   readonly regime?: string | null;
+  /** D-1899: the log-safe error note of each shadow step that failed tonight (`name=Class(phrase)`). */
+  readonly shadowErrors?: readonly string[];
   /**
    * D-1867: tonight's universe score (every liquid company, with drivers); null when the shortlist bars were
    * not read (a rerun, a non-trading day or a failed shortlist); "failed" when the score step threw: it never stops the picks.
@@ -55,8 +94,22 @@ export type PicksNightResult = {
   readonly mlShadow?: MlShadowNight | "failed" | null;
   /** D-1877: the SL.res residual-momentum shadow (nothing live reads it); "failed" never stops the picks. */
   readonly slResShadow?: SlResNight | "failed" | null;
+  /** D-1908: the SL.52h shadow (SL.v1 ranked by 52-week-high proximity) and its e-process trial; nothing live reads it. */
+  readonly sl52hShadow?: Sl52hNight | "failed" | null;
   /** D-1882: the US overnight-move label of tonight (shadow, nothing live reads it); "failed" never stops the picks. */
   readonly overnightGate?: OvernightNight | "failed" | null;
+  /** D-1888: the momentum crash gate in shadow (scale and the momentum picks it would scale); "failed" never stops the picks. */
+  readonly crashGate?: CrashGateNight | "failed" | null;
+  /** D-1889: churn, rolling turnover and the hold-band list per rule version, in shadow; "failed" never stops the picks. */
+  readonly turnoverBand?: TurnoverNight | "failed" | null;
+  /** D-1890: pick companies with a capital raising in the last 5 sessions, flagged in shadow (no veto); "failed" never stops the picks. */
+  readonly raiseFlag?: RaiseFlagNight | "failed" | null;
+  /** D-1891: market-level short interest and days to cover of the picks, in shadow; "failed" never stops the picks. */
+  readonly shortMarket?: ShortMarketNight | "failed" | null;
+  /** D-1893: industry momentum ranks, winners and losers, picks by side and its forward trial, in shadow; "failed" never stops the picks. */
+  readonly industryMom?: IndustryMomNight | "failed" | null;
+  /** D-1892: the NET-of-cost re-score of the two forward trials once each has its verdict, in shadow; "failed" never stops the picks. */
+  readonly netCost?: NetCostNight | "failed" | null;
   /** D-1880: the take-or-skip model's night line ("waiting: 37 closed", shadow, nothing live reads it); "failed" never stops the picks. */
   readonly metaLabel?: MetaLabelNight | "failed" | null;
   /** D-1869: the pre-open shadow pass's forward trial ("pending 3", "PASS", "FAIL"); "failed" never stops the picks. */
@@ -110,6 +163,7 @@ export async function runPicksNight(
     appendAfterPublished?: boolean;
   },
 ): Promise<PicksNightResult> {
+  const shadowErrors: string[] = [];
   const tracking = await trackPicks(db, {
     market: o.market,
     d: o.d,
@@ -186,6 +240,8 @@ export async function runPicksNight(
   // D-920: the nightly shortlist fills the places the strategy signals leave empty (never blocks them)
   let shortlist: PickInput[] = [];
   let shortlistCount = 0;
+  // D-1908: with the reserve on, the shortlist offers 5 + N names and each profile skips those it holds
+  const reserve = o.params.picks.reserveRanks;
   const shared: { loaded: LoadedBars | null } = { loaded: null };
   try {
     shortlist = await loadShortlistInputs(db, {
@@ -193,6 +249,7 @@ export async function runPicksNight(
       d: o.d,
       exclude: new Set(inputs.map((x) => x.code)),
       costProfile: o.costProfile,
+      take: TAKE_PER_DAY + reserve,
       share: (l) => {
         shared.loaded = l;
       },
@@ -208,12 +265,16 @@ export async function runPicksNight(
     candidates = await loadCandidateInputs(db, {
       market: o.market,
       d: o.d,
-      exclude: new Set([...inputs, ...shortlist].map((x) => x.code)),
+      // D-1908: only the top-5 names are excluded, as before the reserve
+      exclude: new Set(
+        [...inputs, ...shortlist.filter((x) => (x.slRank ?? 0) <= TAKE_PER_DAY)].map((x) => x.code),
+      ),
     });
     candidateCount = candidates.length;
   } catch {
     candidateCount = -1;
   }
+  const held = reserve > 0 ? await loadHeldCodes(db, o.market) : undefined;
   const picks = generatePicks(
     [...inputs, ...shortlist],
     {
@@ -224,6 +285,7 @@ export async function runPicksNight(
       universe,
       createdAt: o.now,
       regime,
+      held,
     },
     { inputs: candidates, perProfile: candidates.length },
   );
@@ -239,7 +301,8 @@ export async function runPicksNight(
         now: o.now,
         calendar: o.calendar,
       });
-    } catch {
+    } catch (error) {
+      shadowErrors.push(`universeScore=${errorNote(error)}`);
       universeScore = "failed";
     }
   }
@@ -254,21 +317,48 @@ export async function runPicksNight(
         now: o.now,
         calendar: o.calendar,
       });
-    } catch {
+    } catch (error) {
+      shadowErrors.push(`mlShadow=${errorNote(error)}`);
       mlShadow = "failed";
+    }
+  }
+  // D-1908: the SL.52h shadow on the same bars; a failure never stops anything
+  let sl52hShadow: Sl52hNight | "failed" | null = null;
+  if (shared.loaded !== null) {
+    try {
+      sl52hShadow = await runSl52hShadow(db, {
+        market: o.market,
+        d: o.d,
+        loaded: shared.loaded,
+        now: o.now,
+        calendar: o.calendar,
+      });
+    } catch (error) {
+      shadowErrors.push(`sl52hShadow=${errorNote(error)}`);
+      sl52hShadow = "failed";
     }
   }
   // D-1877 and D-1882: the SL.res shadow and the overnight gate, on the same bars and ONE small index read; a failure
   // never stops anything (logged here as "failed")
   let slResShadow: SlResNight | "failed" | null = null;
   let overnightGate: OvernightNight | "failed" | null = null;
+  // D-1888..D-1891: tonight's published picks (one bounded read) feed the four shadows below
+  let nightPicks: NightPick[] | null = null;
+  try {
+    nightPicks = await loadNightPicks(db, { market: o.market, d: o.d });
+  } catch {
+    nightPicks = null;
+  }
+  let crashGate: CrashGateNight | "failed" | null = null;
   if (shared.loaded !== null) {
     let index: NightIndexBars | null = null;
     try {
       index = await loadNightIndexBars(db, { market: o.market, d: o.d });
-    } catch {
+    } catch (error) {
+      shadowErrors.push(`slResShadow=${errorNote(error)}`);
       slResShadow = "failed";
       overnightGate = "failed";
+      crashGate = "failed";
     }
     if (index !== null) {
       try {
@@ -280,7 +370,8 @@ export async function runPicksNight(
           now: o.now,
           calendar: o.calendar,
         });
-      } catch {
+      } catch (error) {
+        shadowErrors.push(`slResShadow=${errorNote(error)}`);
         slResShadow = "failed";
       }
       try {
@@ -290,17 +381,111 @@ export async function runPicksNight(
           index,
           now: o.now,
         });
-      } catch {
+      } catch (error) {
+        shadowErrors.push(`overnightGate=${errorNote(error)}`);
         overnightGate = "failed";
       }
+      if (nightPicks !== null) {
+        try {
+          crashGate = await runCrashGateNight(db, {
+            market: o.market,
+            d: o.d,
+            index,
+            picks: nightPicks,
+            regime,
+            now: o.now,
+          });
+        } catch (error) {
+          shadowErrors.push(`crashGate=${errorNote(error)}`);
+          crashGate = "failed";
+        }
+      }
     }
+  }
+  // D-1889, D-1890 and D-1891: turnover and hold band, capital-raising flag, market short interest; each its own
+  // bounded reads, a failure never stops anything
+  let turnoverBand: TurnoverNight | "failed" | null = null;
+  let raiseFlag: RaiseFlagNight | "failed" | null = null;
+  let shortMarket: ShortMarketNight | "failed" | null = null;
+  if (nightPicks !== null) {
+    const picksNow = nightPicks;
+    try {
+      const prior = await loadPriorPicks(db, { market: o.market, d: o.d });
+      turnoverBand = await runTurnoverNight(db, {
+        market: o.market,
+        d: o.d,
+        picks: picksNow,
+        prior,
+        loaded: shared.loaded,
+        now: o.now,
+      });
+    } catch (error) {
+      shadowErrors.push(`turnoverBand=${errorNote(error)}`);
+      turnoverBand = "failed";
+    }
+    try {
+      raiseFlag = await runRaiseFlagNight(db, {
+        market: o.market,
+        d: o.d,
+        codes: picksNow.map((p) => p.code),
+        calendar: o.calendar,
+        now: o.now,
+      });
+    } catch (error) {
+      shadowErrors.push(`raiseFlag=${errorNote(error)}`);
+      raiseFlag = "failed";
+    }
+    try {
+      shortMarket = await runShortMarketNight(db, {
+        market: o.market,
+        d: o.d,
+        picks: picksNow,
+        loaded: shared.loaded,
+        now: o.now,
+      });
+    } catch (error) {
+      shadowErrors.push(`shortMarket=${errorNote(error)}`);
+      shortMarket = "failed";
+    }
+  }
+  // D-1893: industry momentum (one bounded composite read, chunked class reads) and D-1892: the net-of-cost re-score of the
+  // two forward trials (a stored-row check; reads more only on the night a trial first has its verdict); each its own
+  // try/catch, a failure never stops anything
+  let industryMom: IndustryMomNight | "failed" | null = null;
+  if (nightPicks !== null && shared.loaded !== null) {
+    try {
+      industryMom = await runIndustryMomNight(db, {
+        market: o.market,
+        d: o.d,
+        loaded: shared.loaded,
+        picks: nightPicks,
+        now: o.now,
+        calendar: o.calendar,
+      });
+    } catch (error) {
+      shadowErrors.push(`industryMom=${errorNote(error)}`);
+      industryMom = "failed";
+    }
+  }
+  let netCost: NetCostNight | "failed" | null = null;
+  try {
+    netCost = await runNetCostNight(db, {
+      market: o.market,
+      d: o.d,
+      calendar: o.calendar,
+      now: o.now,
+    });
+  } catch (error) {
+    shadowErrors.push(`netCost=${errorNote(error)}`);
+    netCost = "failed";
   }
   // D-1880: the take-or-skip model in shadow, on tonight's published picks and the closed picks (bounded reads); a
   // failure never stops anything
   let metaLabel: MetaLabelNight | "failed" | null = null;
   try {
     metaLabel = await runMetaLabelNight(db, { market: o.market, d: o.d, now: o.now });
-  } catch {
+  } catch (error) {
+    shadowErrors.push(`metaLabel=${errorNote(error)}`);
     metaLabel = "failed";
   }
   // D-1869: the forward trial of the pre-open shadow pass (needs tonight's bars); reads stored rows only
@@ -313,7 +498,8 @@ export async function runPicksNight(
       now: o.now,
     });
     preopenShadow = t.state === "decided" ? t.verdict : `pending ${t.sessions}`;
-  } catch {
+  } catch (error) {
+    shadowErrors.push(`preopenShadow=${errorNote(error)}`);
     preopenShadow = "failed";
   }
   // D-1872: the announcement-tone shadow (stores tonight's tone codes once) and its forward trial; stored rows only
@@ -333,7 +519,8 @@ export async function runPicksNight(
       now: o.now,
     });
     toneShadow = `${n.positive} up ${n.negative} down, trial ${t.state === "decided" ? t.verdict : `pending ${t.sessions}`}`;
-  } catch {
+  } catch (error) {
+    shadowErrors.push(`toneShadow=${errorNote(error)}`);
     toneShadow = "failed";
   }
   const blocked = countBlocks([...inputs, ...shortlist]);
@@ -358,9 +545,17 @@ export async function runPicksNight(
     universeScore,
     mlShadow,
     slResShadow,
+    sl52hShadow,
     overnightGate,
+    crashGate,
+    turnoverBand,
+    raiseFlag,
+    shortMarket,
+    industryMom,
+    netCost,
     metaLabel,
     preopenShadow,
     toneShadow,
+    shadowErrors,
   };
 }

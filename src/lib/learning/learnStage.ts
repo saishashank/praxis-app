@@ -73,6 +73,7 @@ import { laneAParams, runLaneA, type LaneAResult } from "./laneA";
 import { currentKbVersion } from "./kbVersion";
 import { LEARN_JOB, learnKey, nextSessionAfter, previousLearnD } from "./learnFacts";
 import { planCandidates, reviewPreviousPlan, selectPlan, writePlan } from "./plan";
+import { errorNote } from "@/lib/ops/errorNote";
 
 export { LEARN_JOB, learnKey };
 
@@ -130,6 +131,8 @@ export type LearnStats = {
   kbVersion: string | null;
   stoppedForBudget: boolean;
   stepsFailed: string[];
+  /** D-1899: the log-safe error note of each failed step, same order as stepsFailed. */
+  stepNotes: string[];
 };
 
 export type LearnResult = {
@@ -161,6 +164,7 @@ function emptyStats(): LearnStats {
     kbVersion: null,
     stoppedForBudget: false,
     stepsFailed: [],
+    stepNotes: [],
   };
 }
 
@@ -605,6 +609,7 @@ export async function learnDay(db: Client, o: LearnOptions): Promise<LearnResult
         await fn();
       } catch (error) {
         stats.stepsFailed.push(name);
+        stats.stepNotes.push(`${name}=${errorNote(error)}`);
         const code = error instanceof Error ? error.name : "error";
         await log(db, o, "error", `learn on ${o.d}: step ${name} failed (${code})`, runId);
       }

@@ -2,6 +2,7 @@
 // D-1877 volatility sizing and D-1882 overnight gate in simulatePortfolio: replay-only options, default unchanged.
 import { describe, expect, it } from "vitest";
 import { getCostProfile } from "@/lib/arena/costs";
+import { makeRational } from "@/lib/money/rational";
 import { STRATEGY_NAMES_DEFAULT } from "@/lib/config/keys";
 import {
   simulatePortfolio,
@@ -158,5 +159,39 @@ describe("overnightGate (D-1882)", () => {
     const other = new Map([[DAYS[BUY + 1]!, "delay" as const]]);
     expect(qty(run(calm, { overnightGate: true, overnightLabels: other }))).toEqual([25n]);
     expect(qty(run(calm, { overnightGate: true }))).toEqual([25n]);
+  });
+});
+
+describe("crashGate (D-1888)", () => {
+  const scales = (n: bigint, dd: bigint) => new Map([[DAYS[BUY]!, makeRational(n, dd)]]);
+  it("is off by default: scales alone change nothing", () => {
+    const base = run(calm);
+    expect(run(calm, { crashScales: scales(1n, 4n) })).toEqual(base);
+    expect(run(calm, { crashGate: false, crashScales: scales(1n, 4n) })).toEqual(base);
+  });
+  it("scales an SL or F1 buy by the session scale (half; a quarter is held up to the smallest buy of 10 shares), other strategies stay full", () => {
+    expect(qty(run(calm, { crashGate: true, crashScales: scales(1n, 2n) }))).toEqual([12n]);
+    expect(qty(run(calm, { crashGate: true, crashScales: scales(1n, 4n) }))).toEqual([10n]);
+    expect(
+      qty(run(calm, { crashGate: true, crashScales: scales(1n, 4n) }, { strategy: "F1" })),
+    ).toEqual([10n]);
+    expect(
+      qty(run(calm, { crashGate: true, crashScales: scales(1n, 4n) }, { strategy: "F2" })),
+    ).toEqual([25n]);
+  });
+  it("replaces the RISK-OFF halving, and a session without a scale is full size", () => {
+    expect(qty(run(calm, { regimeRows: OFF }))).toEqual([12n]);
+    expect(qty(run(calm, { regimeRows: OFF, crashGate: true }))).toEqual([25n]);
+    const other = new Map([[DAYS[BUY + 1]!, makeRational(1n, 4n)]]);
+    expect(qty(run(calm, { crashGate: true, crashScales: other }))).toEqual([25n]);
+  });
+  it("never goes below the D-1875 smallest buy", () => {
+    const r = run(
+      calm,
+      { crashGate: true, crashScales: scales(1n, 4n) },
+      {},
+      { ...P, minParcelMicro: 200n * M },
+    );
+    expect(qty(r)).toEqual([20n]);
   });
 });

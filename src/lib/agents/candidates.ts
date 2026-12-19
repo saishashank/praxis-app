@@ -9,6 +9,7 @@
 // and the Wilder indicators inside the A4 module (design 2.1).
 import type { Client } from "@libsql/client";
 import { LookAheadError } from "@/lib/arena/marketData";
+import { errorNote } from "@/lib/ops/errorNote";
 import { knownBy, quantityRatio, type CorpActionRecord } from "@/lib/arena/corpActions";
 import { cohortCostProfile } from "@/lib/arena/costs";
 import { marketMoney } from "@/lib/arena/marketMoney";
@@ -195,6 +196,12 @@ export type DayInputs = {
   readonly regime: { readonly d: string; readonly result: RegimeResult } | null;
   readonly partial: boolean;
   readonly partialReasons: readonly string[];
+  /**
+   * D-1899: announcements skipped tonight (each retried next run) and the log-safe note of the first
+   * error (or of the whole step's failure when partialReasons holds a2_failed). Optional so hand-built
+   * inputs in tests need not set it.
+   */
+  readonly a2?: { readonly skipped: number; readonly note: string | null };
   readonly inputsRef: string;
 };
 
@@ -398,6 +405,9 @@ export async function loadDayInputs(db: Client, req: DayRequest): Promise<DayInp
   const windowStart = sessions[0] ?? d;
   const tz = req.hours.tz;
   const sinceIso = localToUtc(windowStart, "00:00", tz).toISOString();
+  // D-1899: one bad announcement is skipped (and retried next run), never the whole step
+  let a2Skipped = 0;
+  let a2Note: string | null = null;
   if (a2Ok) {
     try {
       newEvents = await eventsForDecision(view, {
@@ -421,10 +431,15 @@ export async function loadDayInputs(db: Client, req: DayRequest): Promise<DayInp
           (splitsByCode.get(code) ?? [])
             .filter((s) => s.exDate <= day0)
             .map((s) => ({ exDate: s.exDate, ratio: makeRational(s.ratio.num, s.ratio.den) })),
+        onSkip: (_key, error) => {
+          a2Skipped += 1;
+          a2Note ??= errorNote(error);
+        },
       });
     } catch (error) {
       if (error instanceof LookAheadError) throw error;
       a2Ok = false;
+      a2Note = errorNote(error);
       partialReasons.push("a2_failed");
     }
   }
@@ -589,6 +604,7 @@ export async function loadDayInputs(db: Client, req: DayRequest): Promise<DayInp
     regime,
     partial: partialReasons.length > 0,
     partialReasons,
+    a2: { skipped: a2Skipped, note: a2Note },
     inputsRef: `batch1:${run}@${at}`,
   };
 }

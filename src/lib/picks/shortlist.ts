@@ -410,7 +410,12 @@ export function shortlistInputs(codes: readonly ShortlistCode[], o: ShortlistOpt
       code: x.s.code,
       tier: x.s.tier,
       // below any strategy signal: the strategies' own picks come first, the shortlist fills the rest
-      rankScore: `${TAKE_PER_DAY - rank}/1000000`,
+      // D-1908: a reserve rank (6 and below) keeps a positive score below every top-5 name (1/2000000, 1/3000000, ...)
+      rankScore:
+        rank < TAKE_PER_DAY
+          ? `${TAKE_PER_DAY - rank}/1000000`
+          : `1/${(rank - TAKE_PER_DAY + 2) * 1000000}`, // threshold-ok: ppm scale
+      slRank: rank + 1,
       label: "UNVALIDATED",
       referenceMicro: b.closeMicro,
       stopMicro: x.stopMicro,

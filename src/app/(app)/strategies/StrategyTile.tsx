@@ -105,7 +105,7 @@ export function StrategyTile({
         style={{ background: BAND_BG }}
         className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-4 py-2"
       >
-        <FamilyBadge code={fam.code} label={fam.label} />
+        <FamilyBadge code={fam.code} label={fam.label} compact />
         {state ? <Pill kind="state" value={state} /> : <Pill kind="status" value="neutral" />}
       </div>
       <header className="min-w-0 px-4">

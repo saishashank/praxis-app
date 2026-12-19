@@ -21,6 +21,7 @@ import { maskText, PRICE_HIDDEN } from "@/lib/view/mask";
 import { readWrittenForProfile } from "@/lib/steelman/reflectRead";
 import { opaqueDigest } from "@/lib/view/opaqueRef";
 import { soft, strategyNames } from "./common";
+import { MY_PROFILES } from "@/lib/picks/portfolioConfig";
 import { melTime } from "./pickAlerts";
 import { cardHref } from "./cards";
 import { loadPickNow, ppmOf } from "./pickNow";
@@ -106,6 +107,33 @@ export async function parsePicksQuery(
   return { profile, d: d || undefined };
 }
 
+/**
+ * D-1896: the codes of `codes` (at most one list, 10 picks) that the profile's "My portfolio" holds now, with the first
+ * buy day. One bounded query; a profile without a portfolio, or a read failure, gives an empty map.
+ */
+async function loadHeldSince(
+  env: LoaderEnv,
+  profile: string,
+  codes: readonly string[],
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (codes.length === 0 || !(MY_PROFILES as readonly string[]).includes(profile)) return out;
+  const r = await soft(
+    async () =>
+      (
+        await env.main.execute({
+          sql: `SELECT code, MIN(entry_d) AS d FROM pick_portfolio_hold
+                WHERE market = ? AND profile = ? AND code IN (${codes.map(() => "?").join(", ")})
+                GROUP BY code`,
+          args: [env.market, profile, ...codes],
+        })
+      ).rows,
+    [],
+  );
+  for (const x of r) out.set(String(x.code), String(x.d));
+  return out;
+}
+
 /** Where a closed result sits against the range published with the pick (UXN-043). */
 export function rangePosition(
   netPpm: number | null,
@@ -185,6 +213,12 @@ export type PickRowView = {
   stamp: string;
   /** D-984: picked by a candidate measure being tested (rule version CAND.*), shown with a badge. */
   candidate: boolean;
+  /**
+   * D-1896 (Owner 2026-12-10): the profile's "My portfolio" already holds this stock from an earlier pick, so a new
+   * waiting pick of it is shown as held, not "Waiting to buy". `heldSince` is the first buy day (null when masked).
+   */
+  held: boolean;
+  heldSince: string | null;
 };
 
 export type PicksModel = {
@@ -318,6 +352,11 @@ export async function loadPicks(env: LoaderEnv, q: PicksQuery): Promise<PicksMod
     market,
     rows.rows.map((x) => String(x.code)),
   );
+  const heldOf = await loadHeldSince(
+    env,
+    q.profile,
+    rows.rows.map((x) => String(x.code)),
+  );
   const picks: PickRowView[] = rows.rows.map((x) => {
     const code = String(x.code);
     // D-984: a candidate pick has no past trades; its stored cases are the plan, so none is shown
@@ -404,6 +443,8 @@ export async function loadPicks(env: LoaderEnv, q: PicksQuery): Promise<PicksMod
       expectedGainPpm: scenario ? scenario.typicalPpm : null,
       stamp: pickStamp(x.created_at === null ? null : String(x.created_at), d, masked),
       candidate,
+      held: heldOf.has(code),
+      heldSince: masked ? null : (heldOf.get(code) ?? null),
     };
   });
   const stale = dateStaleness(d, todayD(env), STALE_DAYS);
