@@ -64,6 +64,25 @@ test("a variant that is older but holds only baseline keys is not a PASS", async
   assert.equal(probe.verdict, "FAIL");
 });
 
+test("INCONCLUSIVE, not FAIL, when a baseline does not answer", async () => {
+  let n = 0;
+  // the first request is the company baseline: a server error, so company variants cannot be judged
+  const f = fake(() => (n++ === 0 ? { status: 500 } : plain));
+  const { probe, lines } = await run(f);
+  assert.equal(probe.verdict, "INCONCLUSIVE");
+  assert.equal(probe.abort, "none");
+  assert.match(lines[0], /^asx-probe: verdict=INCONCLUSIVE /);
+});
+
+test("a baseline error still lets a real PASS on the other kind through", async () => {
+  let n = 0;
+  const f = fake((u) =>
+    n++ === 0 ? { status: 500 } : u.includes("announcementTypes") ? [item("old9", OLD)] : plain,
+  );
+  const { probe } = await run(f);
+  assert.equal(probe.verdict, "PASS");
+});
+
 test("FAIL when every variant equals the baseline", async () => {
   const f = fake(() => plain);
   const { probe, lines } = await run(f);

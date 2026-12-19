@@ -221,7 +221,10 @@ export async function runAnnProbe(o = {}) {
 
   const variants = results.filter((x) => !x.isBase);
   const pass = variants.some((x) => x.beforeCut > 0 && x.newKeys > 0);
-  const verdict = abort !== null ? "ABORTED" : pass ? "PASS" : "FAIL";
+  // A baseline that did not answer leaves its variants unjudgeable: that is not a FAIL.
+  const baseMissing = baseKeys.company === null || baseKeys.market === null;
+  const verdict =
+    abort !== null ? "ABORTED" : pass ? "PASS" : baseMissing ? "INCONCLUSIVE" : "FAIL";
   const probe = {
     verdict,
     abort: abort ?? "none",
