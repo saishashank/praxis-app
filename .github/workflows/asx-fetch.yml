@@ -30,6 +30,11 @@ on:
         type: string
         required: false
         default: ""
+      ann_probe:
+        description: "D-1910 one-off: run the two announcement probes (a bounded Markit URL-variant probe and a Wayback / Common Crawl archive probe); no secrets, nothing is stored; skips the normal fetch and store"
+        type: boolean
+        required: false
+        default: false
       commit:
         description: Wait until this commit is the approved deploy (set by the Worker post-deploy step)
         type: string
@@ -77,7 +82,19 @@ jobs:
       # DAT-251 a / DAT-252 (D-1789, D-1791): a READ-ONLY look at the delisted codes, the list-failure
       # counter and the Wikidata register row, written to a file the secret-free fetch step reads.
       # Never fatal: without it the fetch runs with no skip list and no fallback.
+      # D-1910: the announcement probes. No secrets, no database access, nothing stored; the normal
+      # state-read, fetch and store steps below are skipped for this run. Logs carry counts and dates only.
+      - name: Announcement probes (no secrets)
+        if: inputs.ann_probe == true
+        run: node scripts/asx/fetch.mjs --ann-probe --out-dir asx
+        env:
+          ASX_USER_AGENT: ${{ vars.ASX_USER_AGENT }}
+      - name: Archive probe (no secrets, no ASX host)
+        if: inputs.ann_probe == true
+        continue-on-error: true
+        run: node scripts/asx/archive-probe.mjs --out-dir asx
       - name: Read the fetch state (read-only)
+        if: inputs.ann_probe != true
         run: |
           mkdir -p asx
           node scripts/asx/ingest.mjs --write-state asx/state.json $CDEEP_FLAG
@@ -89,6 +106,7 @@ jobs:
       # No secrets here: this step only talks to the ASX (and, after three failed company-list runs
       # with the Owner's acceptance, to Wikidata) and writes the files on the runner.
       - name: Fetch from the ASX (no secrets)
+        if: inputs.ann_probe != true
         run: node scripts/asx/fetch.mjs --out-dir asx --state asx/state.json $HISTORY_FLAG $DEEP_FLAG $CDEEP_FLAG
         env:
           HISTORY_FLAG: ${{ inputs.history && '--history' || '' }}
@@ -99,6 +117,7 @@ jobs:
           CDEEP_FLAG: ${{ inputs.company_deep_since != '' && format('--company-deep-since {0}', inputs.company_deep_since) || '' }}
           ASX_USER_AGENT: ${{ vars.ASX_USER_AGENT }}
       - name: Store announcements and the company list
+        if: inputs.ann_probe != true
         run: node scripts/asx/ingest.mjs --dir asx
         env:
           TURSO_MAIN_URL: ${{ secrets.TURSO_MAIN_URL_PROD }}
