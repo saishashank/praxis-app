@@ -215,11 +215,12 @@ describe("asx-ingest psdeep (D-1911)", () => {
     );
     const calls: number[] = [];
     const spy = {
-      execute: async (s: { sql: string; args: unknown[] }) => {
-        calls.push(s.args.length - 2);
-        return t.db.execute(s as never);
+      execute: async (stmt: unknown) => {
+        const q = stmt as { sql: string; args: unknown[] };
+        calls.push(q.args.length - 2);
+        return t.db.execute(q as never);
       },
-    };
+    } as Pick<Client, "execute">;
     const r = await overlapAudit(spy, many);
     expect(r).toMatchObject({ matched: 0, n: 450 });
     expect(calls).toEqual([200, 200, 50]);
