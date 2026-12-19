@@ -30,6 +30,9 @@ export const ANN_Q = 0.1; // threshold-ok: D-1635 Benjamini-Hochberg level
 export const ANN_LABEL_COVERAGE_NUM = 7; // threshold-ok: D-1635 label coverage 70 %
 export const ANN_LABEL_COVERAGE_DEN = 10; // threshold-ok: D-1635 label coverage 70 %
 
+/** CXA-004a: the reason of an INCONCLUSIVE look whose holdout holds a price-sensitive-only session. */
+export const ANN_HOLDOUT_NOT_FULL = "holdout not full coverage";
+
 export const ANN_METER_LINEAGE = "ann_angles";
 export const ANN_LABELS_LINEAGE = "ann_labels";
 /** The text labels evaluated together as one family (CTX-040). */
@@ -76,6 +79,13 @@ export type FamilyResult =
       readonly reason: string;
     }
   | {
+      /** CXA-004a: a ps_only session fell in the holdout; nothing was read and the look is not spent. */
+      readonly status: "holdout_not_full";
+      readonly sessions: number;
+      readonly psOnlyInHoldout: number;
+      readonly reason: string;
+    }
+  | {
       readonly status: "looked";
       readonly sessions: number;
       readonly devSessions: number;
@@ -83,6 +93,8 @@ export type FamilyResult =
       /** Keys that reached a statistic: the size of the Benjamini-Hochberg family. */
       readonly familySize: number;
       readonly results: readonly KeyResult[];
+      /** CXA-004a: sessions counted under the price-sensitive-only coverage (0 without a back-fill marker). */
+      readonly psOnlySessions: number;
     };
 
 export type AnnParams = {
@@ -92,6 +104,8 @@ export type AnnParams = {
   readonly replicates?: number;
   readonly q?: number;
   readonly masterSeed?: bigint;
+  /** CXA-004a: the sessions of coverage_kind ps_only (before 25 Nov 2026, from a back-fill marker); default none. */
+  readonly psOnly?: ReadonlySet<string>;
 };
 
 const mean = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -143,6 +157,17 @@ export function annFamilyLook(
   const devN = developmentCount(sessions.length);
   const dev = sessions.slice(0, devN);
   const hold = sessions.slice(devN);
+  // CXA-004a: the holdout must be all full-coverage sessions; checked before any reading, so nothing is read and
+  // no look is spent when it is not.
+  const psOnlyInHoldout = p.psOnly === undefined ? 0 : hold.filter((d) => p.psOnly!.has(d)).length;
+  if (psOnlyInHoldout > 0) {
+    return {
+      status: "holdout_not_full",
+      sessions: sessions.length,
+      psOnlyInHoldout,
+      reason: ANN_HOLDOUT_NOT_FULL,
+    };
+  }
   const drafts: Draft[] = [];
   const pvals = new Map<string, number>();
   for (const key of keys) {
@@ -226,6 +251,7 @@ export function annFamilyLook(
     holdSessions: hold.length,
     familySize: ordered.length,
     results,
+    psOnlySessions: p.psOnly === undefined ? 0 : sessions.filter((d) => p.psOnly!.has(d)).length,
   };
 }
 
@@ -250,6 +276,8 @@ export function keyStats(
     familySize: f.familySize,
     rejected: r.rejected ? "yes" : "no",
     reason: r.reason,
+    // CXA-004a: only when the counter used a price-sensitive back-fill, so the stored stats of a forward-only look are unchanged
+    ...(f.psOnlySessions > 0 ? { psOnlySessions: f.psOnlySessions } : {}),
   };
 }
 

@@ -15,6 +15,7 @@ import { filterCountedEvidence, modelsForStore, type CountedModel } from "@/lib/
 import { goldenCount } from "@/lib/labels/golden";
 import { goldenMin } from "@/lib/labels/store";
 import {
+  ANN_HOLDOUT_NOT_FULL,
   ANN_LABELS_LINEAGE,
   ANN_LABEL_KEYS,
   ANN_METER_LINEAGE,
@@ -40,11 +41,11 @@ import { preregister, takeLook, type LookComputed } from "../registry";
 import {
   labelCoverageFromDb,
   labelsComputed,
-  sessionsAfter,
   type LabelCoverage,
   type PanelLoader,
 } from "../steps/annCalibration";
 import { diskIo, type LedgerIo } from "../steps/lookSync";
+import { countedSessions, loadCoverage } from "../annCoverage";
 import {
   barsFrom,
   indexFrom,
@@ -329,15 +330,25 @@ export async function runAnnLabelsLate(
     caller: "labelEval",
     now: o.now,
     compute: async (): Promise<LookComputed> => {
-      const all = await sessionsAfter(db, o.market, "", o.d);
+      // CXA-004a: the same counted sessions as the meter (the coverage rule applies when a back-fill marker exists)
+      const counted = await countedSessions(
+        db,
+        o.market,
+        "",
+        o.d,
+        await loadCoverage(db, o.market, deps.io ?? diskIo),
+      );
+      const all = counted.sessions;
       if (all.length < ANN_SESSION_FLOOR)
         return { status: "below_sample", reason: "the archive is below its floor" };
       const from = all[developmentCount(all.length)]!;
       const cov = await (deps.labelCoverage ?? labelCoverageFromDb)(db, o.market, from);
       if (!labelsCovered(cov.labelled, cov.items))
         return { status: "below_sample", reason: "the labels cover too few holdout announcements" };
-      const panel = await deps.panel!(db, o.market, all, ANN_LABEL_KEYS);
-      return labelsComputed(annFamilyLook(all, ANN_LABEL_KEYS, panel));
+      if (all.slice(developmentCount(all.length)).some((d) => counted.psOnly.has(d)))
+        return { status: "below_sample", reason: ANN_HOLDOUT_NOT_FULL };
+      const panel = await deps.panel!(db, o.market, all, ANN_LABEL_KEYS, counted.psOnly);
+      return labelsComputed(annFamilyLook(all, ANN_LABEL_KEYS, panel, { psOnly: counted.psOnly }));
     },
   });
   if (r.status === "looked") {
