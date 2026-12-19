@@ -1,7 +1,4 @@
 // D-1912 Stage 0: the data report and the report-only cost lines (pure). Counts and shares only; no measure, no return.
-import { COST_PROFILES } from "@/lib/arena/costs";
-import { tierRoundTripPpm } from "@/lib/picks/netCost";
-import { AU_TIERS } from "@/lib/market/seed/au/tickTable.mjs";
 import type { CleanPanel } from "./clean";
 
 export type YearRow = {
@@ -137,23 +134,10 @@ export function dataReport(
 // ---- report-only cost lines -------------------------------------------------------------------------------------
 
 export const AU_PARCELS_AUD = [500, 1000, 2000] as const; // threshold-ok: D-1912 report-only A$ parcels
-const REFERENCE_PRICE_MICRO = 5_000_000n; // threshold-ok: reference share price A$5 for the tick floor
-const AUD_MICRO = 1_000_000n; // threshold-ok: micro per dollar
-const PPM = 1_000_000; // threshold-ok: parts per million
 
 /**
- * AU P6 round-trip cost (fraction of the parcel) for a tier at the tier's ADV floor, from `tierRoundTripPpm` (fee plus
- * slippage or half-spread floor on both fills, plus square-root impact). Report only: nothing reads it for a decision.
+ * AU P6 round trip (fraction of the parcel) for a tier at the tier's ADV floor. The provider lives outside src/lib/research
+ * (scripts/research/d1912/auCost.ts: it uses the picks module `tierRoundTripPpm`, which the research boundary forbids) and is
+ * handed to the look command by the runner. Report only: nothing reads it for a decision.
  */
-export function auP6RoundTrip(parcelAud: number, tier: "U1" | "U2"): number {
-  const adv = tier === "U1" ? AU_TIERS.u1.advMicro : AU_TIERS.u2.advMicro;
-  return (
-    tierRoundTripPpm({
-      profile: COST_PROFILES.P6,
-      tier,
-      advMicro: adv,
-      parcelMicro: BigInt(parcelAud) * AUD_MICRO,
-      priceMicro: REFERENCE_PRICE_MICRO,
-    }) / PPM
-  );
-}
+export type AuRoundTrip = (parcelAud: number, tier: "U1" | "U2") => number;

@@ -7,26 +7,28 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const OUT_DIR = path.join(
-  ROOT,
-  "node_modules",
-  ".cache",
-  "praxis-d1912",
-  `${process.pid}-${randomBytes(4).toString("hex")}`,
-);
+// One folder per process and entry, so parallel runs never empty each other's bundle.
+const OUT = (tag) =>
+  path.join(
+    ROOT,
+    "node_modules",
+    ".cache",
+    "praxis-d1912",
+    `${process.pid}-${randomBytes(4).toString("hex")}-${tag}`,
+  );
 
-/** Bundle src/lib/research/in/cli.ts and return its exports ({ main, ... }). */
-export async function loadD1912() {
+async function bundle(entryAbs, tag) {
   const { build } = await import("vite");
-  mkdirSync(OUT_DIR, { recursive: true });
+  const outDir = OUT(tag);
+  mkdirSync(outDir, { recursive: true });
   const built = await build({
     root: ROOT,
     configFile: false,
     logLevel: "error",
     resolve: { alias: { "@": path.join(ROOT, "src") } },
     build: {
-      ssr: path.join(ROOT, "src", "lib", "research", "in", "cli.ts"),
-      outDir: OUT_DIR,
+      ssr: entryAbs,
+      outDir,
       emptyOutDir: true,
       minify: false,
       sourcemap: false,
@@ -37,6 +39,16 @@ export async function loadD1912() {
   });
   const result = Array.isArray(built) ? built[0] : built;
   const entry = result.output.find((o) => o.type === "chunk" && o.isEntry);
-  if (!entry) throw new Error("the D-1912 bundle has no entry chunk");
-  return import(pathToFileURL(path.join(OUT_DIR, entry.fileName)).href);
+  if (!entry) throw new Error(`the D-1912 ${tag} bundle has no entry chunk`);
+  return import(pathToFileURL(path.join(outDir, entry.fileName)).href);
+}
+
+/** Bundle src/lib/research/in/cli.ts and return its exports ({ main, ... }). */
+export function loadD1912() {
+  return bundle(path.join(ROOT, "src", "lib", "research", "in", "cli.ts"), "cli");
+}
+
+/** Bundle the report-only AU P6 cost provider (it imports the picks folder, which src/lib/research may not). */
+export function loadAuCost() {
+  return bundle(path.join(ROOT, "scripts", "research", "d1912", "auCost.ts"), "aucost");
 }

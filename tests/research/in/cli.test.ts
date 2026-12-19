@@ -28,7 +28,11 @@ import {
 } from "@/lib/research/in/cli";
 import { cleanPanel } from "@/lib/research/in/clean";
 import { buildPrereg, SOURCE_FILES } from "@/lib/research/in/prereg";
-import { auP6RoundTrip, dataReport } from "@/lib/research/in/report";
+import { dataReport } from "@/lib/research/in/report";
+import { auP6RoundTrip, auP6RoundTripPpm } from "../../../scripts/research/d1912/auCost";
+import { COST_PROFILES } from "@/lib/arena/costs";
+import { AU_TIERS } from "@/lib/market/seed/au/tickTable.mjs";
+import { tierRoundTripPpm } from "@/lib/picks/netCost";
 import { makeWorld, ROUND_TRIP_COST, VARIANTS } from "@/lib/research/in/engine";
 import { path as walk, synthDates, synthEntity } from "./synth";
 
@@ -260,6 +264,19 @@ describe("data report and cost lines", () => {
     expect(r.breakExcludedShareLiquid).toBeGreaterThan(0);
     expect(r.byYear.reduce((a, y) => a + y.sessions, 0)).toBe(500);
     expect(r.byYear[0]!.rowsPerSession.max).toBe(3);
+  });
+  it("the AU P6 provider equals the picks module's tierRoundTripPpm", () => {
+    for (const parcel of [500, 1000, 2000])
+      for (const tier of ["U1", "U2"] as const)
+        expect(auP6RoundTripPpm(parcel, tier)).toBe(
+          tierRoundTripPpm({
+            profile: COST_PROFILES.P6,
+            tier,
+            advMicro: tier === "U1" ? AU_TIERS.u1.advMicro : AU_TIERS.u2.advMicro,
+            parcelMicro: BigInt(parcel) * 1_000_000n,
+            priceMicro: 5_000_000n,
+          }),
+        );
   });
   it("AU P6 round-trip falls with the parcel and rises from U1 to U2", () => {
     const a = auP6RoundTrip(500, "U1");

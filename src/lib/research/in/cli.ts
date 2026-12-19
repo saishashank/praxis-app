@@ -33,10 +33,11 @@ import {
   type ScoreFn,
   type World,
 } from "./engine";
-import { AU_PARCELS_AUD, auP6RoundTrip, dataReport } from "./report";
+import { AU_PARCELS_AUD, dataReport, type AuRoundTrip } from "./report";
 import { buildPrereg, SOURCE_FILES } from "./prereg";
 
 export type Io = { readonly log: (line: string) => void };
+export type Deps = { readonly auRoundTrip?: AuRoundTrip };
 
 export const PREREG_REL = "docs/research/prereg/D-1912.json";
 export const PREREG_SHA_REL = "docs/research/prereg/D-1912.sha256";
@@ -258,7 +259,13 @@ export function checkLookGate(i: { root: string; out: string | undefined; flag: 
   return { ok: true };
 }
 
-async function runLook(bhav: string, out: string, root: string, io: Io): Promise<number> {
+async function runLook(
+  bhav: string,
+  out: string,
+  root: string,
+  io: Io,
+  au: AuRoundTrip | undefined,
+): Promise<number> {
   // the record is written BEFORE any value is computed, exclusively: a crash still spends the look
   const record = path.join(out, LOOK_RECORD);
   writeFileSync(record, JSON.stringify({ started: "look", prereg: PREREG_REL }) + "\n", {
@@ -284,13 +291,16 @@ async function runLook(bhav: string, out: string, root: string, io: Io): Promise
     cStar: s.cStar,
     cStarLower90: s.cStarLower90,
     netAtInCost: summarise(s.id, blocks, IN_ROUND_TRIP).netMean,
-    netAtAuP6: AU_PARCELS_AUD.map((p) => ({
-      parcelAud: p,
-      roundTripU1: auP6RoundTrip(p, "U1"),
-      roundTripU2: auP6RoundTrip(p, "U2"),
-      netU1: summarise(s.id, blocks, auP6RoundTrip(p, "U1")).netMean,
-      netU2: summarise(s.id, blocks, auP6RoundTrip(p, "U2")).netMean,
-    })),
+    netAtAuP6:
+      au === undefined
+        ? null
+        : AU_PARCELS_AUD.map((p) => ({
+            parcelAud: p,
+            roundTripU1: au(p, "U1"),
+            roundTripU2: au(p, "U2"),
+            netU1: summarise(s.id, blocks, au(p, "U1")).netMean,
+            netU2: summarise(s.id, blocks, au(p, "U2")).netMean,
+          })),
   }));
   const result = {
     roundTripCost: ROUND_TRIP_COST,
@@ -313,6 +323,7 @@ async function runLook(bhav: string, out: string, root: string, io: Io): Promise
 export async function main(
   argv: readonly string[],
   io: Io = { log: (l) => console.log(l) },
+  deps: Deps = {},
 ): Promise<number> {
   const { cmd, opts, flags } = parseArgs(argv);
   const root = path.resolve(opts.get("root") ?? REPO_ROOT);
@@ -410,7 +421,7 @@ export async function main(
           io.log(gate.reason);
           return 2;
         }
-        return await runLook(need("bhavcopy"), out!, root, io);
+        return await runLook(need("bhavcopy"), out!, root, io, deps.auRoundTrip);
       }
       default:
         io.log(

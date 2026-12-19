@@ -6,12 +6,17 @@
 //   node scripts/research/d1912/run.mjs look ... --i-am-the-one-look      (refused until the prereg is hashed)
 // Exit codes: 0 done, 1 failed (a failed placebo is 1), 2 refused or usage.
 import { fileURLToPath } from "node:url";
-import { loadD1912 } from "./engine.mjs";
+import { loadAuCost, loadD1912 } from "./engine.mjs";
 
 /** @param {string[]} argv */
 export async function run(argv, deps = {}) {
   const { main } = await (deps.load ?? loadD1912)();
-  return main(argv, deps.io);
+  // the report-only AU cost lines are needed only by the look, so the second bundle is built only then
+  const auRoundTrip =
+    argv[0] === "look" && deps.loadAu !== null
+      ? (await (deps.loadAu ?? loadAuCost)()).auP6RoundTrip
+      : undefined;
+  return main(argv, deps.io, { auRoundTrip });
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
