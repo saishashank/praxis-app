@@ -47,6 +47,7 @@ import {
   marketFeedPsUrl,
   marketFeedUrl,
 } from "../../src/lib/data/sources/asxMarkit.mjs";
+import { sydneyDate } from "../../src/lib/data/pipeline/rules.mjs";
 import { convert } from "../data/universe-from-wikidata.mjs";
 
 export const COMPANIES_URL = "https://www.asx.com.au/asx/research/ASXListedCompanies.csv";
@@ -256,17 +257,9 @@ export const PS_DEEP_GAP_MS = PROBE_GAP_MS; // threshold-ok: D-1911, same polite
 export const PS_DEEP_LAST_PAGE = 99; // threshold-ok: D-1910 probe, the cap is page 99
 /** At most this many deep requests in one run. */
 export const PS_DEEP_MAX_REQUESTS = 100; // threshold-ok: D-1911, pages 0..99
-const SYDNEY_TZ = "Australia/Sydney";
-const sydneyDateFmt = new Intl.DateTimeFormat("en-CA", {
-  timeZone: SYDNEY_TZ,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
 /** The Sydney calendar date (YYYY-MM-DD) of an instant; null when it is not a date. */
 export function sydneyDateOf(ms) {
-  return Number.isFinite(ms) ? sydneyDateFmt.format(new Date(ms)) : null;
+  return Number.isFinite(ms) ? sydneyDate(ms) : null;
 }
 
 /**
