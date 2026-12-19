@@ -54,6 +54,27 @@
       "priceEqualityTolerance": 0.005,
       "rule": "no fill when OPEN = HIGH = LOW, or OPEN equals the previous HIGH (scaled by the factor) and the close-to-close move from PREVCLOSE is >= +19.5 %, or OPEN equals the previous LOW and the move is <= -19.5 %; a fill defers up to 5 sessions, else the order is dropped (an exit is retried at the next review)"
     },
+    "splitDetector": {
+      "why": "NSE PREVCLOSE is not re-based for splits, bonuses or demergers",
+      "ratios": [
+        0.1,
+        0.2,
+        0.25,
+        0.3333333333333333,
+        0.4,
+        0.5,
+        0.6666666666666666,
+        0.75,
+        0.8,
+        2,
+        5,
+        10
+      ],
+      "rule": "a day whose raw OPEN / previous raw CLOSE lies within 0.03 (relative) of a listed ratio, whose CLOSE / previous CLOSE lies within 0.1 of it (0.03 for ratios between 1/2 and 1), that is not a flat open = high = low day, whose own quantity is at least (1 / ratio) / 2 of the previous median, and for which the median traded quantity of the next 20 rows over the previous 20 (at least 10 each side) is within a factor 2 of 1 / ratio and the median traded value ratio lies in [0.4, 2.5] is a split: the listed ratio is applied to every earlier price (no break). A day PREVCLOSE already re-based is never a candidate, an ISIN bridge is one entity, so nothing is adjusted twice. If not confirmed the break rule applies.",
+      "addedAfterSeeingData": "the close-ratio test, the flat-day test and the day-quantity test were added after a first pass showed demergers (SIEMENS 2025-04-07) and 20 % lower-circuit days (FCSSOFT, MVL) detected as splits; they use no return of any ranking",
+      "quantitiesOfEarlierRowsAreNotRestated": "only prices are adjusted; the quantity ratio is used only for confirmation",
+      "knownLimit": "a 1:4 bonus (0.8) or 1:3 (0.75) looks like a 20 to 25 % circuit fall; the tight close test and the quantity tests cut but do not remove that confusion"
+    },
     "isinBridge": "a new ISIN under the same symbol within 5 sessions of an old ISIN's last row continues it; delisted ISINs are kept to their last day",
     "stoppedTrading": "a held name that stops trading is closed at its last adjusted close; no delisting loss is modelled beyond it (flagged)"
   },
@@ -131,90 +152,90 @@
             "ranking": "random",
             "variant": "V1",
             "blocks": 85,
-            "grossMeanPct": 0.133638,
-            "grossSePct": 0.151035,
-            "z": 0.884814,
-            "hit": 0.517647,
+            "grossMeanPct": 0.081777,
+            "grossSePct": 0.129481,
+            "z": 0.631577,
+            "hit": 0.482353,
             "hitBand": 0.108465,
-            "turnoverMean": 0.723519,
-            "netMeanPct": -1.023992,
-            "netT": -6.800207,
-            "icMean": -0.003832,
+            "turnoverMean": 0.723827,
+            "netMeanPct": -1.076346,
+            "netT": -8.306168,
+            "icMean": -0.004673,
             "pass": true
           },
           {
             "ranking": "random",
             "variant": "V2",
             "blocks": 85,
-            "grossMeanPct": 0.190983,
-            "grossSePct": 0.160694,
-            "z": 1.188489,
-            "hit": 0.529412,
+            "grossMeanPct": 0.153828,
+            "grossSePct": 0.144037,
+            "z": 1.067974,
+            "hit": 0.564706,
             "hitBand": 0.108465,
-            "turnoverMean": 0.548893,
-            "netMeanPct": -0.687245,
-            "netT": -4.4289,
-            "icMean": -0.003832,
+            "turnoverMean": 0.546212,
+            "netMeanPct": -0.720111,
+            "netT": -5.122453,
+            "icMean": -0.004673,
             "pass": true
           },
           {
             "ranking": "random",
             "variant": "V3",
             "blocks": 85,
-            "grossMeanPct": 0.048854,
-            "grossSePct": 0.060421,
-            "z": 0.808565,
-            "hit": 0.529412,
+            "grossMeanPct": 0.014996,
+            "grossSePct": 0.065466,
+            "z": 0.229058,
+            "hit": 0.482353,
             "hitBand": 0.108465,
-            "turnoverMean": 0.18923,
-            "netMeanPct": -0.253914,
-            "netT": -3.856953,
-            "icMean": -0.003832,
+            "turnoverMean": 0.188128,
+            "netMeanPct": -0.286009,
+            "netT": -3.961242,
+            "icMean": -0.004673,
             "pass": true
           },
           {
             "ranking": "shuffled",
             "variant": "V1",
             "blocks": 85,
-            "grossMeanPct": -0.070721,
-            "grossSePct": 0.127111,
-            "z": -0.556368,
-            "hit": 0.458824,
+            "grossMeanPct": -0.068111,
+            "grossSePct": 0.130695,
+            "z": -0.521143,
+            "hit": 0.470588,
             "hitBand": 0.108465,
-            "turnoverMean": 0.07337,
-            "netMeanPct": -0.188113,
-            "netT": -1.415304,
-            "icMean": -0.001704,
+            "turnoverMean": 0.07251,
+            "netMeanPct": -0.184127,
+            "netT": -1.350819,
+            "icMean": -0.001515,
             "pass": true
           },
           {
             "ranking": "shuffled",
             "variant": "V2",
             "blocks": 85,
-            "grossMeanPct": -0.070721,
-            "grossSePct": 0.127111,
-            "z": -0.556368,
-            "hit": 0.458824,
+            "grossMeanPct": -0.068111,
+            "grossSePct": 0.130695,
+            "z": -0.521143,
+            "hit": 0.470588,
             "hitBand": 0.108465,
-            "turnoverMean": 0.07337,
-            "netMeanPct": -0.188113,
-            "netT": -1.415304,
-            "icMean": -0.001704,
+            "turnoverMean": 0.07251,
+            "netMeanPct": -0.184127,
+            "netT": -1.350819,
+            "icMean": -0.001515,
             "pass": true
           },
           {
             "ranking": "shuffled",
             "variant": "V3",
             "blocks": 85,
-            "grossMeanPct": -0.070721,
-            "grossSePct": 0.127111,
-            "z": -0.556368,
-            "hit": 0.458824,
+            "grossMeanPct": -0.068111,
+            "grossSePct": 0.130695,
+            "z": -0.521143,
+            "hit": 0.470588,
             "hitBand": 0.108465,
-            "turnoverMean": 0.07337,
-            "netMeanPct": -0.188113,
-            "netT": -1.415304,
-            "icMean": -0.001704,
+            "turnoverMean": 0.07251,
+            "netMeanPct": -0.184127,
+            "netT": -1.350819,
+            "icMean": -0.001515,
             "pass": true
           }
         ],
@@ -234,7 +255,7 @@
           {
             "ranking": "random",
             "variant": "V2",
-            "share": 0.9
+            "share": 0.8
           },
           {
             "ranking": "shuffled",
@@ -244,7 +265,7 @@
           {
             "ranking": "random",
             "variant": "V3",
-            "share": 0.9
+            "share": 0.75
           },
           {
             "ranking": "shuffled",
@@ -269,12 +290,21 @@
       "factorEventsConsecutive": 14248,
       "factorEventsAfterGap": 4638,
       "marketWideEventSessions": 19,
-      "breaks": 823,
-      "liquidBreaks": 231,
-      "liquidBreaksDown": 214,
-      "noFillShareAll": 0.008911297904493952,
+      "splitDetections": 334,
+      "splitDetectionsLarge": 253,
+      "splitDetectionsLargeLiquid": 111,
+      "splitDetectionsSmall": 81,
+      "splitDetectionsSmallLiquid": 9,
+      "splitSmallByRatio": {
+        "0.800": 65,
+        "0.750": 16
+      },
+      "breaks": 570,
+      "liquidBreaks": 120,
+      "liquidBreaksDown": 103,
+      "noFillShareAll": 0.008893748302493855,
       "noFillShareLiquid": 0.000797090829343486,
-      "breakExcludedShareLiquid": 0.013918513277993861,
+      "breakExcludedShareLiquid": 0.006969272992011168,
       "byYear": [
         {
           "year": "2018",
@@ -295,7 +325,7 @@
             "max": 0
           },
           "factorEvents": 1,
-          "breaks": 24
+          "breaks": 19
         },
         {
           "year": "2019",
@@ -307,16 +337,16 @@
           },
           "liquidPerSession": {
             "min": 0,
-            "mean": 198.87704918032787,
+            "mean": 199.76639344262296,
             "max": 241
           },
           "eligiblePerSession": {
             "min": 0,
-            "mean": 23.942622950819672,
-            "max": 204
+            "mean": 24.422131147540984,
+            "max": 208
           },
           "factorEvents": 1462,
-          "breaks": 198
+          "breaks": 173
         },
         {
           "year": "2020",
@@ -328,16 +358,16 @@
           },
           "liquidPerSession": {
             "min": 208,
-            "mean": 250.416,
-            "max": 300
+            "mean": 250.872,
+            "max": 301
           },
           "eligiblePerSession": {
-            "min": 196,
-            "mean": 240.372,
-            "max": 290
+            "min": 203,
+            "mean": 244.84,
+            "max": 294
           },
           "factorEvents": 3087,
-          "breaks": 95
+          "breaks": 85
         },
         {
           "year": "2021",
@@ -348,17 +378,17 @@
             "max": 1693
           },
           "liquidPerSession": {
-            "min": 288,
-            "mean": 381.7983870967742,
-            "max": 439
+            "min": 289,
+            "mean": 384.0967741935484,
+            "max": 440
           },
           "eligiblePerSession": {
-            "min": 279,
-            "mean": 372.56048387096774,
-            "max": 427
+            "min": 282,
+            "mean": 378.21774193548384,
+            "max": 433
           },
           "factorEvents": 676,
-          "breaks": 63
+          "breaks": 42
         },
         {
           "year": "2022",
@@ -369,17 +399,17 @@
             "max": 1888
           },
           "liquidPerSession": {
-            "min": 343,
-            "mean": 387.01209677419354,
-            "max": 415
+            "min": 348,
+            "mean": 390.4596774193548,
+            "max": 418
           },
           "eligiblePerSession": {
-            "min": 327,
-            "mean": 370.63709677419354,
-            "max": 397
+            "min": 342,
+            "mean": 383.6774193548387,
+            "max": 411
           },
           "factorEvents": 563,
-          "breaks": 94
+          "breaks": 60
         },
         {
           "year": "2023",
@@ -391,16 +421,16 @@
           },
           "liquidPerSession": {
             "min": 362,
-            "mean": 461.8326530612245,
-            "max": 582
+            "mean": 463.8775510204082,
+            "max": 585
           },
           "eligiblePerSession": {
-            "min": 345,
-            "mean": 446.51428571428573,
-            "max": 570
+            "min": 354,
+            "mean": 456.4734693877551,
+            "max": 581
           },
           "factorEvents": 1795,
-          "breaks": 67
+          "breaks": 35
         },
         {
           "year": "2024",
@@ -411,17 +441,17 @@
             "max": 1989
           },
           "liquidPerSession": {
-            "min": 583,
-            "mean": 661.609756097561,
-            "max": 743
+            "min": 586,
+            "mean": 667.0162601626016,
+            "max": 748
           },
           "eligiblePerSession": {
-            "min": 571,
-            "mean": 639.3414634146342,
-            "max": 709
+            "min": 582,
+            "mean": 656.829268292683,
+            "max": 729
           },
           "factorEvents": 4428,
-          "breaks": 107
+          "breaks": 66
         },
         {
           "year": "2025",
@@ -432,17 +462,17 @@
             "max": 2381
           },
           "liquidPerSession": {
-            "min": 614,
-            "mean": 644.8387096774194,
-            "max": 677
+            "min": 621,
+            "mean": 651.3508064516129,
+            "max": 681
           },
           "eligiblePerSession": {
-            "min": 584,
-            "mean": 610.6693548387096,
-            "max": 640
+            "min": 609,
+            "mean": 638.0443548387096,
+            "max": 668
           },
           "factorEvents": 2216,
-          "breaks": 93
+          "breaks": 40
         },
         {
           "year": "2026",
@@ -453,17 +483,17 @@
             "max": 2748
           },
           "liquidPerSession": {
-            "min": 616,
-            "mean": 697.1415094339623,
-            "max": 762
+            "min": 625,
+            "mean": 702.7452830188679,
+            "max": 766
           },
           "eligiblePerSession": {
-            "min": 584,
-            "mean": 660.5141509433962,
-            "max": 733
+            "min": 609,
+            "mean": 686.6792452830189,
+            "max": 756
           },
           "factorEvents": 4658,
-          "breaks": 82
+          "breaks": 50
         }
       ],
       "skippedFiles": 0
@@ -497,8 +527,8 @@
     }
   },
   "sources": {
-    "src/lib/research/in/bhavcopy.ts": "c893570eee04d3edb649dc8a631f9b87df3686a756716571d89cef5511bcb2c1",
-    "src/lib/research/in/clean.ts": "f70447068ffa8403b4b01448d5e3145b6292549825601259de375c4f53a83718",
+    "src/lib/research/in/bhavcopy.ts": "eb438dc088205d93d1f74960fe64e9b989c0b050cb49a1be945076549bf32481",
+    "src/lib/research/in/clean.ts": "cde86a3650bfa764d7b50444bc377be6e3135c92e41f42087facca7ef1078472",
     "src/lib/research/in/schedule.ts": "29441c6fc57fc9369b031cf1d6228b22bae3e6dc3ca3088155d2f5768e79de5a",
     "src/lib/research/in/engine.ts": "3c571868f36fd4bcea64188442bc6e1c114ec80b60447cc3024b1ec0c07376ce",
     "src/lib/research/in/lookScore.ts": "a85b5bbe251ce442e67dd249cdca1760e9f409a46d0af11ae452d160029e24e2"
@@ -509,7 +539,8 @@
     "c* is an India estimate, not an AU one.",
     "An IN PASS is not AU proof (transfer limit): 'transfer laundering' is a named risk.",
     "If the Stage 0 placebo fails, stop and fix the cleaning code before hashing, never during or after the look.",
-    "Finding at Stage 0: the bhavcopy PREVCLOSE is NOT re-based for splits, bonuses or demergers (HDFCBANK 2019-09-19, RELIANCE 2024-10-28, SIEMENS 2025-04-07 show the raw previous close). The PREVCLOSE chain therefore catches only special-session gaps and some dividends; a split or bonus appears as an unexplained break and the share is unscored for the exclusion sessions and until a full look-back exists again. This is a stated, conservative limitation (it drops recent splitters from the ranking), not a repaired one; no price-ratio or volume-based re-base is inferred (DAT-002).",
+    "Finding at Stage 0: the bhavcopy PREVCLOSE is NOT re-based for splits, bonuses or demergers (HDFCBANK 2019-09-19, RELIANCE 2024-10-28, SIEMENS 2025-04-07 show the raw previous close). A deterministic detector (cleaning.splitDetector) now repairs the confirmed cases; the residual unexplained breaks (demergers, crashes, unconfirmed ratios) stay excluded. THE RESIDUAL EXCLUSION IS A KNOWN BIAS: a share that breaks is unscored for the exclusion sessions and until a full look-back exists again, and demergers and crashes are the shares dropped; the residual counts are in stage0Validation.dataReport (liquidBreaks).",
+    "The rerun with PREVCLOSE-implied dividends removed is NOT built (listed only): it needs a dividend-adjusted return path through the engine.",
     "Cleaning freedom after a peek is the biggest risk, hence the source hashes above before any value exists."
   ],
   "liveGate": {

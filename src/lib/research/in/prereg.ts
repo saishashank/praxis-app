@@ -2,6 +2,14 @@
 // (a test pins them). `buildPrereg` is pure; the CLI writes the result to docs/research/prereg/D-1912.json and NEVER writes
 // the sha256 file: hashing is a separate, deliberate act that comes after the Stage 0 placebo passes.
 import {
+  SPLIT_CLOSE_TOL,
+  SPLIT_CLOSE_TOL_NEAR_ONE,
+  SPLIT_MIN_ROWS,
+  SPLIT_QTY_FACTOR,
+  SPLIT_RATIOS,
+  SPLIT_RATIO_TOL,
+  SPLIT_VALUE_RANGE,
+  SPLIT_WINDOW,
   BREAK_BOUND,
   BREAK_EXCLUDE_SESSIONS,
   FACTOR_TOL,
@@ -106,6 +114,17 @@ export function buildPrereg(i: PreregInputs): Record<string, unknown> {
           FILL_DEFER_MAX +
           " sessions, else the order is dropped (an exit is retried at the next review)",
       },
+      splitDetector: {
+        why: "NSE PREVCLOSE is not re-based for splits, bonuses or demergers",
+        ratios: SPLIT_RATIOS,
+        rule: `a day whose raw OPEN / previous raw CLOSE lies within ${SPLIT_RATIO_TOL} (relative) of a listed ratio, whose CLOSE / previous CLOSE lies within ${SPLIT_CLOSE_TOL} of it (${SPLIT_CLOSE_TOL_NEAR_ONE} for ratios between 1/2 and 1), that is not a flat open = high = low day, whose own quantity is at least (1 / ratio) / ${SPLIT_QTY_FACTOR} of the previous median, and for which the median traded quantity of the next ${SPLIT_WINDOW} rows over the previous ${SPLIT_WINDOW} (at least ${SPLIT_MIN_ROWS} each side) is within a factor ${SPLIT_QTY_FACTOR} of 1 / ratio and the median traded value ratio lies in [${SPLIT_VALUE_RANGE[0]}, ${SPLIT_VALUE_RANGE[1]}] is a split: the listed ratio is applied to every earlier price (no break). A day PREVCLOSE already re-based is never a candidate, an ISIN bridge is one entity, so nothing is adjusted twice. If not confirmed the break rule applies.`,
+        addedAfterSeeingData:
+          "the close-ratio test, the flat-day test and the day-quantity test were added after a first pass showed demergers (SIEMENS 2025-04-07) and 20 % lower-circuit days (FCSSOFT, MVL) detected as splits; they use no return of any ranking",
+        quantitiesOfEarlierRowsAreNotRestated:
+          "only prices are adjusted; the quantity ratio is used only for confirmation",
+        knownLimit:
+          "a 1:4 bonus (0.8) or 1:3 (0.75) looks like a 20 to 25 % circuit fall; the tight close test and the quantity tests cut but do not remove that confusion",
+      },
       isinBridge: `a new ISIN under the same symbol within ${BRIDGE_MAX_GAP_SESSIONS} sessions of an old ISIN's last row continues it; delisted ISINs are kept to their last day`,
       stoppedTrading:
         "a held name that stops trading is closed at its last adjusted close; no delisting loss is modelled beyond it (flagged)",
@@ -172,7 +191,8 @@ export function buildPrereg(i: PreregInputs): Record<string, unknown> {
       "c* is an India estimate, not an AU one.",
       "An IN PASS is not AU proof (transfer limit): 'transfer laundering' is a named risk.",
       "If the Stage 0 placebo fails, stop and fix the cleaning code before hashing, never during or after the look.",
-      "Finding at Stage 0: the bhavcopy PREVCLOSE is NOT re-based for splits, bonuses or demergers (HDFCBANK 2019-09-19, RELIANCE 2024-10-28, SIEMENS 2025-04-07 show the raw previous close). The PREVCLOSE chain therefore catches only special-session gaps and some dividends; a split or bonus appears as an unexplained break and the share is unscored for the exclusion sessions and until a full look-back exists again. This is a stated, conservative limitation (it drops recent splitters from the ranking), not a repaired one; no price-ratio or volume-based re-base is inferred (DAT-002).",
+      "Finding at Stage 0: the bhavcopy PREVCLOSE is NOT re-based for splits, bonuses or demergers (HDFCBANK 2019-09-19, RELIANCE 2024-10-28, SIEMENS 2025-04-07 show the raw previous close). A deterministic detector (cleaning.splitDetector) now repairs the confirmed cases; the residual unexplained breaks (demergers, crashes, unconfirmed ratios) stay excluded. THE RESIDUAL EXCLUSION IS A KNOWN BIAS: a share that breaks is unscored for the exclusion sessions and until a full look-back exists again, and demergers and crashes are the shares dropped; the residual counts are in stage0Validation.dataReport (liquidBreaks).",
+      "The rerun with PREVCLOSE-implied dividends removed is NOT built (listed only): it needs a dividend-adjusted return path through the engine.",
       "Cleaning freedom after a peek is the biggest risk, hence the source hashes above before any value exists.",
     ],
     liveGate: {

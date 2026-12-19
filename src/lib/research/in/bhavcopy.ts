@@ -19,6 +19,8 @@ export type BhavRow = {
   readonly prev: number;
   /** Traded value in INR. */
   readonly value: number;
+  /** Traded quantity (shares). */
+  readonly qty: number;
 };
 
 /** A new ISIN under the same symbol this many sessions or fewer after the old one's last row continues it. */
@@ -58,6 +60,7 @@ type Cols = {
   readonly prev: number;
   readonly value: number;
   readonly isin: number;
+  readonly qty: number;
 };
 
 const OLD_NAMES = {
@@ -69,6 +72,7 @@ const OLD_NAMES = {
   close: "CLOSE",
   prev: "PREVCLOSE",
   value: "TOTTRDVAL",
+  qty: "TOTTRDQTY",
   isin: "ISIN",
 } as const;
 const NEW_NAMES = {
@@ -80,6 +84,7 @@ const NEW_NAMES = {
   close: "ClsPric",
   prev: "PrvsClsgPric",
   value: "TtlTrfVal",
+  qty: "TtlTradgVol",
   isin: "ISIN",
 } as const;
 
@@ -95,6 +100,7 @@ function columnsOf(header: readonly string[]): Cols | null {
     close: at(names.close),
     prev: at(names.prev),
     value: at(names.value),
+    qty: at(names.qty),
     isin: at(names.isin),
   };
   return Object.values(cols).some((i) => i < 0) ? null : cols;
@@ -125,8 +131,9 @@ export function parseBhavcopy(text: string, date: string): BhavRow[] | null {
     const close = Number(f[cols.close]);
     const prev = Number(f[cols.prev]);
     const value = Number(f[cols.value]);
+    const qty = Number(f[cols.qty]);
     if (![open, high, low, close, prev].every((x) => Number.isFinite(x) && x > 0)) continue;
-    if (!Number.isFinite(value) || value < 0) continue;
+    if (!Number.isFinite(value) || value < 0 || !Number.isFinite(qty) || qty < 0) continue;
     seen.add(isin);
     rows.push({
       d: date,
@@ -138,6 +145,7 @@ export function parseBhavcopy(text: string, date: string): BhavRow[] | null {
       close,
       prev,
       value,
+      qty,
     });
   }
   return rows;
@@ -158,6 +166,7 @@ export type Entity = {
   readonly close: number[];
   readonly prev: number[];
   readonly value: number[];
+  readonly qty: number[];
 };
 
 export type Panel = { readonly sessions: readonly string[]; readonly entities: Entity[] };
@@ -228,6 +237,7 @@ export function buildPanel(days: readonly DayRows[]): Panel {
       close: [],
       prev: [],
       value: [],
+      qty: [],
     };
     for (const part of chain) {
       for (const { s, r } of part.rows) {
@@ -242,6 +252,7 @@ export function buildPanel(days: readonly DayRows[]): Panel {
         ent.close.push(r.close);
         ent.prev.push(r.prev);
         ent.value.push(r.value);
+        ent.qty.push(r.qty);
       }
     }
     return ent;

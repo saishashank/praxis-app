@@ -197,3 +197,57 @@ describe("panel", () => {
     expect(rowAtOrBefore(g, 100)).toBe(3);
   });
 });
+
+describe("split / bonus detector (PREVCLOSE is not re-based)", () => {
+  const base = path(N, 100, 0, 0.003);
+  const mk = (ratio: number, qtyMul: number, opts: { closeMul?: number; prev?: boolean } = {}) => {
+    const closes = base.map((c, i) => (i >= 300 ? c * (opts.closeMul ?? ratio) : c));
+    const qty = Object.fromEntries(
+      Array.from({ length: N }, (_, i) => [i, i >= 300 ? 1_000_000 * qtyMul : 1_000_000]),
+    );
+    return cleanEntity(
+      synthEntity({
+        id: "D",
+        closes,
+        qty,
+        open: { 300: base[299]! * ratio },
+        prev: opts.prev ? { 300: base[299]! * ratio } : undefined,
+      }),
+      dates,
+    );
+  };
+  it("confirms a 1:2 split, a 1:4 bonus and a 5:1 consolidation and removes them from the series", () => {
+    for (const [ratio, q] of [
+      [0.5, 2],
+      [0.8, 1.25],
+      [5, 0.2],
+    ] as const) {
+      const e = mk(ratio, q);
+      expect(e.split[300], String(ratio)).toBe(1);
+      expect(e.isBreak[300]).toBe(0);
+      expect(e.c[299]).toBeCloseTo(base[299]! * ratio, 9);
+      for (let i = 1; i < N; i++) expect(Math.abs(e.c[i]! / e.c[i - 1]! - 1)).toBeLessThan(0.02);
+    }
+  });
+  it("leaves a gap without the quantity change a split brings as a break", () => {
+    const e = mk(0.5, 0.9);
+    expect(e.split[300]).toBe(0);
+    expect(e.isBreak[300]).toBe(1);
+  });
+  it("leaves a demerger-like day (close well off the open ratio) as a break", () => {
+    const e = mk(0.5, 2.5, { closeMul: 0.57 });
+    expect(e.split[300]).toBe(0);
+    expect(e.isBreak[300]).toBe(1);
+  });
+  it("never adjusts a day PREVCLOSE already re-based", () => {
+    const e = mk(0.5, 2, { prev: true });
+    expect(e.event[300]).toBe(1);
+    expect(e.split[300]).toBe(0);
+    expect(e.isBreak[300]).toBe(0);
+  });
+  it("does not fire on a ratio away from the list", () => {
+    const e = mk(0.6, 1.67, { closeMul: 0.6 });
+    expect(e.split[300]).toBe(0);
+    expect(e.isBreak[300]).toBe(1);
+  });
+});

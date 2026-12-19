@@ -27,6 +27,13 @@ export type DataReport = {
   readonly factorEventsAfterGap: number;
   /** Sessions on which at least MARKET_WIDE_SHARE of the rows carry a factor event (a special session the files miss). */
   readonly marketWideEventSessions: number;
+  /** Detector confirmations; those with a raw close-to-close move of 30 % or more (they would have been breaks) and below it. */
+  readonly splitDetections: number;
+  readonly splitDetectionsLarge: number;
+  readonly splitDetectionsLargeLiquid: number;
+  readonly splitDetectionsSmall: number;
+  readonly splitDetectionsSmallLiquid: number;
+  readonly splitSmallByRatio: Readonly<Record<string, number>>;
   readonly breaks: number;
   readonly liquidBreaks: number;
   readonly liquidBreaksDown: number;
@@ -45,6 +52,9 @@ const stat = (xs: readonly number[]): { min: number; mean: number; max: number }
 
 /** A session on which this share of the rows has a factor event is market-wide (a special session), not a corporate action. */
 export const MARKET_WIDE_SHARE = 0.05; // threshold-ok: D-1912 report-only classification
+
+/** A detection on a day whose raw close-to-close move is at least this would have been an unexplained break. */
+export const SPLIT_LARGE_MOVE = 0.3; // threshold-ok: D-1912 report-only, equals BREAK_BOUND
 
 export function dataReport(
   p: CleanPanel,
@@ -65,6 +75,12 @@ export function dataReport(
   let evCons = 0;
   let evGap = 0;
   let liqBreaks = 0;
+  let sd = 0;
+  let sdLarge = 0;
+  let sdLargeLiq = 0;
+  let sdSmall = 0;
+  let sdSmallLiq = 0;
+  const smallBy: Record<string, number> = {};
   let liqBreaksDown = 0;
   for (const e of p.entities) {
     if (e.n > 0 && e.s[e.n - 1]! < n - 1) delisted++;
@@ -77,6 +93,19 @@ export function dataReport(
       if (e.event[i] === 1) {
         if (i > 0 && s - e.s[i - 1]! === 1) evCons++;
         else evGap++;
+      }
+      if (e.split[i] === 1 && i > 0) {
+        sd++;
+        const raw = e.rawClose[i]! / e.rawClose[i - 1]! - 1;
+        if (Math.abs(raw) >= SPLIT_LARGE_MOVE) {
+          sdLarge++;
+          if (e.liquid[i] === 1) sdLargeLiq++;
+        } else {
+          sdSmall++;
+          if (e.liquid[i] === 1) sdSmallLiq++;
+          const k = (e.c[i - 1]! / e.rawClose[i - 1]! / (e.c[i]! / e.rawClose[i]!)).toFixed(3);
+          smallBy[k] = (smallBy[k] ?? 0) + 1;
+        }
       }
       if (e.isBreak[i] === 1 && e.liquid[i] === 1) {
         liqBreaks++;
@@ -121,6 +150,12 @@ export function dataReport(
     marketWideEventSessions: events.filter(
       (x, i) => rows[i]! > 0 && x / rows[i]! >= MARKET_WIDE_SHARE,
     ).length,
+    splitDetections: sd,
+    splitDetectionsLarge: sdLarge,
+    splitDetectionsLargeLiquid: sdLargeLiq,
+    splitDetectionsSmall: sdSmall,
+    splitDetectionsSmallLiquid: sdSmallLiq,
+    splitSmallByRatio: smallBy,
     breaks: p.breaks,
     liquidBreaks: liqBreaks,
     liquidBreaksDown: liqBreaksDown,

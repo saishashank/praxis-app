@@ -41,6 +41,75 @@ export const LISTED_MIN_DAYS = IN_TIERS.u2.listedDays;
 /** Rows of the current (post-break) segment a share needs before it is scored: the A-D1-02 look-back. */
 export const MIN_HISTORY_ROWS = 250; // threshold-ok: D-1912 A-D1-02 look-back (D-1908 lookback 250)
 
+/**
+ * The split / bonus / consolidation detector (D-1912 follow-up). NSE's PREVCLOSE is not re-based for these, so a day t whose
+ * raw OPEN over the previous raw CLOSE lies within SPLIT_RATIO_TOL (relative) of a standard ratio is a candidate; it is
+ * confirmed when the median traded QUANTITY of the next SPLIT_WINDOW rows over that of the previous SPLIT_WINDOW rows is within
+ * a factor SPLIT_QTY_FACTOR of 1 / ratio AND the median traded VALUE ratio lies in SPLIT_VALUE_RANGE, AND the day's CLOSE over the
+ * previous CLOSE is within SPLIT_CLOSE_TOL (relative; SPLIT_CLOSE_TOL_NEAR_ONE for ratios between 1/2 and 1) of the ratio (a split keeps the price level; a demerger, a crash or a
+ * gap does not), AND the day is not flat (open = high = low) and its own quantity is at least the lower quantity bound (a
+ * lock-limit day at -20 % looks like a 1:4 bonus but trades next to nothing). Confirmed: the ratio itself is the factor for every earlier price (no break). A day PREVCLOSE already
+ * re-based (a factor event) is never a candidate, so nothing is adjusted twice; an ISIN bridge is one entity, so the
+ * detector runs across it once.
+ * Ratios: splits 1/2, 1/4, 1/5, 1/10, 2/5 (face value 5 to 2); bonuses n:m give m/(n+m): 1:1 = 1/2, 1:2 = 2/3, 2:1 = 1/3,
+ * 1:4 = 4/5, 3:1 = 1/4, 1:3 = 3/4, 3:2 = 2/5; consolidations 2, 5, 10.
+ */
+export const SPLIT_RATIOS: readonly number[] = [
+  0.1, // threshold-ok: D-1912 split 1/10
+  0.2, // threshold-ok: D-1912 split 1/5
+  0.25, // threshold-ok: D-1912 split 1/4, bonus 3:1
+  1 / 3, // threshold-ok: D-1912 bonus 2:1
+  0.4, // threshold-ok: D-1912 split 2/5, bonus 3:2
+  0.5, // threshold-ok: D-1912 split 1/2, bonus 1:1
+  2 / 3, // threshold-ok: D-1912 bonus 1:2
+  0.75, // threshold-ok: D-1912 bonus 1:3
+  0.8, // threshold-ok: D-1912 bonus 1:4
+  2, // threshold-ok: D-1912 consolidation 2
+  5, // threshold-ok: D-1912 consolidation 5
+  10, // threshold-ok: D-1912 consolidation 10
+];
+export const SPLIT_RATIO_TOL = 0.03; // threshold-ok: D-1912 open-to-close ratio tolerance
+export const SPLIT_WINDOW = 20; // threshold-ok: D-1912 median window in rows
+export const SPLIT_MIN_ROWS = 10; // threshold-ok: D-1912 rows needed each side to confirm
+export const SPLIT_QTY_FACTOR = 2; // threshold-ok: D-1912 quantity tolerance factor
+export const SPLIT_VALUE_RANGE: readonly [number, number] = [0.4, 2.5]; // threshold-ok: D-1912 value-median ratio range
+export const SPLIT_CLOSE_TOL = 0.1; // threshold-ok: D-1912 close ratio tolerance (keeps demergers out)
+/** Ratios in (1/2, 1) overlap what a 20 % or 25 % circuit move looks like, so their close must match more tightly. */
+export const SPLIT_CLOSE_TOL_NEAR_ONE = 0.03; // threshold-ok: D-1912 tight close tolerance for bonus ratios 2/3 to 4/5
+
+function medianOf(xs: readonly number[]): number {
+  return sortedMedian([...xs].sort((a, b) => a - b));
+}
+
+/** The confirmed standard ratio of a split on row i, or null. */
+export function detectSplit(e: Entity, i: number): number | null {
+  if (i < SPLIT_MIN_ROWS || i + SPLIT_MIN_ROWS > e.s.length) return null;
+  const r = e.open[i]! / e.close[i - 1]!;
+  let std = 0;
+  for (const x of SPLIT_RATIOS) if (Math.abs(r / x - 1) <= SPLIT_RATIO_TOL) std = x;
+  if (std === 0) return null;
+  const closeTol = std > 0.5 && std < 1 ? SPLIT_CLOSE_TOL_NEAR_ONE : SPLIT_CLOSE_TOL;
+  if (Math.abs(e.close[i]! / e.close[i - 1]! / std - 1) > closeTol) return null;
+  // a lock-limit day trades next to nothing, and a split day trades freely: reject a flat day (open = high = low)
+  if (
+    Math.abs(e.open[i]! - e.high[i]!) <= PRICE_EQ_TOL &&
+    Math.abs(e.open[i]! - e.low[i]!) <= PRICE_EQ_TOL
+  )
+    return null;
+  const before = e.qty.slice(Math.max(0, i - SPLIT_WINDOW), i);
+  const after = e.qty.slice(i, i + SPLIT_WINDOW);
+  const qb = medianOf(before);
+  if (!(qb > 0)) return null;
+  const q = medianOf(after) / qb;
+  const want = 1 / std;
+  if (e.qty[i]! / qb < want / SPLIT_QTY_FACTOR) return null; // the day itself must trade at the new share count
+  if (q < want / SPLIT_QTY_FACTOR || q > want * SPLIT_QTY_FACTOR) return null;
+  const vb = medianOf(e.value.slice(Math.max(0, i - SPLIT_WINDOW), i));
+  if (!(vb > 0)) return null;
+  const v = medianOf(e.value.slice(i, i + SPLIT_WINDOW)) / vb;
+  return v >= SPLIT_VALUE_RANGE[0] && v <= SPLIT_VALUE_RANGE[1] ? std : null;
+}
+
 export type CleanEntity = {
   readonly id: string;
   readonly n: number;
@@ -53,6 +122,8 @@ export type CleanEntity = {
   readonly rawClose: readonly number[];
   readonly value: readonly number[];
   readonly event: Uint8Array;
+  /** Rows where the split detector confirmed a split, bonus or consolidation. */
+  readonly split: Uint8Array;
   readonly isBreak: Uint8Array;
   /** Row where the current segment starts (the latest break row at or before this row, else 0). */
   readonly segStart: Int32Array;
@@ -69,6 +140,7 @@ export type CleanPanel = {
   readonly sessions: readonly string[];
   readonly entities: readonly CleanEntity[];
   readonly factorEvents: number;
+  readonly splitEvents: number;
   readonly breaks: number;
 };
 
@@ -111,6 +183,7 @@ export function cleanEntity(e: Entity, sessions: readonly string[]): CleanEntity
   const l = new Float64Array(n);
   const c = new Float64Array(n);
   const event = new Uint8Array(n);
+  const split = new Uint8Array(n);
   const isBreak = new Uint8Array(n);
   const segStart = new Int32Array(n);
   const noFill = new Uint8Array(n);
@@ -124,6 +197,12 @@ export function cleanEntity(e: Entity, sessions: readonly string[]): CleanEntity
     if (Math.abs(f - 1) > FACTOR_TOL) {
       event[i] = 1;
       factor[i] = f;
+    } else {
+      const std = detectSplit(e, i);
+      if (std !== null) {
+        split[i] = 1;
+        factor[i] = std;
+      }
     }
   }
   // adjusted = raw x product of the factors of every later event (the event row itself is on the new basis)
@@ -153,8 +232,9 @@ export function cleanEntity(e: Entity, sessions: readonly string[]): CleanEntity
       Math.abs(e.open[i]! - e.low[i]!) <= PRICE_EQ_TOL;
     let locked = flat;
     if (!locked && i > 0) {
-      const scale = e.prev[i]! / e.close[i - 1]!;
-      const move = e.close[i]! / e.prev[i]! - 1;
+      const scale = split[i] === 1 ? factor[i]! : e.prev[i]! / e.close[i - 1]!;
+      const move =
+        split[i] === 1 ? e.close[i]! / (e.close[i - 1]! * scale) - 1 : e.close[i]! / e.prev[i]! - 1;
       if (Math.abs(e.open[i]! - e.high[i - 1]! * scale) <= PRICE_EQ_TOL && move >= LOCK_MOVE)
         locked = true;
       else if (Math.abs(e.open[i]! - e.low[i - 1]! * scale) <= PRICE_EQ_TOL && move <= -LOCK_MOVE)
@@ -186,6 +266,7 @@ export function cleanEntity(e: Entity, sessions: readonly string[]): CleanEntity
     rawClose: e.close,
     value: e.value,
     event,
+    split,
     isBreak,
     segStart,
     noFill,
@@ -202,14 +283,16 @@ export function cleanPanel(p: {
 }): CleanPanel {
   const entities = p.entities.map((e) => cleanEntity(e, p.sessions));
   let factorEvents = 0;
+  let splitEvents = 0;
   let breaks = 0;
   for (const e of entities) {
     for (let i = 0; i < e.n; i++) {
       factorEvents += e.event[i]!;
+      splitEvents += e.split[i]!;
       breaks += e.isBreak[i]!;
     }
   }
-  return { sessions: p.sessions, entities, factorEvents, breaks };
+  return { sessions: p.sessions, entities, factorEvents, splitEvents, breaks };
 }
 
 /** The row of `e` at session `s`, or -1 when it did not trade that day. */

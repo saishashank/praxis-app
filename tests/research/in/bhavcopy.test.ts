@@ -60,6 +60,7 @@ const row = (d: string, symbol: string, isin: string, c = 10) => ({
   close: c,
   prev: c,
   value: 1,
+  qty: 1,
 });
 
 describe("buildPanel", () => {

@@ -11,6 +11,8 @@ export type SynthOpts = {
   /** first session index (default 0) */
   readonly start?: number;
   readonly value?: number;
+  /** quantity by row index (default 1,000,000) */
+  readonly qty?: Readonly<Record<number, number>>;
   /** PREVCLOSE overrides by row index (corporate-action days) */
   readonly prev?: Readonly<Record<number, number>>;
   /** open overrides by row index */
@@ -33,6 +35,7 @@ export function synthEntity(o: SynthOpts): Entity {
     close: [] as number[],
     prev: [] as number[],
     value: [] as number[],
+    qty: [] as number[],
   };
   for (let i = 0; i < n; i++) {
     const c = o.closes[i]!;
@@ -44,6 +47,7 @@ export function synthEntity(o: SynthOpts): Entity {
     e.close.push(c);
     e.prev.push(p);
     e.value.push(o.value ?? BIG_VALUE);
+    e.qty.push(o.qty?.[i] ?? 1_000_000);
   }
   return e;
 }
