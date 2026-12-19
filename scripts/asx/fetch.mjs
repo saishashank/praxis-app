@@ -11,6 +11,9 @@
 //                  list paged back to that date (the market list ends after ~3.5 weeks), resumable
 //                  across runs through state.companyDeepDone; the walk aborts early when the endpoint
 //                  turns out not to page (the first real run is the probe)
+//   probe.json     with --ann-probe (D-1910): ONLY this file; a fixed, bounded set of URL variants on the
+//                  Markit API tests whether any route reaches announcements before 25 Nov 2026
+//                  (no feed, company list, history or deep walk; nothing is stored)
 //   fetch-status.json  per-request causes for the store step (DAT-251 a, D-1789): counts and codes only
 //   companies-wikidata.csv  only when the listed-companies file failed 3 runs in a row AND the
 //                  `wikidata_asx` register row is enabled (DAT-252, D-1791); one request
@@ -26,6 +29,7 @@
 // A parse failure records the SHA-256 of the body, never the body.
 //   node scripts/asx/fetch.mjs --out-dir <dir> [--history] [--deep-since YYYY-MM-DD]
 //     [--company-deep-since YYYY-MM-DD] [--state <state.json>]
+//   node scripts/asx/fetch.mjs --ann-probe --out-dir <dir>
 // state.json (written by the store step's `--write-state`, read-only): { delisted: string[],
 // consecutiveFailures: number, wikidataEnabled: boolean, companyDeepDone?: string[] }. Absent = no skip list, no fallback.
 import { createHash } from "node:crypto";
@@ -33,6 +37,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  MARKIT_BASE,
   companyFeedPageUrl,
   companyFeedUrl,
   marketFeedUrl,
@@ -110,6 +115,132 @@ async function get(url, ua, fetchImpl = fetch, accept) {
   } finally {
     clearTimeout(t);
   }
+}
+
+// D-1910: the announcement probe. A pre-registered, bounded test: does any URL variant on the Markit API
+// reach announcements dated before the market list's cut (25 Nov 2026)? Fixed now, before the run.
+export const PROBE_GAP_MS = 3000; // threshold-ok: D-1910, at least 3 s between probe requests
+export const PROBE_MAX_REQUESTS = 16; // threshold-ok: D-1910, 2 baselines + at most 14 variants
+export const PROBE_CUT = "2026-11-25T00:00:00Z";
+/** An announcement type the codebase already knows (the takeover family): rare, so a filtered list is short. */
+export const PROBE_RARE_TYPE = "Scheme of Arrangement";
+const PROBE_BASE_COMPANY = "companies/BHP/announcements";
+const PROBE_BASE_MARKET = "markets/announcements?page=99&itemsPerPage=100";
+
+/** The fixed, ordered variants (paths relative to MARKIT_BASE); `kind` picks the baseline they are judged against. */
+export function probeVariants() {
+  const c = (id, q) => ({ id, kind: "company", path: `${PROBE_BASE_COMPANY}${q}` });
+  const rare = encodeURIComponent(PROBE_RARE_TYPE);
+  const m = (id, q) => ({ id, kind: "market", path: `markets/announcements?${q}` });
+  return [
+    c("c01_count", "?count=500"),
+    c("c02_size", "?size=500"),
+    c("c03_limit", "?limit=500"),
+    c("c04_itemsPerPage", "?itemsPerPage=500"),
+    c("c05_startEnd", "?startDate=2026-01-01&endDate=2026-03-31"),
+    c("c06_fromTo", "?fromDate=2026-01-01&toDate=2026-03-31"),
+    c("c07_periodY", "?period=Y"),
+    c("c08_year", "?year=2026"),
+    c("c09_offset", "?offset=5"),
+    c("c10_before", "?before=2026-11-01"),
+    m("m01_p99_priceSensitive", "page=99&itemsPerPage=100&priceSensitiveOnly=true"),
+    m("m02_p99_rare", `page=99&itemsPerPage=100&announcementTypes=${rare}`),
+    m("m03_p0_rare", `page=0&itemsPerPage=100&announcementTypes=${rare}`),
+    m("m04_p99_symbol", "page=99&itemsPerPage=100&symbol=BHP"),
+  ];
+}
+
+/**
+ * Runs the probe; returns `{ probe, lines }` and touches no file. Requests are at least PROBE_GAP_MS apart;
+ * the run aborts on the first 403 or 429 or on a body that is not JSON (a challenge page); at most
+ * PROBE_MAX_REQUESTS requests. Dates are the ASX publish time (`item.date`), never the fetch time.
+ * Verdict: PASS if any variant has items before the cut and keys absent from its baseline; else FAIL;
+ * ABORTED on an abort.
+ * @param {{ fetchImpl?: typeof fetch, sleep?: (ms: number) => Promise<void>, ua?: string }} o
+ */
+export async function runAnnProbe(o = {}) {
+  const wait = o.sleep ?? sleep;
+  const ua = o.ua || DEFAULT_UA;
+  const cut = Date.parse(PROBE_CUT);
+  let requests = 0;
+  let abort = null;
+  const results = [];
+  const baseKeys = { company: null, market: null };
+
+  const fetchOne = async (id, kind, rel, isBase) => {
+    if (abort !== null || requests >= PROBE_MAX_REQUESTS) return;
+    if (requests > 0) await wait(PROBE_GAP_MS);
+    requests += 1;
+    const r = await get(`${MARKIT_BASE}/${rel}`, ua, o.fetchImpl);
+    const at = {
+      id,
+      path: `/${rel}`,
+      status: r.status,
+      cause: r.cause,
+      n: 0,
+      oldest: null,
+      newest: null,
+      keysSha256: null,
+      newKeys: 0,
+      beforeCut: 0,
+      kind,
+      isBase,
+    };
+    results.push(at);
+    if (r.status === 403 || r.status === 429) {
+      abort = String(r.status);
+      return;
+    }
+    if (r.body === null) return;
+    let json;
+    try {
+      json = JSON.parse(r.body);
+    } catch {
+      abort = "non_json";
+      at.cause = "parse";
+      return;
+    }
+    const list = Array.isArray(json?.data?.items) ? json.data.items : [];
+    const keys = list.map((x) => x?.documentKey).filter((k) => typeof k === "string");
+    const times = list.map((x) => Date.parse(x?.date ?? "")).filter((t) => Number.isFinite(t));
+    at.n = list.length;
+    if (times.length > 0) {
+      at.oldest = new Date(Math.min(...times)).toISOString();
+      at.newest = new Date(Math.max(...times)).toISOString();
+    }
+    at.beforeCut = times.filter((t) => t < cut).length;
+    at.keysSha256 = sha256([...new Set(keys)].sort().join("\n"));
+    if (isBase) baseKeys[kind] = new Set(keys);
+    else if (baseKeys[kind] !== null)
+      at.newKeys = keys.filter((k) => !baseKeys[kind].has(k)).length;
+  };
+
+  await fetchOne("base_company", "company", PROBE_BASE_COMPANY, true);
+  await fetchOne("base_market", "market", PROBE_BASE_MARKET, true);
+  for (const v of probeVariants()) await fetchOne(v.id, v.kind, v.path, false);
+
+  const variants = results.filter((x) => !x.isBase);
+  const pass = variants.some((x) => x.beforeCut > 0 && x.newKeys > 0);
+  // A baseline that did not answer leaves its variants unjudgeable: that is not a FAIL.
+  const baseMissing = baseKeys.company === null || baseKeys.market === null;
+  const verdict =
+    abort !== null ? "ABORTED" : pass ? "PASS" : baseMissing ? "INCONCLUSIVE" : "FAIL";
+  const probe = {
+    verdict,
+    abort: abort ?? "none",
+    requests,
+    cut: PROBE_CUT,
+    rareType: PROBE_RARE_TYPE,
+    results: results.map(({ kind: _k, isBase: _b, ...rest }) => rest),
+  };
+  const lines = [
+    `asx-probe: verdict=${verdict} variants=${variants.length} requests=${requests} abort=${abort ?? "none"}`,
+    ...results.map(
+      (x) =>
+        `asx-probe: ${x.id} status=${x.status} n=${x.n} oldest=${x.oldest ?? "none"} newest=${x.newest ?? "none"} new=${x.newKeys} before_cut=${x.beforeCut}`,
+    ),
+  ];
+  return { probe, lines };
 }
 
 /** Codes of the listed-companies CSV (header rows skipped). */
@@ -527,6 +658,21 @@ function readState(file) {
 export async function main(argv, deps = {}) {
   const i = argv.indexOf("--out-dir");
   const dir = i >= 0 ? argv[i + 1] : null;
+  if (argv.includes("--ann-probe")) {
+    if (!dir) {
+      console.log("asx-probe: failed (usage: --ann-probe --out-dir <dir>)");
+      return 2;
+    }
+    const { probe, lines } = await runAnnProbe({
+      fetchImpl: deps.fetchImpl,
+      sleep: deps.sleep,
+      ua: process.env.ASX_USER_AGENT,
+    });
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "probe.json"), JSON.stringify(probe, null, 2));
+    for (const l of lines) console.log(l);
+    return 0;
+  }
   if (!dir) {
     console.log(
       "asx-fetch: failed (usage: --out-dir <dir> [--history] [--deep-since YYYY-MM-DD] [--company-deep-since YYYY-MM-DD] [--state <file>])",
