@@ -2,6 +2,7 @@
 // (a test pins them). `buildPrereg` is pure; the CLI writes the result to docs/research/prereg/D-1912.json and NEVER writes
 // the sha256 file: hashing is a separate, deliberate act that comes after the Stage 0 placebo passes.
 import {
+  FUND_ISIN_PREFIX,
   SPLIT_CLOSE_TOL,
   SPLIT_CLOSE_TOL_NEAR_ONE,
   SPLIT_MIN_ROWS,
@@ -104,7 +105,7 @@ export function buildPrereg(i: PreregInputs): Record<string, unknown> {
       break: {
         bound: BREAK_BOUND,
         excludeSessions: BREAK_EXCLUDE_SESSIONS,
-        rule: "an adjusted close-to-close move beyond the bound ends the series segment; the share is unscored for the exclusion sessions and its history restarts at the break; a block that spans a break counts zero for that name (no return spans a break)",
+        rule: "an adjusted close-to-close move beyond the bound ends the series segment; the share is unscored for the exclusion sessions and its history restarts at the break; a held or benchmark name that breaks inside a block keeps its raw adjusted price path (a crash is a loss; a demerger shows as a loss, which is CONSERVATIVE for demergers; decided before the look); the exclusion bars only new entries and benchmark membership after the break",
       },
       circuitLock: {
         move: LOCK_MOVE,
@@ -124,6 +125,10 @@ export function buildPrereg(i: PreregInputs): Record<string, unknown> {
           "only prices are adjusted; the quantity ratio is used only for confirmation",
         knownLimit:
           "a 1:4 bonus (0.8) or 1:3 (0.75) looks like a 20 to 25 % circuit fall; the tight close test and the quantity tests cut but do not remove that confusion",
+      },
+      fundsExcluded: {
+        prefix: FUND_ISIN_PREFIX,
+        rule: "every share whose ISIN starts with this prefix (ETFs and mutual-fund units) is out of the liquid universe, the portfolio candidates and the benchmark",
       },
       isinBridge: `a new ISIN under the same symbol within ${BRIDGE_MAX_GAP_SESSIONS} sessions of an old ISIN's last row continues it; delisted ISINs are kept to their last day`,
       stoppedTrading:

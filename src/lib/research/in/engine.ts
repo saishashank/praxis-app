@@ -7,7 +7,7 @@
 // fill at the OPEN of the next session (up to FILL_DEFER_MAX sessions later when that day is a lock-limit day); the block
 // return of a name runs from the block-start fill to the next block-start open (a leaving name: its exit fill).
 // Per block: portfolio mean minus the winsorised (1/99) equal-weight mean of the review's eligible universe, price return
-// only. A name whose block spans an unexplained break counts zero (no return spans a break, DAT-002), on both sides.
+// only. A name whose block spans an unexplained (residual) break keeps its raw adjusted price path, on both sides: a crash is a loss and a demerger shows as one (conservative); the break only bars NEW entries and benchmark membership afterwards (the eligible flag).
 // Cost per block = ROUND_TRIP_COST x one-way turnover, turnover = names bought in the block / names held in the block
 // (the first block buys everything: turnover 1, charged). A name that leaves the eligible universe is sold at the next
 // review regardless of the minimum hold; a name that stops trading is closed at its last adjusted close (no loss modelled
@@ -311,10 +311,8 @@ export function runVariant(world: World, score: ScoreFn, v: Variant): BlockResul
           rets.push(0);
           continue;
         }
-        if (spans(panel, id, h.startRow, end.row)) {
-          spanCount++;
-          rets.push(0);
-        } else rets.push(end.price / h.startPrice - 1);
+        if (spans(panel, id, h.startRow, end.row)) spanCount++; // counted for the report only
+        rets.push(end.price / h.startPrice - 1);
       }
       const bench: number[] = [];
       const fwd: number[] = [];
@@ -325,7 +323,7 @@ export function runVariant(world: World, score: ScoreFn, v: Variant): BlockResul
           fwd.push(NaN);
           continue;
         }
-        const r = spans(panel, id, s0.row, end.row) ? 0 : end.price / s0.price - 1;
+        const r = end.price / s0.price - 1;
         bench.push(r);
         fwd.push(r);
       }

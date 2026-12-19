@@ -224,7 +224,7 @@ describe("runVariant", () => {
     expect(blocks[first - 1]!.held).toBe(5);
   });
 
-  it("a block that spans an unexplained break counts zero for that name", () => {
+  it("a block that spans a residual break keeps the raw price path: the crash is a loss, on both sides", () => {
     const w = world((i, closes) =>
       i === 49 ? { closes: closes.map((c, k) => (k >= 350 ? c * 0.5 : c)) } : { closes },
     );
@@ -232,6 +232,13 @@ describe("runVariant", () => {
     expect(blocks.reduce((a, b) => a + b.spanBreaks, 0)).toBe(1);
     const spanning = blocks.find((b) => b.spanBreaks > 0)!;
     expect(spanning.review).toBe(340); // the block 340 to 360 holds session 350
+    // five names held, four rising about 2 % and one halving: the block loses about 9 %, never the zero a dropped name would give
+    expect(spanning.gross).toBeLessThan(-0.05);
+    // the benchmark carries the same crash (one of fifty names at -50 %)
+    expect(spanning.bench).toBeLessThan(-0.005);
+    // the break still bars the name afterwards: it is sold at the next review
+    const next = blocks.find((b) => b.review === 360)!;
+    expect(next.exited).toBeGreaterThanOrEqual(1);
   });
 
   it("a lock-limit day defers the fill; the order is dropped after the deferral window", () => {

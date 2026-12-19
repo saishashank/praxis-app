@@ -21,6 +21,9 @@
 import { IN_TIERS } from "@/lib/market/seed/in/tickTable.mjs";
 import type { Entity } from "./bhavcopy";
 
+/** ETFs and mutual-fund units carry an ISIN starting with this; they are not shares and are out of the universe. */
+export const FUND_ISIN_PREFIX = "INF"; // threshold-ok: D-1912 fund ISIN prefix
+
 /** |PREVCLOSE / previous CLOSE - 1| above this is a corporate-action day (0.5 %). */
 export const FACTOR_TOL = 0.005; // threshold-ok: D-1912 adjustment-factor tolerance
 /** An adjusted close-to-close move beyond this is a break (30 %; exchange bands are 20 % or less for most shares). */
@@ -130,6 +133,8 @@ export type CleanEntity = {
   readonly noFill: Uint8Array;
   readonly liquid: Uint8Array;
   readonly excludedByBreak: Uint8Array;
+  /** An ETF or fund unit (ISIN prefix INF): kept in the panel, never eligible and never a regime member. */
+  readonly fund: boolean;
   /** Liquid, above the floor, not break-excluded, and a full look-back since the segment start. */
   readonly eligible: Uint8Array;
   /** Liquid, above the floor, not break-excluded (no history needed): the regime proxy's members. */
@@ -178,6 +183,7 @@ function removeSorted(a: number[], x: number): void {
 /** Clean one share. `sessions` is the panel calendar (for the listing-age test). */
 export function cleanEntity(e: Entity, sessions: readonly string[]): CleanEntity {
   const n = e.s.length;
+  const fund = e.isins.some((x) => x.startsWith(FUND_ISIN_PREFIX));
   const o = new Float64Array(n);
   const h = new Float64Array(n);
   const l = new Float64Array(n);
@@ -251,7 +257,7 @@ export function cleanEntity(e: Entity, sessions: readonly string[]): CleanEntity
     const isLiquid =
       win.length >= LIQUID_MIN_ROWS && sortedMedian(win) >= LIQUID_MEDIAN_VALUE_INR && old;
     liquid[i] = isLiquid ? 1 : 0;
-    const ok = isLiquid && e.close[i]! >= PRICE_FLOOR_INR && excludedByBreak[i] === 0;
+    const ok = !fund && isLiquid && e.close[i]! >= PRICE_FLOOR_INR && excludedByBreak[i] === 0;
     regimeOk[i] = ok ? 1 : 0;
     eligible[i] = ok && i - seg + 1 >= MIN_HISTORY_ROWS ? 1 : 0;
   }
@@ -265,6 +271,7 @@ export function cleanEntity(e: Entity, sessions: readonly string[]): CleanEntity
     c,
     rawClose: e.close,
     value: e.value,
+    fund,
     event,
     split,
     isBreak,

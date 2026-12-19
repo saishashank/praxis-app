@@ -251,3 +251,17 @@ describe("split / bonus detector (PREVCLOSE is not re-based)", () => {
     expect(e.isBreak[300]).toBe(1);
   });
 });
+
+describe("funds are out of the universe", () => {
+  it("an INF ISIN is liquid by value but never eligible or a regime member", () => {
+    const closes = path(N, 100, 0, 0.002);
+    const fund = cleanEntity(synthEntity({ id: "INF204KB14I2", closes }), dates);
+    const share = cleanEntity(synthEntity({ id: "INE002A01018", closes }), dates);
+    expect(fund.fund).toBe(true);
+    expect(share.fund).toBe(false);
+    expect(fund.liquid[N - 1]).toBe(1);
+    expect(fund.regimeOk[N - 1]).toBe(0);
+    expect(fund.eligible[N - 1]).toBe(0);
+    expect(share.eligible[N - 1]).toBe(1);
+  });
+});

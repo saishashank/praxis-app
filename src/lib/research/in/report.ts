@@ -34,6 +34,10 @@ export type DataReport = {
   readonly splitDetectionsSmall: number;
   readonly splitDetectionsSmallLiquid: number;
   readonly splitSmallByRatio: Readonly<Record<string, number>>;
+  /** ETF / fund units (ISIN prefix INF) removed from the universe: entities, entities that were ever liquid, mean per session. */
+  readonly fundEntities: number;
+  readonly fundEntitiesEverLiquid: number;
+  readonly fundLiquidPerSessionMean: number;
   readonly breaks: number;
   readonly liquidBreaks: number;
   readonly liquidBreaksDown: number;
@@ -76,6 +80,9 @@ export function dataReport(
   let evGap = 0;
   let liqBreaks = 0;
   let sd = 0;
+  let funds = 0;
+  let fundsLiquid = 0;
+  let fundLiqRows = 0;
   let sdLarge = 0;
   let sdLargeLiq = 0;
   let sdSmall = 0;
@@ -83,6 +90,10 @@ export function dataReport(
   const smallBy: Record<string, number> = {};
   let liqBreaksDown = 0;
   for (const e of p.entities) {
+    if (e.fund) {
+      funds++;
+      if (e.liquid.some((x) => x === 1)) fundsLiquid++;
+    }
     if (e.n > 0 && e.s[e.n - 1]! < n - 1) delisted++;
     for (let i = 0; i < e.n; i++) {
       const s = e.s[i]!;
@@ -112,6 +123,7 @@ export function dataReport(
         if (e.c[i]! < e.c[i - 1]!) liqBreaksDown++;
       }
       breaks[s]! += e.isBreak[i]!;
+      if (e.fund && e.liquid[i] === 1) fundLiqRows++;
       if (e.liquid[i] === 1) {
         liquidRows++;
         noFillLiquid += e.noFill[i]!;
@@ -156,6 +168,9 @@ export function dataReport(
     splitDetectionsSmall: sdSmall,
     splitDetectionsSmallLiquid: sdSmallLiq,
     splitSmallByRatio: smallBy,
+    fundEntities: funds,
+    fundEntitiesEverLiquid: fundsLiquid,
+    fundLiquidPerSessionMean: n === 0 ? 0 : fundLiqRows / n,
     breaks: p.breaks,
     liquidBreaks: liqBreaks,
     liquidBreaksDown: liqBreaksDown,
