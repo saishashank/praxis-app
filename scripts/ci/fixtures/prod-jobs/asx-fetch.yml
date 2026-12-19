@@ -61,12 +61,14 @@
       # with the Owner's acceptance, to Wikidata) and writes the files on the runner.
       - name: Fetch from the ASX (no secrets)
         if: inputs.ann_probe != true
-        run: node scripts/asx/fetch.mjs --out-dir asx --state asx/state.json $HISTORY_FLAG $DEEP_FLAG $CDEEP_FLAG
+        run: node scripts/asx/fetch.mjs --out-dir asx --state asx/state.json $HISTORY_FLAG $DEEP_FLAG $PSDEEP_FLAG $CDEEP_FLAG
         env:
           HISTORY_FLAG: ${{ inputs.history && '--history' || '' }}
           # D-1904: the date is checked by the script (YYYY-MM-DD only); passed through env, never
           # interpolated into the shell line
           DEEP_FLAG: ${{ inputs.deep_since != '' && format('--deep-since {0}', inputs.deep_since) || '' }}
+          # D-1911: same shape as DEEP_FLAG; the script validates the date and the filter (the flag pair is fixed text)
+          PSDEEP_FLAG: ${{ inputs.ps_backfill_since != '' && format('--deep-since {0} --deep-filter price_sensitive', inputs.ps_backfill_since) || '' }}
           # D-1909: same shape as DEEP_FLAG; the script validates the date
           CDEEP_FLAG: ${{ inputs.company_deep_since != '' && format('--company-deep-since {0}', inputs.company_deep_since) || '' }}
           ASX_USER_AGENT: ${{ vars.ASX_USER_AGENT }}

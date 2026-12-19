@@ -886,6 +886,13 @@ export async function main(argv, deps = {}) {
     );
     return 2;
   }
+  if (argv.filter((x) => x === "--deep-since").length > 1) {
+    // D-1911: deep_since and ps_backfill_since together name two walks; the run asks for one
+    console.log(
+      "asx-fetch: failed (--deep-since given twice: use deep_since or ps_backfill_since)",
+    );
+    return 2;
+  }
   const ds = argv.indexOf("--deep-since");
   const deepText = ds >= 0 ? (argv[ds + 1] ?? "") : null;
   const deepSince = deepText === null ? undefined : Date.parse(`${deepText}T00:00:00Z`);

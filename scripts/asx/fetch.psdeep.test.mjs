@@ -214,3 +214,28 @@ test("main: --deep-filter needs --deep-since and the value price_sensitive; writ
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("main: --deep-since twice (deep_since and ps_backfill_since together) is refused before any request", async () => {
+  const f = fake(answer(() => body([])));
+  const log = console.log;
+  console.log = () => {};
+  try {
+    const code = await main(
+      [
+        "--out-dir",
+        "x",
+        "--deep-since",
+        "2026-01-01",
+        "--deep-since",
+        "2026-02-01",
+        "--deep-filter",
+        "price_sensitive",
+      ],
+      { fetchImpl: f.impl, sleep: async () => {} },
+    );
+    assert.equal(code, 2);
+  } finally {
+    console.log = log;
+  }
+  assert.equal(f.calls.length, 0);
+});
