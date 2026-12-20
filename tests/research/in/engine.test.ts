@@ -1,6 +1,7 @@
 // @vitest-environment node
 // Synthetic data only. Nothing here runs A-D1-02 or any real IN price (D-1912 hard rule).
 import { describe, expect, it } from "vitest";
+import { winsorise } from "@/lib/cortex/learn/outcomeBars";
 import { neweyWest } from "@/lib/cortex/learn/prereg";
 import {
   decide,
@@ -18,6 +19,7 @@ import {
   shuffledScore,
   summarise,
   VARIANTS,
+  winsorBounds,
   type BlockResult,
   type ScoreFn,
   type VariantSummary,
@@ -27,6 +29,18 @@ import { cleanPanel, synthEntity, synthDates, path, worldOf } from "./synth";
 const [V1, V2, V3] = VARIANTS as [(typeof VARIANTS)[0], (typeof VARIANTS)[1], (typeof VARIANTS)[2]];
 
 describe("statistics", () => {
+  it("winsorBounds gives the cut-offs winsorise uses (portfolio and benchmark are clipped alike)", () => {
+    const xs = Array.from({ length: 101 }, (_, i) =>
+      i === 100 ? 50 : i === 0 ? -0.9 : (i - 50) / 100,
+    );
+    const b = winsorBounds(xs, 0.01)!;
+    const w = winsorise(xs, 0.01);
+    expect(Math.min(...w)).toBe(b.lo);
+    expect(Math.max(...w)).toBe(b.hi);
+    expect(b.hi).toBeLessThan(50);
+    expect(winsorBounds([], 0.01)).toBeNull();
+  });
+
   it("nw agrees with the library Newey-West t", () => {
     const xs = [0.01, -0.02, 0.03, 0.005, -0.01, 0.02, 0.0, 0.015, -0.005, 0.01];
     for (const lag of [0, 1, 3]) {
@@ -67,6 +81,26 @@ describe("statistics", () => {
     }
     expect(s / 20000).toBeGreaterThan(0.49);
     expect(s / 20000).toBeLessThan(0.51);
+  });
+  it("hashUnit streams for similar seed labels are uncorrelated (placebo seeds are independent)", () => {
+    const n = 20000;
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (let i = 0; i < n; i++) {
+      xs.push(hashUnit(`R|d1912-x1|${i % 97}|INE${String(i).padStart(6, "0")}01`));
+      ys.push(hashUnit(`R|d1912-x2|${i % 97}|INE${String(i).padStart(6, "0")}01`));
+    }
+    const mx = xs.reduce((a, b) => a + b, 0) / n;
+    const my = ys.reduce((a, b) => a + b, 0) / n;
+    let sxy = 0,
+      sxx = 0,
+      syy = 0;
+    for (let i = 0; i < n; i++) {
+      sxy += (xs[i]! - mx) * (ys[i]! - my);
+      sxx += (xs[i]! - mx) ** 2;
+      syy += (ys[i]! - my) ** 2;
+    }
+    expect(Math.abs(sxy / Math.sqrt(sxx * syy))).toBeLessThan(0.03);
   });
 });
 

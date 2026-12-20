@@ -71,7 +71,7 @@ export function buildPrereg(i: PreregInputs): Record<string, unknown> {
     id: "D-1912",
     decision: "D-1912",
     status:
-      "DRAFT: not hashed. D-1912.sha256 is written only after the Stage 0 placebo passes and the Owner side has read this file.",
+      "LOCKED for the one look: D-1912.sha256 holds this file's hash, committed and pushed before any A-D1-02 value on IN exists. The Stage 0 placebo passed; the orchestrator reviewed this file on the Owner's standing instruction (no questions during the build) and the Owner reviews it at the pull request.",
     hypothesis:
       "A-D1-02 (52-week-high proximity, highProximityOf, lookback 250) held by a low-turnover rule in the liquid tiers of NSE India earns a positive excess over the equal-weight liquid universe net of 1.6 % per round trip x measured turnover. FAIL is the likely outcome and means: stop trying to harvest A-D1-02 at retail parcels, recorded.",
     stage: {
@@ -156,7 +156,7 @@ export function buildPrereg(i: PreregInputs): Record<string, unknown> {
     },
     statistic: {
       perBlock:
-        "portfolio mean (equal weight) minus the winsorised (1/99) equal-weight mean of the review's eligible universe; price return",
+        "portfolio mean (equal weight) minus the winsorised (1/99) equal-weight mean of the review's eligible universe; each held name's block return is clipped to the same 1/99 cut-offs of that universe (symmetric winsorising); price return",
       cost: {
         roundTrip: ROUND_TRIP_COST,
         rule: "round-trip cost x one-way turnover, turnover = names bought in the block / names held in the block; the first block buys everything (charged); the D-1906 AU basis, deliberately conservative: no cheaper basis may be picked later",
@@ -196,6 +196,7 @@ export function buildPrereg(i: PreregInputs): Record<string, unknown> {
       "c* is an India estimate, not an AU one.",
       "An IN PASS is not AU proof (transfer limit): 'transfer laundering' is a named risk.",
       "If the Stage 0 placebo fails, stop and fix the cleaning code before hashing, never during or after the look.",
+      "Stage 0 changes made after seeing placebo data (no A-D1-02 value existed): (1) the portfolio side is now clipped to the benchmark's 1/99 cut-offs, because a raw portfolio mean against a winsorised benchmark gave every portfolio a lift (about +0.012 % a block on the same random portfolios); (2) the placebo hash is now sha256, because the earlier FNV-1a hash gave correlated streams for similar seed labels (40 seeds of one label family showed a random-V1 excess of +0.067 % a block, t 2.8, which vanished under sha256: +0.004 %, t 0.17), so the earlier extra-seed pass shares were not independent evidence.",
       "Finding at Stage 0: the bhavcopy PREVCLOSE is NOT re-based for splits, bonuses or demergers (HDFCBANK 2019-09-19, RELIANCE 2024-10-28, SIEMENS 2025-04-07 show the raw previous close). A deterministic detector (cleaning.splitDetector) now repairs the confirmed cases; the residual unexplained breaks (demergers, crashes, unconfirmed ratios) stay excluded. THE RESIDUAL EXCLUSION IS A KNOWN BIAS: a share that breaks is unscored for the exclusion sessions and until a full look-back exists again, and demergers and crashes are the shares dropped; the residual counts are in stage0Validation.dataReport (liquidBreaks).",
       "The rerun with PREVCLOSE-implied dividends removed is NOT built (listed only): it needs a dividend-adjusted return path through the engine.",
       "Cleaning freedom after a peek is the biggest risk, hence the source hashes above before any value exists.",

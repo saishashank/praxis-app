@@ -6,12 +6,13 @@
 // universe percentile >= ENTER_PCT; V1 exits below 0.70, V2 below 0.50, V3 = V2 plus a 120-session minimum hold. Orders
 // fill at the OPEN of the next session (up to FILL_DEFER_MAX sessions later when that day is a lock-limit day); the block
 // return of a name runs from the block-start fill to the next block-start open (a leaving name: its exit fill).
-// Per block: portfolio mean minus the winsorised (1/99) equal-weight mean of the review's eligible universe, price return
+// Per block: portfolio mean (each name clipped to the universe's 1/99 cut-offs) minus the winsorised (1/99) equal-weight mean of the review's eligible universe, price return
 // only. A name whose block spans an unexplained (residual) break keeps its raw adjusted price path, on both sides: a crash is a loss and a demerger shows as one (conservative); the break only bars NEW entries and benchmark membership afterwards (the eligible flag).
 // Cost per block = ROUND_TRIP_COST x one-way turnover, turnover = names bought in the block / names held in the block
 // (the first block buys everything: turnover 1, charged). A name that leaves the eligible universe is sold at the next
 // review regardless of the minimum hold; a name that stops trading is closed at its last adjusted close (no loss modelled
 // beyond it, flagged in the report).
+import { createHash } from "node:crypto";
 import { winsorise } from "@/lib/cortex/learn/outcomeBars";
 import { benjaminiHochberg } from "@/lib/stats/multiplicity";
 import { normalCdf, normalQuantile } from "@/lib/stats/normal";
@@ -56,6 +57,15 @@ export const PLACEBO_SE = 2; // threshold-ok: D-1912 placebo band in standard er
 export const LOWER_BOUND_LEVEL = 0.9; // threshold-ok: D-1912 lower bound of c*
 
 // ---- stats ------------------------------------------------------------------------------------------------------
+
+/** The q / 1-q cut-offs winsorise() uses for xs (same index rule); null for an empty list. */
+export function winsorBounds(xs: readonly number[], q: number): { lo: number; hi: number } | null {
+  if (xs.length === 0) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const at = (p: number): number =>
+    s[Math.min(s.length - 1, Math.max(0, Math.round(p * (s.length - 1))))]!;
+  return { lo: at(q), hi: at(1 - q) };
+}
 
 /** Mean, Newey-West (Bartlett) standard error and t of a series; null when too short or degenerate. */
 export function nw(
@@ -327,7 +337,12 @@ export function runVariant(world: World, score: ScoreFn, v: Variant): BlockResul
         bench.push(r);
         fwd.push(r);
       }
-      const gross = mean(rets);
+      // Symmetric winsorising (Stage 0 finding, before the hash): each held name's block return is clipped to the
+      // same 1/99 cut-offs as the benchmark, so a random portfolio has no built-in lift from a raw-vs-winsorised mean.
+      const bounds = winsorBounds(bench, RETURN_WINSOR_Q);
+      const gross = mean(
+        bounds ? rets.map((r) => Math.min(bounds.hi, Math.max(bounds.lo, r))) : rets,
+      );
       const b = bench.length === 0 ? 0 : mean(winsorise(bench, RETURN_WINSOR_Q));
       let ic: number | null = null;
       const xs: number[] = [];
@@ -521,19 +536,10 @@ export function placeboPasses(s: VariantSummary): {
 
 // ---- placebo scores (read no price) -----------------------------------------------------------------------------
 
-/** A deterministic uniform in [0, 1) from a string (FNV-1a with a final avalanche). No clock, no Math.random. */
+/** A deterministic uniform in [0, 1) from a string: the first 32 bits of its sha256. No clock, no Math.random.
+ * (Stage 0 finding: an FNV-1a hash gave correlated streams for similar seed labels, so seeds were not independent.) */
 export function hashUnit(key: string): number {
-  let h = 2166136261; // threshold-ok: FNV-1a offset basis
-  for (let i = 0; i < key.length; i++) {
-    h ^= key.charCodeAt(i);
-    h = Math.imul(h, 16777619); // threshold-ok: FNV-1a prime
-  }
-  h ^= h >>> 16;
-  h = Math.imul(h, 0x85ebca6b);
-  h ^= h >>> 13;
-  h = Math.imul(h, 0xc2b2ae35);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967296; // threshold-ok: 2^32
+  return createHash("sha256").update(key).digest().readUInt32BE(0) / 4294967296; // threshold-ok: 2^32
 }
 
 /** Random ranking: a fresh independent draw for every name at every review. */

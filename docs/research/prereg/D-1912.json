@@ -1,7 +1,7 @@
 {
   "id": "D-1912",
   "decision": "D-1912",
-  "status": "DRAFT: not hashed. D-1912.sha256 is written only after the Stage 0 placebo passes and the Owner side has read this file.",
+  "status": "LOCKED for the one look: D-1912.sha256 holds this file's hash, committed and pushed before any A-D1-02 value on IN exists. The Stage 0 placebo passed; the orchestrator reviewed this file on the Owner's standing instruction (no questions during the build) and the Owner reviews it at the pull request.",
   "hypothesis": "A-D1-02 (52-week-high proximity, highProximityOf, lookback 250) held by a low-turnover rule in the liquid tiers of NSE India earns a positive excess over the equal-weight liquid universe net of 1.6 % per round trip x measured turnover. FAIL is the likely outcome and means: stop trying to harvest A-D1-02 at retail parcels, recorded.",
   "stage": {
     "stage0": "this build: loader, cleaning, validation by planted breaks and by placebo rankings, AU rank-only turnover. No A-D1-02 value, rank, portfolio or return exists on IN data.",
@@ -118,7 +118,7 @@
     "minBlocksForVeto": 8
   },
   "statistic": {
-    "perBlock": "portfolio mean (equal weight) minus the winsorised (1/99) equal-weight mean of the review's eligible universe; price return",
+    "perBlock": "portfolio mean (equal weight) minus the winsorised (1/99) equal-weight mean of the review's eligible universe; each held name's block return is clipped to the same 1/99 cut-offs of that universe (symmetric winsorising); price return",
     "cost": {
       "roundTrip": 0.016,
       "rule": "round-trip cost x one-way turnover, turnover = names bought in the block / names held in the block; the first block buys everything (charged); the D-1906 AU basis, deliberately conservative: no cheaper basis may be picked later"
@@ -156,90 +156,90 @@
             "ranking": "random",
             "variant": "V1",
             "blocks": 85,
-            "grossMeanPct": 0.007924,
-            "grossSePct": 0.150742,
-            "z": 0.052564,
-            "hit": 0.482353,
+            "grossMeanPct": 0.06328,
+            "grossSePct": 0.154024,
+            "z": 0.410847,
+            "hit": 0.505882,
             "hitBand": 0.108465,
-            "turnoverMean": 0.723611,
-            "netMeanPct": -1.149854,
-            "netT": -7.652901,
-            "icMean": -0.005638,
+            "turnoverMean": 0.72586,
+            "netMeanPct": -1.098095,
+            "netT": -7.039063,
+            "icMean": -0.000863,
             "pass": true
           },
           {
             "ranking": "random",
             "variant": "V2",
             "blocks": 85,
-            "grossMeanPct": 0.086121,
-            "grossSePct": 0.153839,
-            "z": 0.559813,
-            "hit": 0.576471,
+            "grossMeanPct": 0.086857,
+            "grossSePct": 0.138221,
+            "z": 0.628392,
+            "hit": 0.505882,
             "hitBand": 0.108465,
-            "turnoverMean": 0.54593,
-            "netMeanPct": -0.787367,
-            "netT": -5.209515,
-            "icMean": -0.005638,
+            "turnoverMean": 0.552023,
+            "netMeanPct": -0.79638,
+            "netT": -5.895727,
+            "icMean": -0.000863,
             "pass": true
           },
           {
             "ranking": "random",
             "variant": "V3",
             "blocks": 85,
-            "grossMeanPct": -0.035985,
-            "grossSePct": 0.075428,
-            "z": -0.477075,
-            "hit": 0.482353,
+            "grossMeanPct": 0.08696,
+            "grossSePct": 0.077363,
+            "z": 1.124048,
+            "hit": 0.541176,
             "hitBand": 0.108465,
-            "turnoverMean": 0.188212,
-            "netMeanPct": -0.337124,
-            "netT": -4.21085,
-            "icMean": -0.005638,
+            "turnoverMean": 0.187148,
+            "netMeanPct": -0.212478,
+            "netT": -3.204251,
+            "icMean": -0.000863,
             "pass": true
           },
           {
             "ranking": "shuffled",
             "variant": "V1",
             "blocks": 85,
-            "grossMeanPct": -0.101725,
-            "grossSePct": 0.136667,
-            "z": -0.744327,
-            "hit": 0.482353,
+            "grossMeanPct": 0.020333,
+            "grossSePct": 0.116091,
+            "z": 0.175147,
+            "hit": 0.517647,
             "hitBand": 0.108465,
-            "turnoverMean": 0.072603,
-            "netMeanPct": -0.217889,
-            "netT": -1.551336,
-            "icMean": -0.00292,
+            "turnoverMean": 0.070807,
+            "netMeanPct": -0.092958,
+            "netT": -0.762156,
+            "icMean": -0.001766,
             "pass": true
           },
           {
             "ranking": "shuffled",
             "variant": "V2",
             "blocks": 85,
-            "grossMeanPct": -0.101725,
-            "grossSePct": 0.136667,
-            "z": -0.744327,
-            "hit": 0.482353,
+            "grossMeanPct": 0.020333,
+            "grossSePct": 0.116091,
+            "z": 0.175147,
+            "hit": 0.517647,
             "hitBand": 0.108465,
-            "turnoverMean": 0.072603,
-            "netMeanPct": -0.217889,
-            "netT": -1.551336,
-            "icMean": -0.00292,
+            "turnoverMean": 0.070807,
+            "netMeanPct": -0.092958,
+            "netT": -0.762156,
+            "icMean": -0.001766,
             "pass": true
           },
           {
             "ranking": "shuffled",
             "variant": "V3",
             "blocks": 85,
-            "grossMeanPct": -0.101725,
-            "grossSePct": 0.136667,
-            "z": -0.744327,
-            "hit": 0.482353,
+            "grossMeanPct": 0.020333,
+            "grossSePct": 0.116091,
+            "z": 0.175147,
+            "hit": 0.517647,
             "hitBand": 0.108465,
-            "turnoverMean": 0.072603,
-            "netMeanPct": -0.217889,
-            "netT": -1.551336,
-            "icMean": -0.00292,
+            "turnoverMean": 0.070807,
+            "netMeanPct": -0.092958,
+            "netT": -0.762156,
+            "icMean": -0.001766,
             "pass": true
           }
         ],
@@ -249,12 +249,12 @@
           {
             "ranking": "random",
             "variant": "V1",
-            "share": 0.75
+            "share": 0.85
           },
           {
             "ranking": "shuffled",
             "variant": "V1",
-            "share": 0.9
+            "share": 0.85
           },
           {
             "ranking": "random",
@@ -264,17 +264,17 @@
           {
             "ranking": "shuffled",
             "variant": "V2",
-            "share": 0.9
+            "share": 0.85
           },
           {
             "ranking": "random",
             "variant": "V3",
-            "share": 0.8
+            "share": 0.9
           },
           {
             "ranking": "shuffled",
             "variant": "V3",
-            "share": 0.9
+            "share": 0.85
           }
         ]
       },
@@ -537,7 +537,7 @@
     "src/lib/research/in/bhavcopy.ts": "eb438dc088205d93d1f74960fe64e9b989c0b050cb49a1be945076549bf32481",
     "src/lib/research/in/clean.ts": "29f453696571a934fa8963e242404fb8fbb5f463059c4c049ba31ec97fb63e42",
     "src/lib/research/in/schedule.ts": "29441c6fc57fc9369b031cf1d6228b22bae3e6dc3ca3088155d2f5768e79de5a",
-    "src/lib/research/in/engine.ts": "b59717ef5a00269049c8827d3a08bda55d8a31ba0ef47b8d4eaa5173f40478c7",
+    "src/lib/research/in/engine.ts": "3ce309d5e0a0a3c0b0a8eb7cfa46f879bc262f57a431e7f62822fb8308e4a628",
     "src/lib/research/in/lookScore.ts": "a85b5bbe251ce442e67dd249cdca1760e9f409a46d0af11ae452d160029e24e2"
   },
   "statements": [
@@ -546,6 +546,7 @@
     "c* is an India estimate, not an AU one.",
     "An IN PASS is not AU proof (transfer limit): 'transfer laundering' is a named risk.",
     "If the Stage 0 placebo fails, stop and fix the cleaning code before hashing, never during or after the look.",
+    "Stage 0 changes made after seeing placebo data (no A-D1-02 value existed): (1) the portfolio side is now clipped to the benchmark's 1/99 cut-offs, because a raw portfolio mean against a winsorised benchmark gave every portfolio a lift (about +0.012 % a block on the same random portfolios); (2) the placebo hash is now sha256, because the earlier FNV-1a hash gave correlated streams for similar seed labels (40 seeds of one label family showed a random-V1 excess of +0.067 % a block, t 2.8, which vanished under sha256: +0.004 %, t 0.17), so the earlier extra-seed pass shares were not independent evidence.",
     "Finding at Stage 0: the bhavcopy PREVCLOSE is NOT re-based for splits, bonuses or demergers (HDFCBANK 2019-09-19, RELIANCE 2024-10-28, SIEMENS 2025-04-07 show the raw previous close). A deterministic detector (cleaning.splitDetector) now repairs the confirmed cases; the residual unexplained breaks (demergers, crashes, unconfirmed ratios) stay excluded. THE RESIDUAL EXCLUSION IS A KNOWN BIAS: a share that breaks is unscored for the exclusion sessions and until a full look-back exists again, and demergers and crashes are the shares dropped; the residual counts are in stage0Validation.dataReport (liquidBreaks).",
     "The rerun with PREVCLOSE-implied dividends removed is NOT built (listed only): it needs a dividend-adjusted return path through the engine.",
     "Cleaning freedom after a peek is the biggest risk, hence the source hashes above before any value exists."
