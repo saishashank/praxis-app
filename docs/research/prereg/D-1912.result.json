@@ -1,0 +1,339 @@
+{
+  "spec": "D-1912",
+  "specSha256": "e6772ca2b60e9b883260021a7612266d1ddd0ffdeea32dbef9aa12f0221d007d",
+  "lookedAt": "2026-12-20T00:47:59Z",
+  "oneLook": "spent; never re-run D-1912 on NSE 2019-11-01..2026-10-30",
+  "verdict": "FAIL (all three variants): stop trying to harvest A-D1-02 at retail parcels; Stage B does not start",
+  "roundTripCost": 0.016,
+  "summaries": [
+    {
+      "id": "V1",
+      "blocks": 85,
+      "grossMean": 0.00353349905603881,
+      "grossSe": 0.001903017384381338,
+      "grossT": 1.8567875864084835,
+      "hit": 0.6352941176470588,
+      "turnoverMean": 0.36492287067365337,
+      "netMean": -0.0023052668747396473,
+      "netT": -1.1821069798581774,
+      "p": 0.8814183723866218,
+      "icMean": 0.0378383677570911,
+      "icT": 2.823356699998584,
+      "cStar": 0.009682865449117823,
+      "cStarLower90": 0.0029997685423374812,
+      "eras": [
+        {
+          "label": "2019-11..2021-12",
+          "blocks": 27,
+          "netMean": -0.002216467148922414
+        },
+        {
+          "label": "2022-01..2023-12",
+          "blocks": 24,
+          "netMean": -0.0026763693556452143
+        },
+        {
+          "label": "2024-01..2026-10-30",
+          "blocks": 34,
+          "netMean": -0.0021138296116611686
+        }
+      ],
+      "regimes": [
+        {
+          "regime": "SHOCK",
+          "blocks": 18,
+          "netMean": -0.011336581455873962,
+          "netT": -2.3848710436249547
+        },
+        {
+          "regime": "QUIET_DOWN",
+          "blocks": 7,
+          "netMean": 0.008778821448252969,
+          "netT": 2.7914439241564986
+        },
+        {
+          "regime": "TURBULENT_UP",
+          "blocks": 20,
+          "netMean": -0.009144234556533251,
+          "netT": -1.9376663007266675
+        },
+        {
+          "regime": "CALM_UP",
+          "blocks": 40,
+          "netMean": 0.003238593071143888,
+          "netT": 1.287291237503025
+        }
+      ],
+      "spanBreakBlocks": 19
+    },
+    {
+      "id": "V2",
+      "blocks": 85,
+      "grossMean": 0.0035296729194752357,
+      "grossSe": 0.0018012078502985382,
+      "grossT": 1.9596144436580243,
+      "hit": 0.6823529411764706,
+      "turnoverMean": 0.2083818905735277,
+      "netMean": 0.0001955626702987917,
+      "netT": 0.11371728862448566,
+      "p": 0.4547309535430383,
+      "icMean": 0.0378383677570911,
+      "icT": 2.823356699998584,
+      "cStar": 0.016938482080955053,
+      "cStarLower90": 0.005861028401712147,
+      "eras": [
+        {
+          "label": "2019-11..2021-12",
+          "blocks": 27,
+          "netMean": 0.0009407341543911248
+        },
+        {
+          "label": "2022-01..2023-12",
+          "blocks": 24,
+          "netMean": 0.0001141632507836218
+        },
+        {
+          "label": "2024-01..2026-10-30",
+          "blocks": 34,
+          "netMean": -0.00033873274152852994
+        }
+      ],
+      "regimes": [
+        {
+          "regime": "SHOCK",
+          "blocks": 18,
+          "netMean": -0.00813426862574129,
+          "netT": -2.1009495795113393
+        },
+        {
+          "regime": "QUIET_DOWN",
+          "blocks": 7,
+          "netMean": 0.00892722875253259,
+          "netT": 3.9722493559638554
+        },
+        {
+          "regime": "TURBULENT_UP",
+          "blocks": 20,
+          "netMean": -0.005567439224176242,
+          "netT": -1.7256862397941712
+        },
+        {
+          "regime": "CALM_UP",
+          "blocks": 40,
+          "netMean": 0.005297446136363431,
+          "netT": 2.5468216730607898
+        }
+      ],
+      "spanBreakBlocks": 25
+    },
+    {
+      "id": "V3",
+      "blocks": 85,
+      "grossMean": 0.002830705324196915,
+      "grossSe": 0.0014781183568221277,
+      "grossT": 1.915073519743557,
+      "hit": 0.6352941176470588,
+      "turnoverMean": 0.14341253321093358,
+      "netMean": 0.0005361047928219782,
+      "netT": 0.40187283046062194,
+      "p": 0.3438888095327006,
+      "icMean": 0.0378383677570911,
+      "icT": 2.823356699998584,
+      "cStar": 0.019738200426551743,
+      "cStarLower90": 0.006529557835604237,
+      "eras": [
+        {
+          "label": "2019-11..2021-12",
+          "blocks": 27,
+          "netMean": 0.0010950848245111482
+        },
+        {
+          "label": "2022-01..2023-12",
+          "blocks": 24,
+          "netMean": -0.00040852693437340567
+        },
+        {
+          "label": "2024-01..2026-10-30",
+          "blocks": 34,
+          "netMean": 0.0007590077515596727
+        }
+      ],
+      "regimes": [
+        {
+          "regime": "SHOCK",
+          "blocks": 18,
+          "netMean": -0.0072156048817250285,
+          "netT": -2.224176086137023
+        },
+        {
+          "regime": "QUIET_DOWN",
+          "blocks": 7,
+          "netMean": 0.007567839520853851,
+          "netT": 3.459382555258237
+        },
+        {
+          "regime": "TURBULENT_UP",
+          "blocks": 20,
+          "netMean": -0.0035952616926308413,
+          "netT": -1.4841550206248226
+        },
+        {
+          "regime": "CALM_UP",
+          "blocks": 40,
+          "netMean": 0.004859503811688963,
+          "netT": 2.6077178732153596
+        }
+      ],
+      "spanBreakBlocks": 29
+    }
+  ],
+  "verdicts": [
+    {
+      "id": "V1",
+      "adjustedP": 0.8814183723866217,
+      "bhRejected": false,
+      "erasPositive": 0,
+      "vetoRegimes": [
+        "SHOCK"
+      ],
+      "pass": false,
+      "failed": [
+        "t",
+        "bh",
+        "eras",
+        "regime"
+      ]
+    },
+    {
+      "id": "V2",
+      "adjustedP": 0.6820964303145574,
+      "bhRejected": false,
+      "erasPositive": 2,
+      "vetoRegimes": [
+        "SHOCK"
+      ],
+      "pass": false,
+      "failed": [
+        "t",
+        "bh",
+        "regime"
+      ]
+    },
+    {
+      "id": "V3",
+      "adjustedP": 0.6820964303145574,
+      "bhRejected": false,
+      "erasPositive": 2,
+      "vetoRegimes": [
+        "SHOCK"
+      ],
+      "pass": false,
+      "failed": [
+        "t",
+        "bh",
+        "regime"
+      ]
+    }
+  ],
+  "reportOnly": [
+    {
+      "id": "V1",
+      "icMean": 0.0378383677570911,
+      "icT": 2.823356699998584,
+      "grossMeanPerBlock": 0.00353349905603881,
+      "turnoverMean": 0.36492287067365337,
+      "cStar": 0.009682865449117823,
+      "cStarLower90": 0.0029997685423374812,
+      "netAtInCost": 0.0017088847026705415,
+      "netAtAuP6": [
+        {
+          "parcelAud": 500,
+          "roundTripU1": 0.012671,
+          "roundTripU2": 0.018236,
+          "netU1": -0.001090438638267054,
+          "netU2": -0.003121234413565936
+        },
+        {
+          "parcelAud": 1000,
+          "roundTripU1": 0.010949,
+          "roundTripU2": 0.017162,
+          "netU1": -0.0004620414549670233,
+          "netU2": -0.002729307250462434
+        },
+        {
+          "parcelAud": 2000,
+          "roundTripU1": 0.010342,
+          "roundTripU2": 0.017472,
+          "netU1": -0.00024053327246811548,
+          "netU2": -0.0028424333403712673
+        }
+      ]
+    },
+    {
+      "id": "V2",
+      "icMean": 0.0378383677570911,
+      "icT": 2.823356699998584,
+      "grossMeanPerBlock": 0.0035296729194752357,
+      "turnoverMean": 0.2083818905735277,
+      "cStar": 0.016938482080955053,
+      "cStarLower90": 0.005861028401712147,
+      "netAtInCost": 0.002487763466607596,
+      "netAtAuP6": [
+        {
+          "parcelAud": 500,
+          "roundTripU1": 0.012671,
+          "roundTripU2": 0.018236,
+          "netU1": 0.0008892659840180655,
+          "netU2": -0.00027037923702361537
+        },
+        {
+          "parcelAud": 1000,
+          "roundTripU1": 0.010949,
+          "roundTripU2": 0.017162,
+          "netU1": 0.0012480995995856805,
+          "netU2": -0.00004657708654764737
+        },
+        {
+          "parcelAud": 2000,
+          "roundTripU1": 0.010342,
+          "roundTripU2": 0.017472,
+          "netU1": 0.0013745874071638112,
+          "netU2": -0.00011117547262544122
+        }
+      ]
+    },
+    {
+      "id": "V3",
+      "icMean": 0.0378383677570911,
+      "icT": 2.823356699998584,
+      "grossMeanPerBlock": 0.002830705324196915,
+      "turnoverMean": 0.14341253321093358,
+      "cStar": 0.019738200426551743,
+      "cStarLower90": 0.006529557835604237,
+      "netAtInCost": 0.002113642658142248,
+      "netAtAuP6": [
+        {
+          "parcelAud": 500,
+          "roundTripU1": 0.012671,
+          "roundTripU2": 0.018236,
+          "netU1": 0.0010135251158811763,
+          "netU2": 0.0002154343685623309
+        },
+        {
+          "parcelAud": 1000,
+          "roundTripU1": 0.010949,
+          "roundTripU2": 0.017162,
+          "netU1": 0.0012604814980704036,
+          "netU2": 0.0003694594292308733
+        },
+        {
+          "parcelAud": 2000,
+          "roundTripU1": 0.010342,
+          "roundTripU2": 0.017472,
+          "netU1": 0.0013475329057294407,
+          "netU2": 0.0003250015439354839
+        }
+      ]
+    }
+  ]
+}

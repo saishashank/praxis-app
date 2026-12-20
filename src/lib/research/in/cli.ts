@@ -42,6 +42,8 @@ export type Deps = { readonly auRoundTrip?: AuRoundTrip };
 export const PREREG_REL = "docs/research/prereg/D-1912.json";
 export const PREREG_SHA_REL = "docs/research/prereg/D-1912.sha256";
 export const LOOK_RECORD = "D-1912.look.json";
+/** The committed verdict of the one look; while it exists in the repository, no look runs again (any --out). */
+export const RESULT_REL = "docs/research/prereg/D-1912.result.json";
 export const PLACEBO_PRIMARY_SEED = "d1912-p0"; // threshold-ok: label of the primary placebo seed
 export const PLACEBO_EXTRA_SEEDS = 20; // threshold-ok: extra placebo seeds, report only
 /** The AU rank-only turnover uses the same warm-up and review spacing as the IN schedule. */
@@ -225,6 +227,8 @@ export type Gate = { readonly ok: true } | { readonly ok: false; readonly reason
 /** Every check that must pass before the single IN look reads any IN price. Pure over the files named. */
 export function checkLookGate(i: { root: string; out: string | undefined; flag: boolean }): Gate {
   if (!i.flag) return { ok: false, reason: "refused: --i-am-the-one-look is required" };
+  if (existsSync(path.join(i.root, RESULT_REL)))
+    return { ok: false, reason: `refused: the one look is spent (${RESULT_REL} exists)` };
   const prereg = path.join(i.root, PREREG_REL);
   const shaFile = path.join(i.root, PREREG_SHA_REL);
   if (!existsSync(prereg)) return { ok: false, reason: `refused: ${PREREG_REL} does not exist` };

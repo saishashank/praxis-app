@@ -19,6 +19,7 @@ import {
   auTurnover,
   checkLookGate,
   LOOK_RECORD,
+  RESULT_REL,
   main,
   placeboRows,
   PREREG_REL,
@@ -121,6 +122,18 @@ describe("look gate", () => {
     expect(checkLookGate({ root, out: o, flag: true })).toMatchObject({
       ok: false,
       reason: expect.stringContaining("already recorded"),
+    });
+  });
+  it("refuses for good once the verdict is committed, whatever --out is", () => {
+    const root = fakeRoot("spent");
+    writePrereg(root, sourceShas(root));
+    const o = path.join(tmp, "out-spent");
+    mkdirSync(o, { recursive: true });
+    expect(checkLookGate({ root, out: o, flag: true })).toEqual({ ok: true });
+    writeFileSync(path.join(root, RESULT_REL), "{}");
+    expect(checkLookGate({ root, out: o, flag: true })).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("spent"),
     });
   });
   it("a line-ending change alone does not break the source hash", () => {
@@ -341,8 +354,14 @@ describe("prereg draft", () => {
   it("the committed prereg, once hashed, still matches its hash and sources", () => {
     const sha = path.join(REPO, PREREG_SHA_REL);
     if (!existsSync(sha)) return; // a draft: nothing is frozen yet
-    expect(checkLookGate({ root: REPO, out: path.join(tmp, "unused"), flag: true })).toEqual({
-      ok: true,
-    });
+    const text = readFileSync(path.join(REPO, PREREG_REL), "utf8");
+    expect(textSha(text)).toBe(readFileSync(sha, "utf8").trim().split(/\s+/)[0]);
+    const frozen = (JSON.parse(text) as { sources: Record<string, string> }).sources;
+    const now = sourceShas(REPO);
+    for (const file of SOURCE_FILES) expect(frozen[file]).toBe(now[file]);
+    const gate = checkLookGate({ root: REPO, out: path.join(tmp, "unused"), flag: true });
+    if (existsSync(path.join(REPO, RESULT_REL)))
+      expect(gate).toMatchObject({ ok: false, reason: expect.stringContaining("spent") });
+    else expect(gate).toEqual({ ok: true });
   });
 });
