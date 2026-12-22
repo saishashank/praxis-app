@@ -30,6 +30,7 @@ import type { Client, Transaction } from "@libsql/client";
 import { auditTx, NO_META, type RequestMeta } from "@/lib/auth/audit";
 import type { AuthEnv } from "@/lib/auth/env";
 import { parseBrokerLinks, readBrokerLinks, type BrokerLink } from "./brokerTemplate";
+import { NO_LIMITS, parseOwnerLimits, type OwnerLimits } from "./ownerLimits";
 
 export const THEMES = ["dark", "light", "system", "midnight", "dim", "high_contrast"] as const;
 export const TIME_FORMATS = ["24h", "12h"] as const;
@@ -89,6 +90,8 @@ export type Preferences = {
   real_capital: number;
   /** Up to five broker link templates the Owner typed (D-1218). Owner only. */
   broker_links: BrokerLink[];
+  /** D-1918: the Owner's own limits on parcels (0 = off). Owner only. */
+  owner_limits: OwnerLimits;
 };
 
 /** Whole units of the home-market currency the Owner may enter as capital (D-1217). */
@@ -105,7 +108,7 @@ export const PICK_FIELDS = [
 ] as const;
 
 /** Structured fields have their own validators and are written by the Owner only (D-1217, D-1218). */
-export const STRUCTURED_FIELDS = ["real_capital", "broker_links"] as const;
+export const STRUCTURED_FIELDS = ["real_capital", "broker_links", "owner_limits"] as const;
 type StructuredField = (typeof STRUCTURED_FIELDS)[number];
 type EnumField = Exclude<keyof Preferences, StructuredField>;
 
@@ -126,6 +129,7 @@ export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({
   preopen_digest: "off",
   real_capital: 0,
   broker_links: [],
+  owner_limits: NO_LIMITS,
 });
 
 const ALLOWED: { [K in EnumField]: readonly string[] } = {
@@ -174,6 +178,7 @@ function merge(raw: unknown): Preferences {
   const o = out as unknown as Preferences;
   o.real_capital = isRecord(raw) && isWholeCapital(raw.real_capital) ? raw.real_capital : 0;
   o.broker_links = isRecord(raw) ? readBrokerLinks(raw.broker_links) : [];
+  o.owner_limits = (isRecord(raw) ? parseOwnerLimits(raw.owner_limits) : null) ?? NO_LIMITS;
   return o;
 }
 
@@ -239,6 +244,11 @@ function validate(patch: unknown): Partial<Preferences> | null {
       const links = parseBrokerLinks(v);
       if (links === null) return null;
       clean[key] = links;
+      continue;
+    } else if (key === "owner_limits") {
+      const limits = parseOwnerLimits(v);
+      if (limits === null) return null;
+      clean[key] = limits;
       continue;
     } else if (typeof v !== "string" || !ALLOWED[key as EnumField].includes(v)) return null;
     clean[key] = v;

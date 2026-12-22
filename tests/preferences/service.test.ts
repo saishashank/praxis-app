@@ -42,6 +42,14 @@ describe("defaults and merge", () => {
       preopen_digest: "off", // D-1873: opt-in, off for everyone
       real_capital: 0, // M21 (D-1217)
       broker_links: [], // M21 (D-1218)
+      owner_limits: {
+        maxOpenPositions: 0,
+        lossBrakeAmount: 0,
+        lossBrakeFrom: "",
+        maxRoundTripBp: 0,
+        maxAdvBp: 0,
+        maxLossAtStop: 0,
+      }, // D-1918: 0 = off
     });
     expect(DEFAULT_PREFERENCES.theme).toBe("light"); // D-884: default is light
   });

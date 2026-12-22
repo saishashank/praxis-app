@@ -351,6 +351,14 @@ describe("ownerTools: the one read (pin and switch)", () => {
     expect(await ownerTools(dbs, { id: owner }, ENV)).toEqual({
       real_capital: 5000,
       broker_links: LINKS,
+      owner_limits: {
+        maxOpenPositions: 0,
+        lossBrakeAmount: 0,
+        lossBrakeFrom: "",
+        maxRoundTripBp: 0,
+        maxAdvBp: 0,
+        maxLossAtStop: 0,
+      }, // D-1918
     });
     const notPinned = { ...ENV, OWNER_EMAIL: "someone-else@example.test" };
     expect(await ownerTools(dbs, { id: owner }, notPinned)).toBeNull(); // role owner, not the pinned e-mail
