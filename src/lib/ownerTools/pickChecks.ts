@@ -22,7 +22,7 @@ import type { BrokerLink } from "@/lib/preferences/brokerTemplate";
 import type { OwnerLimits } from "@/lib/preferences/ownerLimits";
 import { strategyNames } from "@/lib/ui/loaders/common";
 import type { LoaderEnv } from "@/lib/ui/loaders/shell";
-import { currencyFormatFor, formatDay } from "@/lib/view/format";
+import { currencyFormatFor, formatDay, formatMicro } from "@/lib/view/format";
 import { industryOfCodes, type ClassRow } from "@/lib/picks/industryMomentum";
 import { brokerLinksFor } from "./brokerLinks";
 import { loadCurrentHoldings } from "./holdings";
@@ -150,6 +150,21 @@ async function ownerBook(
   }
   const { loss, unpriced } = lossMicro(book, closes);
   return { limits, book, lossMicro: loss, unpriced };
+}
+
+/** The Owner's own two protections in plain words, for the status page. */
+export async function loadLimitLines(env: LoaderEnv, limits: OwnerLimits): Promise<string[]> {
+  const today = env.now.toISOString().slice(0, 10);
+  const b = await ownerBook(env.main, env.market, limits, today);
+  const fmt = currencyFormatFor(env.currency);
+  return [
+    limits.maxOpenPositions === 0
+      ? "Position limit: not set."
+      : `Position limit: ${b.book.open.length} of ${limits.maxOpenPositions} open positions.`,
+    limits.lossBrakeAmount === 0
+      ? "Loss limit: not set."
+      : `Loss limit: ${formatMicro(b.lossMicro, fmt)} lost of ${formatMicro(BigInt(limits.lossBrakeAmount) * 1_000_000n, fmt)} since ${formatDay(limits.lossBrakeFrom, env.now)}.`, // threshold-ok: micro per unit
+  ];
 }
 
 /**

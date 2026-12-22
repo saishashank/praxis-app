@@ -9,6 +9,7 @@ import { notFound } from "next/navigation";
 import { requireOwnerTools } from "@/lib/auth/ownerToolsGuard";
 import { authDb, mainDb } from "@/lib/db/client";
 import { getConfig } from "@/lib/config/store";
+import { readNightHealth } from "@/lib/picks/nightHealth";
 import type { NightHealthView } from "@/lib/picks/nightHealthTypes";
 import { loadPageGates, loadPickChecks, type PickChecksModel } from "@/lib/ownerTools/pickChecks";
 import { HIDDEN_TEXT, type PageGates } from "@/lib/ownerTools/pickCard";
@@ -126,8 +127,13 @@ export default async function RecommendationsPage(props?: {
   const owner = await ownerTools({ auth: authDb(), main: mainDb() }, user, process.env);
   if (owner === null) notFound(); // the guard passed a moment ago; a failed read looks like a missing route
   const cardOn = (await getConfig(mainDb(), "owner_pick_checks_card")) === 1;
-  // The night state view is wired here by the night-health reader; until then it is absent, which counts as not verified.
-  const health: NightHealthView | null = null;
+  // read only when a key needs it; a failed read is null, which counts as not verified
+  const healthOn = cardOn || (await getConfig(mainDb(), "picks_health_gate")) === 1;
+  const health: NightHealthView | null = healthOn
+    ? await readNightHealth(mainDb(), { market: env.market, now: env.now.toISOString() }).catch(
+        () => null,
+      )
+    : null;
   let model: RecommendationsModel | null = null;
   let cards: PickChecksModel | null = null;
   let gates: PageGates = { banners: [], hideParcels: false, hideOrders: false };

@@ -6,7 +6,9 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth/guard";
 import { ownerToolsVisibleTo } from "@/lib/auth/ownerToolsGuard";
 import { getConfig } from "@/lib/config/store";
-import { mainDb } from "@/lib/db/client";
+import { authDb, mainDb } from "@/lib/db/client";
+import { ownerTools } from "@/lib/preferences/ownerTools";
+import { loadLimitLines } from "@/lib/ownerTools/pickChecks";
 import { PROFIT_NOT_PROVEN, PROOF_CLASS_LABELS } from "@/lib/proof/evidence";
 import {
   COST_ALARM_TEXT,
@@ -70,6 +72,14 @@ export default async function ProofPage() {
   const owner = await ownerToolsVisibleTo(user).catch(() => false);
   const m = await loadProofStatus(mainDb(), env.market, { owner });
   const spread = m.fills?.spread;
+  // the Owner's own limits belong to the pick card, so they show only with its key
+  const cardOn = Number(await getConfig(mainDb(), "owner_pick_checks_card")) === 1; // money-float-ok: a flag
+  const prefs =
+    owner && cardOn
+      ? await ownerTools({ auth: authDb(), main: mainDb() }, user, process.env).catch(() => null)
+      : null;
+  const limitLines =
+    prefs === null ? [] : await loadLimitLines(env, prefs.owner_limits).catch(() => []);
 
   return (
     <main className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4 px-4 py-6">
@@ -170,6 +180,11 @@ export default async function ProofPage() {
           <p className="m-0" data-testid="harm-line">
             Harm alarm: {m.harm.line}
           </p>
+          {limitLines.map((l) => (
+            <p key={l} className="m-0" data-testid="limit-line">
+              {l}
+            </p>
+          ))}
         </div>
       </Card>
 

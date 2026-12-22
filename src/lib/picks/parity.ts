@@ -10,7 +10,7 @@ import { loadPickInputs } from "./inputs";
 import { HEALTH_JOB, PARITY_JOB, parityKey } from "./nightHealth";
 import { loadRegimeLabel } from "./regimeLoad";
 import { SHORTLIST_RULE, TAKE_PER_DAY } from "./shortlist";
-import { loadShortlistInputs } from "./shortlistLoad";
+import { evidenceCostProfile, loadShortlistInputs } from "./shortlistLoad";
 
 export type ParityResult =
   | { readonly state: "no_night" }
@@ -58,6 +58,7 @@ export async function runPicksParity(
       d,
       exclude: new Set(inputs.map((x) => x.code)),
       take: TAKE_PER_DAY + o.params.picks.reserveRanks,
+      costProfile: await evidenceCostProfile(db),
     });
     const byCode = new Map(shortlist.map((x) => [x.code, x]));
     const regime = await loadRegimeLabel(db, o.market, d).catch(() => null);

@@ -565,6 +565,7 @@ const M6_RANGED = [
   ["picks_regime_text_show", "int", 0, 0, 1, "flag", "O", LRN, "D-1913 (Owner 2026-12-22: build the ASX proven-angles design)", "1 = show the risk-off swing text (only after its history test passed); 0 = hidden"],
   ["picks_concentration_show", "int", 0, 0, 1, "flag", "O", LRN, "D-1913 (Owner 2026-12-22: build the ASX proven-angles design)", "1 = show the industry concentration of the night's picks (only after its history test passed); 0 = hidden"],
   ["picks_track_no_buy_below_stop", "int", 0, 0, 1, "flag", "O", LRN, "D-1913 (Owner 2026-12-22: build the ASX proven-angles design)", "1 = the pick tracker refuses a paper buy when the open is at or below the stop, as My portfolio does; 0 = as before"],
+  ["picks_evidence_cost_p6", "int", 0, 0, 1, "flag", "O", LRN, "D-1913 (Owner 2026-12-22: build the ASX proven-angles design; acceptance 15)", "1 = the shortlist's past-setup figures use the Owner's own broker fees; 0 = the older, dearer fee table"],
   ["pick_success_min_n", "int", 30, 10, 200, "picks", "O", LRN, "UXN-041; ch.15 l.213 (bounds 'as ch. 16' not given, 10-200 agent-chosen, D-111)", "Closed picks needed before model success is shown"],
   // D-950 "My portfolio": three practice portfolios, one per risk profile (Owner 2026-11-11; replaces
   // the D-913 Follow the picks keys picks_portfolio_seed_aud and picks_portfolio_slots)

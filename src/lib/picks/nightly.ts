@@ -13,7 +13,7 @@ import { loadPickInputs } from "./inputs";
 import { loadRegimeLabel } from "./regimeLoad";
 import { countBlocks, noPicksSentence, type BlockCounts } from "./noPicks";
 import { writePicks } from "./store";
-import { loadShortlistInputs, type LoadedBars } from "./shortlistLoad";
+import { evidenceCostProfile, loadShortlistInputs, type LoadedBars } from "./shortlistLoad";
 import { preopenTrialVerdict } from "@/lib/preopenShadow/trial";
 import { runToneShadow } from "@/lib/sentiment/toneNight";
 import { toneTrialVerdict } from "@/lib/sentiment/toneTrial";
@@ -22,6 +22,8 @@ import { loadNightIndexBars, type NightIndexBars } from "./nightIndex";
 import { runMetaLabelNight, type MetaLabelNight } from "./metaLabelNight";
 import { runOvernightGateNight, type OvernightNight } from "./overnightNight";
 import { runSlResShadow, type SlResNight } from "./slResNight";
+import { runHarmNight } from "./harmAlarm";
+import { runProofMonitors } from "./proofMonitors";
 import { runSl52hShadow, type Sl52hNight } from "./sl52hNight";
 import { loadNightPicks, loadPriorPicks, type NightPick } from "./nightPicks";
 import { runCrashGateNight, type CrashGateNight } from "./crashGateNight";
@@ -273,7 +275,7 @@ export async function runPicksNight(
       market: o.market,
       d: o.d,
       exclude: new Set(inputs.map((x) => x.code)),
-      costProfile: o.costProfile,
+      costProfile: o.costProfile ?? (await evidenceCostProfile(db)),
       take: TAKE_PER_DAY + reserve,
       share: (l) => {
         shared.loaded = l;
@@ -361,6 +363,26 @@ export async function runPicksNight(
     } catch (error) {
       shadowErrors.push(`sl52hShadow=${errorNote(error)}`);
       sl52hShadow = "failed";
+    }
+  }
+  // D-1921: the harm alarm and the forward monitors on the same bars; idle until the forward lock date
+  if (shared.loaded !== null) {
+    const forward = {
+      market: o.market,
+      d: o.d,
+      loaded: shared.loaded,
+      now: o.now,
+      calendar: o.calendar,
+    };
+    try {
+      await runHarmNight(db, forward);
+    } catch (error) {
+      shadowErrors.push(`harmAlarm=${errorNote(error)}`);
+    }
+    try {
+      await runProofMonitors(db, forward);
+    } catch (error) {
+      shadowErrors.push(`proofMonitors=${errorNote(error)}`);
     }
   }
   // D-1877 and D-1882: the SL.res shadow and the overnight gate, on the same bars and ONE small index read; a failure
