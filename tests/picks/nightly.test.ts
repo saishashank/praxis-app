@@ -8,6 +8,7 @@ import { writePicks } from "@/lib/picks/store";
 import { trackPicks, type TrackSummary } from "@/lib/picks/track";
 import { checkWaitingPicks } from "@/lib/picks/validity";
 import { PicksError } from "@/lib/picks/types";
+import { setConfig } from "@/lib/config/store";
 import { loadCtx, readPicksSection } from "@/lib/review/sections";
 import { cleanupTempDbs } from "../db/helpers";
 import {
@@ -329,6 +330,23 @@ describe("section 7a from stored rows", () => {
       `Model success: not measured yet — 0 of ${params.picks.pickSuccessMinN} picks closed`,
     );
     expect(s.honesty).toBe("Personal use only · Not financial advice · Model not proven yet");
+  });
+
+  it("D-1914: with the key on the line is the profit ledger's, not the luck check's", async () => {
+    await setConfig(db, { key: "proof_wording_ledger_only", value: 1, userId: null, now: NOW });
+    const ctx = await loadCtx(db, {
+      market: MARKET,
+      d: D,
+      env: "production",
+      appUrl: "https://praxis.example.test",
+      now: new Date(NOW),
+    });
+    const s = await readPicksSection(ctx, {
+      picks: params.picks,
+      confidence: params.cif.confidence,
+    });
+    expect(s.honesty).toBe("Personal use only · Not financial advice · Profit: not proven.");
+    await setConfig(db, { key: "proof_wording_ledger_only", value: 0, userId: null, now: NOW });
   });
 
   it("shows nothing for a date with no picks", async () => {

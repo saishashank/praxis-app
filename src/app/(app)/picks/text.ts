@@ -1,5 +1,6 @@
 // Plain-words helpers of the Picks pages (UXN-040..045, ARN-095). Pure: no database, no clock.
 // Every figure comes from a stored, published value; nothing here computes a price or a probability.
+import { PROFIT_NOT_PROVEN } from "@/lib/proof/evidence";
 import type { PickRowView, Scoreboard, TrackRow } from "@/lib/ui/loaders/picks";
 import { formatDay, formatPpm } from "@/lib/view/format";
 
@@ -11,9 +12,14 @@ export const SELECTION_LINE = "Picks are chosen by strength of evidence, then si
 export const PRICE_ONLY_LABEL = "Price only — dividends not included.";
 export const NOT_REAL_ORDERS = "Simulated tracking only. Nothing here places an order.";
 
-/** UXN-045: the last part is shown only until the live record beats the luck check. */
-export const honestyLine = (beatsLuck: boolean): string =>
-  beatsLuck ? HONESTY_BASE : `${HONESTY_BASE} · ${HONESTY_NOT_PROVEN}`;
+/**
+ * UXN-045: the last part is shown only until the live record beats the luck check. D-1914 (`ledgerWording`): the
+ * loader then passes `beatsLuck` as "the profit ledger holds a Proven entry", and the line is "Profit: not proven."
+ */
+export const honestyLine = (beatsLuck: boolean, ledgerWording = false): string =>
+  beatsLuck
+    ? HONESTY_BASE
+    : `${HONESTY_BASE} · ${ledgerWording ? PROFIT_NOT_PROVEN : HONESTY_NOT_PROVEN}`;
 
 export const profileLabel = (name: string): string =>
   name.length === 0 ? name : name.charAt(0).toUpperCase() + name.slice(1).replace(/_/g, " ");

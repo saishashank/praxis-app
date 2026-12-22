@@ -211,7 +211,7 @@ export default async function WhyThisPickPage({ params }: { params: Promise<{ id
       </ShowDetails>
 
       <p data-testid="honesty-line" className="m-0 text-xs text-text-muted">
-        {honestyLine(detail.beatsLuck)}
+        {honestyLine(detail.beatsLuck, detail.ledgerWording)}
       </p>
     </main>
   );

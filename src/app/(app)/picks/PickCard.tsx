@@ -55,6 +55,7 @@ export function PickCard({
   pick,
   masked,
   beatsLuck,
+  ledgerWording = false,
   chip = null,
   extra = null,
   profile = null,
@@ -64,6 +65,7 @@ export function PickCard({
   profile?: string | null;
   masked: boolean;
   beatsLuck: boolean;
+  ledgerWording?: boolean;
   chip?: AlertChipView | null;
   /** M21 D-1219: the Owner's tier label and links, passed in by the page only while the Owner tools are on. */
   extra?: ReactNode;
@@ -221,7 +223,7 @@ export function PickCard({
           {masked ? null : <SimulatedLabel />}
         </p>
         <p data-testid="honesty-line" className="m-0 mt-2 text-xs text-text-muted">
-          {honestyLine(beatsLuck)}
+          {honestyLine(beatsLuck, ledgerWording)}
         </p>
       </Rail>
     </article>

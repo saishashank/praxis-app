@@ -4,6 +4,7 @@
 import Link from "next/link";
 import type { PicksModel } from "@/lib/ui/loaders/picks";
 import { Term } from "@/components/ui/Overlays";
+import { PROFIT_NOT_PROVEN } from "@/lib/proof/evidence";
 import { honestyLine, PRICE_ONLY_LABEL, profileLabel, SELECTION_LINE } from "./text";
 
 export type StripModel = NonNullable<PicksModel["success"]>;
@@ -67,7 +68,9 @@ export function SuccessStrip({
         {success.insidePct !== null
           ? `${success.insidePct}% of closed results landed inside their published range. `
           : ""}
-        {success.beatsLuck ? null : (
+        {success.beatsLuck ? null : success.ledgerWording ? (
+          <span>{PROFIT_NOT_PROVEN}</span>
+        ) : (
           <Term
             meaning="Model: not proven yet. The live record has not beaten the luck check, a random company with the same stop, aim and time frame, in a significance test."
             official="UNVALIDATED"
@@ -76,7 +79,9 @@ export function SuccessStrip({
           </Term>
         )}
       </p>
-      <p className="m-0 mt-1 text-xs text-text-muted">{honestyLine(success.beatsLuck)}</p>
+      <p className="m-0 mt-1 text-xs text-text-muted">
+        {honestyLine(success.beatsLuck, success.ledgerWording)}
+      </p>
     </section>
   );
 }

@@ -33,6 +33,8 @@ import type { EnvName } from "@/lib/email/templates/core";
 import { melbourneDate } from "@/lib/email/keys";
 import type { PicksParams } from "@/lib/agents/params";
 import { readSection7a } from "@/lib/picks/section7a";
+import { ledgerWordingOn } from "@/lib/picks/proofWording";
+import { PROFIT_NOT_PROVEN } from "@/lib/proof/evidence";
 import { STRATEGIES, type StrategyKey } from "@/lib/picks/allocation";
 import { loadPortfolioSettings, MY_PROFILES } from "@/lib/picks/portfolioConfig";
 import { splitLine, strategyNames } from "@/lib/picks/portfolioWords";
@@ -1304,7 +1306,9 @@ export async function readPicksSection(
   c: Ctx,
   q: { picks: PicksParams; confidence: number },
 ): Promise<NewPicksFacts> {
+  const ledgerWording = await ledgerWordingOn(c.db);
   const f = await readSection7a(c.db, {
+    ledgerWording,
     market: c.market,
     d: c.d,
     appUrl: c.appUrl,
@@ -1316,7 +1320,7 @@ export async function readPicksSection(
     none: f.none,
     honesty: f.proven
       ? "Personal use only · Not financial advice"
-      : "Personal use only · Not financial advice · Model not proven yet",
+      : `Personal use only · Not financial advice · ${ledgerWording ? PROFIT_NOT_PROVEN : "Model not proven yet"}`,
     profiles: f.profiles.map((p) => ({
       profile: p.profile,
       successLine: p.successLine,

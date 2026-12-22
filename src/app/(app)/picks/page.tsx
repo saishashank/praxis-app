@@ -135,6 +135,7 @@ export default async function PicksPage({ searchParams }: { searchParams: Promis
           profile={model.profile}
           masked={model.masked}
           beatsLuck={model.success?.beatsLuck ?? false}
+          ledgerWording={model.success?.ledgerWording ?? false}
           chips={chips}
           realD={model.realD}
           extras={extras}

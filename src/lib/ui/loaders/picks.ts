@@ -4,6 +4,7 @@
 // dates and masked free text; the figures that carry no price (probabilities, counts) stay.
 import { getConfig } from "@/lib/config/store";
 import { chanceDisplay, chanceLine, type ChanceDisplay } from "@/lib/picks/chance";
+import { ledgerProves, ledgerWordingOn, type ProofScope } from "@/lib/picks/proofWording";
 import { CANDIDATE_RULE_PREFIX, isCandidateRule } from "@/lib/picks/candidates";
 import { familyStatusMap } from "@/lib/cortex/store/status";
 import { modelSuccess, successLine, type ModelSuccess } from "@/lib/picks/success";
@@ -231,14 +232,30 @@ export type PicksModel = {
   /** The real list date, for server-side joins only (alert chips); never rendered. */
   realD: string | null;
   staleText: string | null;
-  success: (ModelSuccess & { line: string; basisLabel?: string }) | null;
+  success: (ModelSuccess & { line: string; basisLabel?: string; ledgerWording?: boolean }) | null;
   picks: PickRowView[];
 };
 
-async function successFor(env: LoaderEnv, profile: string, d: string) {
+async function successFor(
+  env: LoaderEnv,
+  profile: string,
+  d: string,
+  scopes: readonly ProofScope[],
+) {
   const minN = Number(await getConfig(env.main, "pick_success_min_n"));
   const confidence = Number(await getConfig(env.main, "cif_confidence"));
-  const s = await modelSuccess(env.main, { market: env.market, profile, d, minN, confidence });
+  const measured = await modelSuccess(env.main, {
+    market: env.market,
+    profile,
+    d,
+    minN,
+    confidence,
+  });
+  // D-1914: with the key on, the wording flag is the ledger, never the nightly comparison
+  const ledgerWording = await ledgerWordingOn(env.main);
+  const s = ledgerWording
+    ? { ...measured, beatsLuck: ledgerProves(scopes), ledgerWording }
+    : measured;
   // ARN-123 (D-1785): the money basis the closed results were settled on ("Price only" for rows from
   // before M18, "Total return" for later ones, both named when the record holds both).
   const bases = await env.main.execute({
@@ -347,6 +364,7 @@ export async function loadPicks(env: LoaderEnv, q: PicksQuery): Promise<PicksMod
   const t = (s: string): string => (kit ? maskText(s, kit.aliases, kit.lookup) : s);
   const names = await soft(() => strategyNames(env.main), {});
   const statuses = await soft(() => familyStatusMap(env.main, market, d), null);
+  const ledgerOnly = await ledgerWordingOn(env.main);
   const nowOf = await loadPickNow(
     env.main,
     market,
@@ -383,6 +401,7 @@ export async function loadPicks(env: LoaderEnv, q: PicksQuery): Promise<PicksMod
       nEff: null,
       slopeUb: null,
       hideBelow: 1,
+      ...(ledgerOnly ? { ledgerFamily: String(x.family) } : {}),
     });
     return {
       id: publicPickId(`${d}.${q.profile}.${Number(x.rank)}`, masked),
@@ -454,7 +473,12 @@ export async function loadPicks(env: LoaderEnv, q: PicksQuery): Promise<PicksMod
     d: masked ? (isoWeek(d) ?? MISSING) : d,
     realD: d,
     staleText: stale.state === "stale" ? stale.text : null,
-    success: await successFor(env, q.profile, d),
+    success: await successFor(
+      env,
+      q.profile,
+      d,
+      rows.rows.map((x) => ({ family: String(x.family), ruleVersion: String(x.rule_version) })),
+    ),
     picks,
   };
 }
@@ -466,6 +490,8 @@ export type PickDetailModel = {
   profile: string;
   /** The live record beats the luck check (drops "Model not proven yet" from the honesty line). */
   beatsLuck: boolean;
+  /** D-1914: `beatsLuck` is then the profit ledger, and the line reads "Profit: not proven." without an entry. */
+  ledgerWording: boolean;
   pick: PickRowView;
   factors: Array<{
     factor: string;
@@ -537,6 +563,7 @@ export async function loadPickDetail(env: LoaderEnv, id: string): Promise<PickDe
     masked,
     profile: key.profile,
     beatsLuck: model.success?.beatsLuck ?? false,
+    ledgerWording: model.success?.ledgerWording ?? false,
     pick,
     factors,
     outcome:
@@ -730,7 +757,7 @@ export async function loadTrackRecord(env: LoaderEnv, q: { profile: string }): P
     masked,
     profile: q.profile,
     profiles,
-    success: rows.length === 0 ? null : await successFor(env, q.profile, todayD(env)),
+    success: rows.length === 0 ? null : await successFor(env, q.profile, todayD(env), []),
     rows,
     scoreboard: buildScoreboard(rows, TRACK_ROWS),
     vsMarket,

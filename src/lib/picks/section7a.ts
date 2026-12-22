@@ -3,6 +3,7 @@
 // LLM). Per profile: company, buy up to, stop-loss, aim, time frame, one Based-on line and a link,
 // plus the one-line model-success figure (UXN-041). The facts carry micro-AUD; the review section
 // reader turns them into whole cents like every other section.
+import { ledgerProves, type ProofScope } from "./proofWording";
 import type { Client } from "@libsql/client";
 import type { PicksParams } from "@/lib/agents/params";
 import { modelSuccess, successLine } from "./success";
@@ -43,15 +44,24 @@ export type Section7aFacts = {
 
 export async function readSection7a(
   db: Db,
-  q: { market: string; d: string; appUrl: string; picks: PicksParams; confidence: number },
+  q: {
+    market: string;
+    d: string;
+    appUrl: string;
+    picks: PicksParams;
+    confidence: number;
+    /** D-1914: `proven` then means the profit ledger covers every pick listed, never the luck check. */
+    ledgerWording?: boolean;
+  },
 ): Promise<Section7aFacts> {
+  const scopes: ProofScope[] = [];
   const profiles: Section7aProfile[] = [];
   let any = false;
   let proven = true;
   for (const profile of Object.keys(q.picks.profiles).sort()) {
     const r = await db.execute({
       sql: `SELECT rank, code, buy_max_micro, valid_until_d, stop_micro, aim_micro,
-                   time_frame_sessions, based_on_json
+                   time_frame_sessions, based_on_json, family, rule_version
             FROM pick WHERE market = ? AND d = ? AND profile = ? ORDER BY rank`,
       args: [q.market, q.d, profile],
     });
@@ -79,6 +89,8 @@ export async function readSection7a(
       };
     });
     if (picks.length > 0) any = true;
+    for (const x of r.rows)
+      scopes.push({ family: String(x.family), ruleVersion: String(x.rule_version) });
     const s = await modelSuccess(db, {
       market: q.market,
       profile,
@@ -89,5 +101,5 @@ export async function readSection7a(
     if (!s.beatsLuck) proven = false;
     profiles.push({ profile, picks, successLine: successLine(s) });
   }
-  return { d: q.d, profiles, none: !any, proven };
+  return { d: q.d, profiles, none: !any, proven: q.ledgerWording ? ledgerProves(scopes) : proven };
 }
