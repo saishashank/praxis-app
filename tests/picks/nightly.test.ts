@@ -332,6 +332,16 @@ describe("section 7a from stored rows", () => {
     expect(s.honesty).toBe("Personal use only · Not financial advice · Model not proven yet");
   });
 
+  it("D-1916: with the no-buy-below-stop key on, a second run of trackPicks changes no stored outcome", async () => {
+    await setConfig(db, { key: "picks_track_no_buy_below_stop", value: 1, userId: null, now: NOW });
+    const dump = async () =>
+      JSON.stringify(await rows("SELECT * FROM pick_outcome ORDER BY d, profile, rank, kind"));
+    const before = await dump();
+    await trackPicks(db, { market: MARKET, d: SESSIONS[79]!, advWindow: params.windows.adv });
+    expect(await dump()).toBe(before);
+    await setConfig(db, { key: "picks_track_no_buy_below_stop", value: 0, userId: null, now: NOW });
+  });
+
   it("D-1914: with the key on the line is the profit ledger's, not the luck check's", async () => {
     await setConfig(db, { key: "proof_wording_ledger_only", value: 1, userId: null, now: NOW });
     const ctx = await loadCtx(db, {
