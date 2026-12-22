@@ -182,7 +182,7 @@ describe("the committed ledger (D-1609)", () => {
     const db = await freshDb("main");
     const a = await syncLedger(db, { market: "AU", now: NOW });
     // every recorded look of the committed ledger (F1.v2-mom and the later offline looks) comes in once
-    const looks = ledger.entries.filter((e) => e.verdict !== undefined).length;
+    const looks = ledger.entries.filter((e) => e.verdict !== undefined && e.market === "AU").length;
     expect(a).toEqual({ imported: looks, present: 0, problems: 0 });
     expect(
       (await db.execute("SELECT verdict FROM holdout_look WHERE lineage = 'f1_v2_mom'")).rows[0]!

@@ -3,7 +3,6 @@
 // LLM). Per profile: company, buy up to, stop-loss, aim, time frame, one Based-on line and a link,
 // plus the one-line model-success figure (UXN-041). The facts carry micro-AUD; the review section
 // reader turns them into whole cents like every other section.
-import { ledgerProves, type ProofScope } from "./proofWording";
 import type { Client } from "@libsql/client";
 import type { PicksParams } from "@/lib/agents/params";
 import { modelSuccess, successLine } from "./success";
@@ -50,11 +49,14 @@ export async function readSection7a(
     appUrl: string;
     picks: PicksParams;
     confidence: number;
-    /** D-1914: `proven` then means the profit ledger covers every pick listed, never the luck check. */
-    ledgerWording?: boolean;
+    /**
+     * D-1914: when given, `proven` is its answer for the picks listed (the profit ledger), never the luck check. It is
+     * passed in so that nothing reachable from the trading code imports the proof files.
+     */
+    ledgerProves?: (picks: readonly { family: string; ruleVersion: string }[]) => boolean;
   },
 ): Promise<Section7aFacts> {
-  const scopes: ProofScope[] = [];
+  const scopes: { family: string; ruleVersion: string }[] = [];
   const profiles: Section7aProfile[] = [];
   let any = false;
   let proven = true;
@@ -101,5 +103,5 @@ export async function readSection7a(
     if (!s.beatsLuck) proven = false;
     profiles.push({ profile, picks, successLine: successLine(s) });
   }
-  return { d: q.d, profiles, none: !any, proven: q.ledgerWording ? ledgerProves(scopes) : proven };
+  return { d: q.d, profiles, none: !any, proven: q.ledgerProves ? q.ledgerProves(scopes) : proven };
 }

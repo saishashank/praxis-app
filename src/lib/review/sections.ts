@@ -33,7 +33,7 @@ import type { EnvName } from "@/lib/email/templates/core";
 import { melbourneDate } from "@/lib/email/keys";
 import type { PicksParams } from "@/lib/agents/params";
 import { readSection7a } from "@/lib/picks/section7a";
-import { ledgerWordingOn } from "@/lib/picks/proofWording";
+import { ledgerProves, ledgerWordingOn } from "@/lib/picks/proofWording";
 import { PROFIT_NOT_PROVEN } from "@/lib/proof/evidence";
 import { STRATEGIES, type StrategyKey } from "@/lib/picks/allocation";
 import { loadPortfolioSettings, MY_PROFILES } from "@/lib/picks/portfolioConfig";
@@ -1308,7 +1308,7 @@ export async function readPicksSection(
 ): Promise<NewPicksFacts> {
   const ledgerWording = await ledgerWordingOn(c.db);
   const f = await readSection7a(c.db, {
-    ledgerWording,
+    ...(ledgerWording ? { ledgerProves } : {}),
     market: c.market,
     d: c.d,
     appUrl: c.appUrl,
