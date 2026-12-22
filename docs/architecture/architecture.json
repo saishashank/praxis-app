@@ -111,6 +111,31 @@
       }
     },
     {
+      "id": "action:src/app/(app)/(owner-tools)/recommendations/actions.ts#saveLimitsAction",
+      "type": "action",
+      "name": "saveLimitsAction",
+      "purpose": "Server action saveLimitsAction: a form write with a role check and an audit event.",
+      "specIds": [
+        "ROL-102a"
+      ],
+      "owner": "app",
+      "schedule": null,
+      "inputs": [],
+      "outputs": [],
+      "configKeys": [],
+      "tables": [],
+      "failure": "Returns a typed error to the form; no partial write.",
+      "runbook": null,
+      "views": [
+        "platform",
+        "security"
+      ],
+      "source": "src/app/(app)/(owner-tools)/recommendations/actions.ts",
+      "attrs": {
+        "file": "src/app/(app)/(owner-tools)/recommendations/actions.ts"
+      }
+    },
+    {
       "id": "action:src/app/(app)/(owner-tools)/trades/actions.ts#addTradesAction",
       "type": "action",
       "name": "addTradesAction",
@@ -19909,6 +19934,17 @@
       "id": "service:app|contains|action:src/app/(app)/(owner-tools)/recommendations/actions.ts#saveCapitalAction",
       "from": "service:app",
       "to": "action:src/app/(app)/(owner-tools)/recommendations/actions.ts#saveCapitalAction",
+      "kind": "contains",
+      "contract": "Runs or holds this element.",
+      "views": [
+        "platform",
+        "security"
+      ]
+    },
+    {
+      "id": "service:app|contains|action:src/app/(app)/(owner-tools)/recommendations/actions.ts#saveLimitsAction",
+      "from": "service:app",
+      "to": "action:src/app/(app)/(owner-tools)/recommendations/actions.ts#saveLimitsAction",
       "kind": "contains",
       "contract": "Runs or holds this element.",
       "views": [

@@ -2,10 +2,16 @@
 // (Turbo, Balanced, Steady) sized for the Owner's own amount, with links to the Owner's own broker. Visible only to the
 // pinned Owner while the Owner tools are on; everyone else gets what a missing route gets. Decision support only: nothing
 // here places an order and no language model writes any of it. requireOwnerTools is the FIRST await (pageGuard test).
+// D-1917, D-1918: with `owner_pick_checks_card` on, the ideas show as pick cards with checks, facts and the Owner's own
+// limits; with every D-1913 key 0 the page is as before.
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireOwnerTools } from "@/lib/auth/ownerToolsGuard";
 import { authDb, mainDb } from "@/lib/db/client";
+import { getConfig } from "@/lib/config/store";
+import type { NightHealthView } from "@/lib/picks/nightHealthTypes";
+import { loadPageGates, loadPickChecks, type PickChecksModel } from "@/lib/ownerTools/pickChecks";
+import { HIDDEN_TEXT, type PageGates } from "@/lib/ownerTools/pickCard";
 import { ownerTools } from "@/lib/preferences/ownerTools";
 import { currencyFormatFor } from "@/lib/view/format";
 import {
@@ -23,9 +29,11 @@ import { Money } from "@/components/ui/Values";
 import { BrokerLinks } from "@/components/ownerTools/BrokerLinks";
 import { BrokerLinksForm } from "@/components/ownerTools/BrokerLinksForm";
 import { CapitalForm } from "@/components/ownerTools/CapitalForm";
+import { LimitsForm } from "@/components/ownerTools/LimitsForm";
 import { OwnerToolsNav } from "@/components/ownerTools/OwnerToolsNav";
+import { PickCheckCard } from "@/components/ownerTools/PickCheckCard";
 import { TierLabel } from "@/components/ownerTools/TierLabel";
-import { saveBrokerLinksAction, saveCapitalAction } from "./actions";
+import { saveBrokerLinksAction, saveCapitalAction, saveLimitsAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -49,20 +57,102 @@ function ParcelLine({ pick, currency }: { pick: RecPick; currency: string }) {
   );
 }
 
-export default async function RecommendationsPage() {
+function GateBanners({ banners }: { banners: PageGates["banners"] }) {
+  return (
+    <>
+      {banners.map((b) => (
+        <Banner key={b.text} tone={b.tone} title={b.title}>
+          {b.text}
+        </Banner>
+      ))}
+    </>
+  );
+}
+
+/** The pick cards (design 4.2). `passedOnly` is a view: it hides cards and never reorders them. */
+function CardGroups({ model, passedOnly }: { model: PickChecksModel; passedOnly: boolean }) {
+  return (
+    <>
+      {model.pageNotes.map((n) => (
+        <p key={n} className="m-0 text-sm">
+          {n}
+        </p>
+      ))}
+      {model.groups.map((g) => (
+        <section key={g.profile} aria-labelledby={`tier-${g.profile}`} data-tier={g.tier}>
+          <h2
+            id={`tier-${g.profile}`}
+            className="m-0 mb-2 flex items-center gap-2 text-lg font-semibold"
+          >
+            <TierLabel profile={g.profile} />
+          </h2>
+          <ul className="m-0 flex list-none flex-col gap-3 p-0">
+            {g.cards
+              .filter((c) => !passedOnly || c.allPassed)
+              .map((c) => (
+                <PickCheckCard key={c.code} card={c} />
+              ))}
+          </ul>
+          {g.basket ? (
+            <p data-testid="basket" className="m-0 mt-2 text-sm">
+              {g.basket}
+            </p>
+          ) : null}
+          {g.notes.map((n) => (
+            <p key={n} data-testid="concentration" className="m-0 mt-2 text-sm">
+              {n}
+            </p>
+          ))}
+        </section>
+      ))}
+      {model.heldBack.length > 0 ? (
+        <section data-testid="held-back" aria-label="Held back tonight">
+          {model.heldBack.map((h) => (
+            <p key={h} className="m-0 text-sm">
+              Held back tonight: {h}
+            </p>
+          ))}
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+export default async function RecommendationsPage(props?: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const user = await requireOwnerTools("/recommendations");
   const env = await envFor(user);
   const owner = await ownerTools({ auth: authDb(), main: mainDb() }, user, process.env);
   if (owner === null) notFound(); // the guard passed a moment ago; a failed read looks like a missing route
+  const cardOn = (await getConfig(mainDb(), "owner_pick_checks_card")) === 1;
+  // The night state view is wired here by the night-health reader; until then it is absent, which counts as not verified.
+  const health: NightHealthView | null = null;
   let model: RecommendationsModel | null = null;
+  let cards: PickChecksModel | null = null;
+  let gates: PageGates = { banners: [], hideParcels: false, hideOrders: false };
   try {
-    model = await loadRecommendations(env, {
-      capitalWhole: owner.real_capital,
-      links: owner.broker_links,
-    });
+    if (cardOn) {
+      cards = await loadPickChecks(env, {
+        capitalWhole: owner.real_capital,
+        links: owner.broker_links,
+        limits: owner.owner_limits,
+        health,
+      });
+      gates = { ...gates, banners: cards.banners };
+    } else {
+      model = await loadRecommendations(env, {
+        capitalWhole: owner.real_capital,
+        links: owner.broker_links,
+      });
+      gates = await loadPageGates(env, { d: model.d, health });
+    }
   } catch {
     model = null;
+    cards = null;
   }
+  const viewOn = cardOn && (await getConfig(mainDb(), "owner_checks_passed_view")) === 1;
+  const passedOnly = viewOn && (await props?.searchParams)?.view === "passed";
   const symbol = currencyFormatFor(env.currency).symbol;
 
   return (
@@ -87,7 +177,28 @@ export default async function RecommendationsPage() {
         ) : null}
       </section>
 
-      {model === null ? (
+      <GateBanners banners={gates.banners} />
+
+      {viewOn ? (
+        <p className="m-0 text-sm" data-testid="checks-view">
+          <Link
+            href={passedOnly ? "/recommendations" : "/recommendations?view=passed"}
+            className="text-accent underline"
+          >
+            {passedOnly ? "Show all ideas" : "Show only ideas with all checks passed"}
+          </Link>
+        </p>
+      ) : null}
+
+      {cards !== null ? (
+        cards.groups.length === 0 && cards.heldBack.length === 0 ? (
+          <p className="m-0 rounded-md border border-border p-3 text-sm">
+            No ideas have been published yet.
+          </p>
+        ) : (
+          <CardGroups model={cards} passedOnly={passedOnly} />
+        )
+      ) : model === null ? (
         <Banner tone="warning" title="Not available">
           Tonight&apos;s ideas could not be read. Try again later.
         </Banner>
@@ -121,23 +232,29 @@ export default async function RecommendationsPage() {
                     ) : null}
                     <span className="font-normal text-text-muted"> · {p.strategy}</span>
                   </p>
+                  {gates.hideOrders ? null : (
+                    <p className="m-0 mt-1">
+                      Buy up to <Money micro={p.limitMicro} currency={model.currency} />, stop-loss{" "}
+                      <Money micro={p.stopMicro} currency={model.currency} />
+                    </p>
+                  )}
                   <p className="m-0 mt-1">
-                    Buy up to <Money micro={p.limitMicro} currency={model.currency} />, stop-loss{" "}
-                    <Money micro={p.stopMicro} currency={model.currency} />
-                  </p>
-                  <p className="m-0 mt-1">
-                    <ParcelLine pick={p} currency={model.currency} />
+                    {gates.hideParcels ? (
+                      <span data-testid="hidden-parcel">{HIDDEN_TEXT}</span>
+                    ) : (
+                      <ParcelLine pick={p} currency={model.currency} />
+                    )}
                   </p>
                   <p data-testid="chance" className="m-0 mt-1 text-text-muted">
                     {p.chance}
                   </p>
                   <div className="mt-2">
-                    <BrokerLinks links={p.links} />
+                    <BrokerLinks links={gates.hideOrders ? [] : p.links} />
                   </div>
                 </li>
               ))}
             </ul>
-            {g.concentration ? (
+            {g.concentration && !gates.hideParcels ? (
               <p data-testid="concentration" className="m-0 mt-2 text-sm">
                 {g.concentration}
               </p>
@@ -145,6 +262,15 @@ export default async function RecommendationsPage() {
           </section>
         ))
       )}
+
+      {cardOn ? (
+        <section aria-labelledby="limits-h" className="flex flex-col gap-2">
+          <h2 id="limits-h" className="m-0 text-lg font-semibold">
+            Your limits
+          </h2>
+          <LimitsForm action={saveLimitsAction} current={owner.owner_limits} symbol={symbol} />
+        </section>
+      ) : null}
 
       <section aria-labelledby="links-h" className="flex flex-col gap-2">
         <h2 id="links-h" className="m-0 text-lg font-semibold">
