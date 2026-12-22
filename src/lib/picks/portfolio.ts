@@ -43,7 +43,7 @@ import {
 } from "./allocation";
 import { momentumScale, regimeAsOf, RISK_OFF_LABEL, type RegimeRow } from "./momentumScale";
 import type { OvernightLabel } from "./overnightGate";
-import { dailyVol60, volScaledBudget } from "./volSizing";
+import { adjustedCloses, dailyVol60, volScaledBudget } from "./volSizing";
 import {
   buyWords,
   exitWords,
@@ -605,12 +605,10 @@ export function simulatePortfolio(input: PortfolioInput, p: PortfolioParams): Po
       } else if (volScaled) {
         // D-1877: replay only. Scaled by the stock's own volatility (closes up to the day before), same D-1875 floor
         const list = input.bars.get(k.code)!;
+        // D-1916: closes on the adjusted basis of session d (D-1863), so a consolidation is no fake jump
         const scaled = volScaledBudget(
           budget,
-          dailyVol60(
-            list.map((b) => b.closeMicro),
-            at.i - 1,
-          ),
+          dailyVol60(adjustedCloses(list, input.actions?.get(k.code), d), at.i - 1),
         );
         const floor = divCeil(p.minParcelMicro, entry) * entry;
         budget = scaled >= floor ? scaled : min(floor, budget);

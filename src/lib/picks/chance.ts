@@ -3,6 +3,7 @@
 // and no number. `hideBelow` is the existing `cortex_slope_hide_ub` key (1.0, D-257/D-390). p, lo, hi are
 // fractions 0..1. Pure: no I/O. The text comes from the Cortex phrase table (similarLine).
 import { similarLine, type CardBlock } from "@/lib/cortex/phrases";
+import { hasProvenProfit, provenEntries, type ProvenEntry } from "@/lib/proof/evidence";
 
 export type ChanceStatus = "shadow" | "allowed" | "suspended" | "live-tested";
 
@@ -14,6 +15,8 @@ export type ChanceInput = {
   readonly nEff: number | null;
   readonly slopeUb: number | null;
   readonly hideBelow: number;
+  /** D-1914: set when only the profit ledger may show a chance of gain; then this family needs a Proven entry. */
+  readonly ledgerFamily?: string;
 };
 
 export type ChanceDisplay =
@@ -34,7 +37,12 @@ const MIN_SHOWN_N = 1; // threshold-ok: at least one setup behind a shown number
 
 const pctOf = (x: number | null): number | null => (x === null ? null : Math.round(x * PCT));
 
-export function chanceDisplay(x: ChanceInput): ChanceDisplay {
+export function chanceDisplay(
+  x: ChanceInput,
+  entries: readonly ProvenEntry[] = provenEntries(),
+): ChanceDisplay {
+  if (x.ledgerFamily !== undefined && !hasProvenProfit(x.ledgerFamily, entries))
+    return { kind: "no_history" };
   const allowed = x.status === "allowed" || x.status === "live-tested";
   if (!allowed) return { kind: "no_history" };
   if (x.p === null || x.nEff === null || x.nEff < MIN_SHOWN_N) return { kind: "no_history" };

@@ -36,6 +36,8 @@ import { homeProfile } from "@/lib/market/staticProfile.mjs";
 import { splitFromRow, type LineageSplitRecord, type TrialLedgerRow } from "@/lib/stats/splits";
 import { parseSessions, runPickScorecard } from "@/lib/scorecard/pickScorecardRun";
 import { loadCalendar } from "@/lib/arena/closeBooks";
+import { runPicksParity } from "@/lib/picks/parity";
+import { errorNote } from "@/lib/ops/errorNote";
 import {
   planWarmStart,
   warmStart,
@@ -63,6 +65,7 @@ import {
   basesFor,
   evidenceByAngle,
   historicVerdicts,
+  maskedAfterLock,
 } from "@/lib/cortex/learn/probeHistory";
 import { loadSnapshot } from "./snapshot";
 import { SnapshotWorld } from "./snapshotWorld";
@@ -140,6 +143,8 @@ export type CliDeps = {
   /** Write-once data-repo writer (D-065 pattern); absent: files are not stored (local checks). */
   readonly makeStore?: (repo: string, token: string) => { put: HistoryPut };
   readonly params?: AgentParams;
+  /** Tests only: the lock date of the masked measures (default MASKED_MEASURES_LOCK_D). */
+  readonly maskedLockD?: string | null;
   readonly nodeVersion?: string;
   /** Wait between reconnect attempts (tests pass a no-op). */
   readonly sleep?: (ms: number) => Promise<void>;
@@ -433,6 +438,9 @@ export async function replayMain(
   let stage = "setup";
   try {
     const params = deps.params ?? (await loadAgentParams(db).catch(() => defaultAgentParams()));
+    // D-1915: the daily 00:15 run also checks the last night's shortlist picks from a fresh read, before the long
+    // snapshot work; a failure here never stops the replay (the night then has no parity record and reads Failed)
+    if (m === "light") out(await parityLine(db, params, new Date(nowMs()).toISOString()));
     if (m === "learning" && (await learningDone(db, MARKET, learningWeek(date)))) {
       out("replay learning: already recorded");
       return 0;
@@ -750,11 +758,11 @@ async function probeHistoryMain(
   const dryRun = argv.includes("--dry-run");
   // D-1902 `--all`: every untested measure the replay can compute, not only the mover-cause ones
   const all = argv.includes("--all");
-  const ids = all ? allProbeAngleIds() : PROBE_ANGLE_IDS;
+  let ids: readonly string[] = all ? allProbeAngleIds() : PROBE_ANGLE_IDS;
   // D-1903 `--shadow-ids A,B`: measures that cannot be probed yet (needsData), scored and tested as
   // evidence only; each is one more try in the BH family; never promoted, never written
   const shadowText = flagOf(argv, "--shadow-ids");
-  const shadow = shadowText === null ? [] : shadowText.split(",").filter((x) => x !== "");
+  let shadow = shadowText === null ? [] : shadowText.split(",").filter((x) => x !== "");
   if (
     shadow.some((id) => {
       const a = angleById(id);
@@ -798,6 +806,19 @@ async function probeHistoryMain(
     if (plan.nights.length === 0) {
       out(`${tag}: failed (no nights)`);
       return 1;
+    }
+    // D-1913: measures kept for a forward test are not scored on sessions after their lock, and the log says why
+    const masked = maskedAfterLock(
+      [...ids, ...shadow],
+      plan.nights[plan.nights.length - 1]!,
+      deps.maskedLockD,
+    );
+    if (masked.length > 0) {
+      ids = ids.filter((id) => !masked.includes(id));
+      shadow = shadow.filter((id) => !masked.includes(id));
+      out(
+        `${tag}: refused ${masked.join(",")} (kept for a forward test: not scored on sessions after its lock date)`,
+      );
     }
     if (deps.prepareSnapshot === undefined) {
       out("replay: failed (no snapshot source)");
@@ -1253,6 +1274,19 @@ function hashUnit(s: string): number {
   let h = 2166136261; // threshold-ok: FNV-1a offset basis
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); // threshold-ok: FNV-1a prime
   return (h >>> 0) / 4294967296; // threshold-ok: 2^32, to a unit interval
+}
+
+/** D-1915: the second calculation of the last night's picks, as one log line. Never throws. */
+async function parityLine(db: Client, params: AgentParams, now: string): Promise<string> {
+  try {
+    const calendar = await loadCalendar(db, MARKET);
+    const r = await runPicksParity(db, { market: MARKET, params, calendar, now });
+    return r.state === "stored"
+      ? `picks-parity ${r.d}: checked=${r.checked} mismatched=${r.mismatched}`
+      : `picks-parity: ${r.state}`;
+  } catch (error) {
+    return `picks-parity: failed (${errorNote(error)})`;
+  }
 }
 
 async function ping(db: Client, sleep: (ms: number) => Promise<void>): Promise<void> {

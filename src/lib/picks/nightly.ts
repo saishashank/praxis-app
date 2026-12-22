@@ -32,6 +32,7 @@ import { runIndustryMomNight, type IndustryMomNight } from "./industryMomNight";
 import { runNetCostNight, type NetCostNight } from "./netCostTrial";
 import { runUniverseScoreNight, type UniverseScoreNight } from "@/lib/scores/universeScoreNight";
 import { loadCandidateInputs } from "./candidates";
+import { storeNightHealth, type NightFacts } from "./nightHealth";
 import { TAKE_PER_DAY } from "./shortlist";
 import type { PickInput } from "./types";
 import { trackPicks, type TrackSummary } from "./track";
@@ -145,6 +146,25 @@ async function loadPublished(
   return out;
 }
 
+async function storeHealth(
+  db: Client,
+  o: { market: string; d: string; now: string; calendar: readonly CalendarRow[] },
+  seen: Pick<NightFacts, "shortlistFailed" | "breaks">,
+  errors: string[],
+): Promise<void> {
+  try {
+    await storeNightHealth(db, {
+      market: o.market,
+      d: o.d,
+      now: o.now,
+      calendar: o.calendar,
+      ...seen,
+    });
+  } catch (error) {
+    errors.push(`nightHealth=${errorNote(error)}`);
+  }
+}
+
 export async function runPicksNight(
   db: Client,
   o: {
@@ -177,6 +197,8 @@ export async function runPicksNight(
     now: o.now,
   });
   if (!isTradingDay(o.d, o.calendar) || o.params.picks.picksPerProfile === 0) {
+    if (isTradingDay(o.d, o.calendar))
+      await storeHealth(db, o, { shortlistFailed: false, breaks: null }, shadowErrors);
     return {
       published: 0,
       candidates: 0,
@@ -186,6 +208,7 @@ export async function runPicksNight(
       noPicksLine: null,
       tracking,
       checks,
+      ...(shadowErrors.length > 0 ? { shadowErrors } : {}),
     };
   }
   const { inputs, universe } = await loadPickInputs(db, {
@@ -220,6 +243,7 @@ export async function runPicksNight(
       skipped,
     );
     const published = await writePicks(db, picks);
+    await storeHealth(db, o, { shortlistFailed: false, breaks: null }, shadowErrors);
     return {
       published,
       candidates: inputs.length,
@@ -230,6 +254,7 @@ export async function runPicksNight(
       tracking,
       checks,
       regime,
+      ...(shadowErrors.length > 0 ? { shadowErrors } : {}),
       appended: {
         kept: [...existing.values()].reduce((n, l) => n + l.length, 0),
         added: published,
@@ -524,6 +549,19 @@ export async function runPicksNight(
     toneShadow = "failed";
   }
   const blocked = countBlocks([...inputs, ...shortlist]);
+  // D-1915: the night's health proof, last; a failure to store it leaves the night without a record, which reads Failed
+  await storeHealth(
+    db,
+    o,
+    {
+      shortlistFailed: shortlistCount === -1,
+      breaks:
+        shared.loaded === null
+          ? null
+          : { codes: shared.loaded.codes.length, left: shared.loaded.left.size },
+    },
+    shadowErrors,
+  );
   const noPicksLine =
     published > 0
       ? null

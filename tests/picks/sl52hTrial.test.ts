@@ -22,7 +22,7 @@ import {
   type StoredSl52h,
 } from "@/lib/picks/sl52hTrial";
 import { barKey, type TrialBar } from "@/lib/picks/unprovenTrial";
-import { recordSuccessOnce } from "@/lib/runs/runRecord";
+import { pruneRuns, recordSuccessOnce } from "@/lib/runs/runRecord";
 import { cleanupTempDbs } from "../db/helpers";
 import { MARKET, NOW, sessionList, world, type Sql } from "./harness";
 
@@ -238,6 +238,12 @@ describe("sl52hTrialVerdict store (D-1908)", () => {
         );
       }
     }
+    // D-1916: a prune long after the 180-day run retention keeps every stored night, so K and H do not change
+    const later = new Date(Date.parse(NOW) + 400 * 86_400_000).toISOString();
+    await pruneRuns(db, later, 180);
+    expect(await rows("SELECT 1 FROM run_record WHERE job = ?", [SL_52H_SHADOW_JOB])).toHaveLength(
+      nights.length,
+    );
     const decided = await sl52hTrialVerdict(db, q);
     expect(decided).toMatchObject({ state: "decided", verdict: "PASS", blocks: 13 });
     expect(await readSl52hVerdict(db, MARKET)).toEqual(decided);
@@ -245,6 +251,7 @@ describe("sl52hTrialVerdict store (D-1908)", () => {
     expect(stored).toHaveLength(1);
     expect(stored[0]).toMatchObject({ concurrency_key: sl52hTrialKey(MARKET), status: "success" });
     expect(JSON.parse(String(stored[0]!.details_json)).report.blocks).toBe(20); // all 20 nights were stored before the first look;
+    await pruneRuns(db, later, 180);
     // a re-run reads the stored verdict and writes nothing
     const again = await sl52hTrialVerdict(db, { ...q, now: "2031-01-01T00:00:00.000Z" });
     expect(again).toEqual(decided);

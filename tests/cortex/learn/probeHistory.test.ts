@@ -8,8 +8,11 @@ import { angleById } from "@/lib/cortex/angles/registry";
 import type { AngleStatus } from "@/lib/cortex/angles/types";
 import type { EvidenceNight } from "@/lib/cortex/learn/base";
 import {
+  MASKED_MEASURES_LOCK_D,
+  MASKED_MEASURE_IDS,
   PROBE_ANGLE_IDS,
   allProbeAngleIds,
+  maskedAfterLock,
   evidenceByAngle,
   historicCorrections,
   historicVerdicts,
@@ -281,5 +284,20 @@ describe("withReadRetry (D-1902)", () => {
     expect(reads).toBe(3);
     await expect(r.execute("INSERT INTO x VALUES (1)")).rejects.toThrow();
     expect(writes).toBe(1);
+  });
+});
+
+describe("D-1913: the measures kept for a forward test", () => {
+  it("are not locked yet, so nothing is refused", () => {
+    expect(MASKED_MEASURES_LOCK_D).toBeNull();
+    expect(maskedAfterLock(MASKED_MEASURE_IDS, "2030-01-01")).toEqual([]);
+  });
+
+  it("are refused only on a window that ends after the lock", () => {
+    const ids = ["A-D1-02", "A-D2-07", "A-D3-01"];
+    expect(maskedAfterLock(ids, "2027-01-04", "2027-01-04")).toEqual([]);
+    expect(maskedAfterLock(ids, "2027-01-05", "2027-01-04")).toEqual(["A-D1-02", "A-D3-01"]);
+    expect(new Set(MASKED_MEASURE_IDS).size).toBe(MASKED_MEASURE_IDS.length);
+    for (const id of MASKED_MEASURE_IDS) expect(angleById(id), id).toBeDefined();
   });
 });
