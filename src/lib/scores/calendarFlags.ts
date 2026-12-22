@@ -84,3 +84,32 @@ export function buildHistory(o: {
   };
   return { div: norm(o.div), results: norm(o.results) };
 }
+
+// D-1923: the aligned dividend-month flag of the E1 history test (shadow only, offline; nothing live reads it). The D-1878
+// flag above (350 to 395 days) puts the expected ex-date before the window in about two thirds of its cases, so E1 asks
+// for an ex-date 335 to 365 calendar days before the window start: its anniversary then falls inside the window. The
+// change rests on calendar arithmetic alone and was made before any value existed.
+export const ALIGNED_FROM = 365 - 30; // threshold-ok: D-1923 the anniversary is at most 30 days after the window start
+export const ALIGNED_TO = 365; // threshold-ok: D-1923 the anniversary is not before the window start
+
+/** True when an ex-date known at t lies `lo` to `hi` calendar days before the window start. Dates ascending. */
+export function exDateInLag(
+  dates: readonly string[] | undefined,
+  t: string,
+  start: string,
+  lo: number,
+  hi: number,
+): boolean {
+  return anyInLag(dates, t, start, lo, hi);
+}
+
+/** 1 when `code` has an ex-date 335 to 365 days before the start of the window that follows t. */
+export function alignedDivMonth(
+  history: CalendarHistory,
+  code: string,
+  t: string,
+  calendar: readonly CalendarRow[],
+): 0 | 1 {
+  const start = windowStart(t, calendar);
+  return anyInLag(history.div.get(code), t, start, ALIGNED_FROM, ALIGNED_TO) ? 1 : 0;
+}
