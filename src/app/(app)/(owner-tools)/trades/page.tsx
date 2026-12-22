@@ -5,6 +5,8 @@
 import { notFound } from "next/navigation";
 import { requireOwnerTools } from "@/lib/auth/ownerToolsGuard";
 import { authDb, mainDb } from "@/lib/db/client";
+import { getConfig } from "@/lib/config/store";
+import { loadCostReport, type CostReport } from "@/lib/ownerTools/tradeLog/costReport";
 import { pctFromPpm, type Paper, type TradeRowView } from "@/lib/ownerTools/tradeLog/match";
 import { loadTradeLog, type TradeLogModel } from "@/lib/ownerTools/tradeLog/store";
 import { ownerTools } from "@/lib/preferences/ownerTools";
@@ -12,6 +14,7 @@ import { formatDay } from "@/lib/view/format";
 import { envFor } from "@/lib/ui/loaders/shell";
 import { Banner } from "@/components/ui/States";
 import { Money } from "@/components/ui/Values";
+import { CostReportSection } from "@/components/ownerTools/CostReport";
 import { OwnerToolsNav } from "@/components/ownerTools/OwnerToolsNav";
 import { RemoveTradeForm } from "@/components/ownerTools/RemoveTradeForm";
 import { TradesForm } from "@/components/ownerTools/TradesForm";
@@ -47,6 +50,16 @@ export default async function TradesPage() {
     model = await loadTradeLog(mainDb(), env.market);
   } catch {
     model = null;
+  }
+  // D-1920: the cost section, only while the Owner's key is on
+  const costOn = Number(await getConfig(mainDb(), "owner_cost_report")) === 1; // money-float-ok: a flag
+  let cost: CostReport | null = null;
+  if (costOn) {
+    try {
+      cost = await loadCostReport(mainDb(), env.market);
+    } catch {
+      cost = null;
+    }
   }
   const byId = new Map<number, TradeRowView>((model?.view.rows ?? []).map((r) => [r.trade.id, r]));
 
@@ -236,6 +249,8 @@ export default async function TradesPage() {
           </section>
         </>
       )}
+
+      {costOn ? <CostReportSection model={cost} /> : null}
 
       <section aria-labelledby="add-h" className="flex flex-col gap-2">
         <h2 id="add-h" className="m-0 text-lg font-semibold">
