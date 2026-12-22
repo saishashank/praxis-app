@@ -39,7 +39,8 @@ const CLOSED_AHEAD = 400; // threshold-ok: a bound on the holiday rows read for 
 const LOG_MAX = 500; // threshold-ok: an app_log line is cut at 500 characters
 
 /**
- * Reads the panel of every key for the sessions of a look (built only after the floor is met); not wired until a source exists.
+ * Reads the panel of every key for the sessions of a look (built only after the floor is met). The night step wires the
+ * values of D-1924 (`annValues/panel.ts`); a reader may name the sessions it had to compute again.
  * CXA-004a: `psOnly` names the sessions of coverage_kind ps_only (development only); in those a loader reads price-sensitive
  * announcements only. Absent or empty: every session is read as before.
  */
@@ -49,7 +50,7 @@ export type PanelLoader = (
   sessions: readonly string[],
   keys: readonly string[],
   psOnly?: ReadonlySet<string>,
-) => Promise<PanelReader>;
+) => Promise<PanelReader & { readonly recomputed?: ReadonlySet<string> }>;
 
 /** Labelled and total announcements of the holdout sessions (counts only). */
 export type LabelCoverage = (
@@ -300,6 +301,12 @@ export async function runAnnCalibration(
       const keys = [...ANNOUNCEMENT_ANGLES, ...ANN_LABEL_KEYS];
       const panel = await deps.panel(db, o.market, all, keys, psOnly);
       const fam = annFamilyLook(all, ANNOUNCEMENT_ANGLES, panel, { psOnly });
+      // CXA-004b: holdout sessions whose values were not the ones stored on the night are reported beside the verdict
+      const again = all
+        .slice(developmentCount(all.length))
+        .filter((d) => panel.recomputed?.has(d) === true).length;
+      const beside: Record<string, number> =
+        panel.recomputed === undefined ? {} : { holdRecomputed: again };
       let taken = 0;
       for (const a of ANNOUNCEMENT_ANGLES) {
         const lineage = annAngleLineage(a);
@@ -314,7 +321,7 @@ export async function runAnnCalibration(
             computeOf(
               fam,
               fam.status === "looked" ? fam.results.find((x) => x.key === a) : undefined,
-              keyStats,
+              (k, f) => ({ ...keyStats(k, f), ...beside }),
             ),
         });
         if (r.status === "looked") {
@@ -333,7 +340,10 @@ export async function runAnnCalibration(
             sha: shas.get(ANN_LABELS_LINEAGE)!,
             caller: "annCalibration",
             now: o.now,
-            compute: () => labelsComputed(lf),
+            compute: () => {
+              const c = labelsComputed(lf);
+              return "stats" in c ? { ...c, stats: { ...c.stats, ...beside } } : c;
+            },
           });
           if (r.status === "looked") taken += 1;
         }
@@ -370,10 +380,14 @@ export async function runAnnCalibration(
   };
 }
 
+/** D-1924: the panel source of the night step, loaded only at the look (it reads the Cortex stage, which calls this step). */
+const storedPanel: PanelLoader = async (...args) =>
+  (await import("../annValues/panel")).annPanelLoader(...args);
+
 export const annCalibrationStep: ResearchStep = {
   name: "annCalibration",
   plain: "checking announcement categories against outcomes",
   async run(db, o) {
-    await runAnnCalibration(db, o);
+    await runAnnCalibration(db, o, { panel: storedPanel });
   },
 };

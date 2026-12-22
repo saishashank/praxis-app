@@ -287,6 +287,14 @@ describe("shadow-only nights (D-280): the Cortex writes its tables and no order"
     );
   });
 
+  it("stores the announcement values of a live night once, and none with the stage off (D-1924)", async () => {
+    const lists = "SELECT d, COUNT(*) AS n FROM ann_value_daily WHERE code = '*' GROUP BY d";
+    const stored = await rows(on, lists);
+    expect(stored.length).toBeGreaterThan(0);
+    expect(stored.every((r) => Number(r.n) === 1)).toBe(true);
+    expect(await rows(off, "SELECT 1 FROM ann_value_daily")).toHaveLength(0);
+  });
+
   it("leaves every v1 row byte-identical with the stage on or off", async () => {
     for (const sql of V1_TABLES) {
       const a = await dump(on, sql);
