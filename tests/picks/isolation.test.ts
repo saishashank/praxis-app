@@ -71,6 +71,8 @@ const inTrading = (f: string): boolean => TRADING_DIRS.some((d) => rel(f).starts
  * It ranks, sizes and writes nothing; it has no database access.
  */
 const RESEARCH_KIT = "scripts/research/risk/appKit.ts";
+// D-1923: the E1 look takes the app's per-code model cost (picks/netCost) the same way; it writes nothing either.
+const E1_KIT = "scripts/research/e1/appKit.ts";
 
 describe("picks are never read by ranking or sizing", () => {
   it("is imported only by the review sections and by pages", () => {
@@ -111,7 +113,8 @@ describe("picks are never read by ranking or sizing", () => {
       // D-1872: the announcement-tone shadow trial reads the same session helper and bar types and writes only run_record rows.
       f.startsWith("src/lib/sentiment/") ||
       f.startsWith("src/app/") ||
-      f === RESEARCH_KIT;
+      f === RESEARCH_KIT ||
+      f === E1_KIT;
     expect(importers.filter((f) => !allowed(f))).toEqual([]);
     // and the review import exists, so this guard is not vacuous
     expect(importers).toContain("src/lib/review/sections.ts");
@@ -119,7 +122,7 @@ describe("picks are never read by ranking or sizing", () => {
 
   it("is imported by no ranking, sizing, arena, replay, learning, statistics, config or worker module", () => {
     const bad = importersOfPicks()
-      .filter((f) => f !== RESEARCH_KIT)
+      .filter((f) => f !== RESEARCH_KIT && f !== E1_KIT)
       .filter((f) => inTrading(path.join(ROOT, f)));
     expect(bad).toEqual([]);
     expect(allCode.filter(inTrading).length).toBeGreaterThan(50); // the scan really looked
