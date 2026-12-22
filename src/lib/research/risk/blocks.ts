@@ -270,19 +270,17 @@ function rowOf(
   };
 }
 
-function survivorsAt(
+/** The SL.v1 survivors of night t from bars up to t only (no outcome is read). */
+export function selectSurvivors(
   world: World,
   kit: AppKit,
   t: number,
   universe: readonly { stock: Stock; tier: "U1" | "U2" }[],
-  rows: ReadonlyMap<string, { row: Row; i: number; last: number }>,
-): Survivor[] {
+): { code: string; stopMicro: bigint }[] {
   const codes: KitCode[] = [];
-  const byCode = new Map<string, Stock>();
   for (const { stock: s, tier } of universe) {
     const i = s.pos[t]!;
     if (breakBetween(s, Math.max(0, i - SURVIVOR_BREAK_BARS), i)) continue;
-    byCode.set(s.code, s);
     const bars = [];
     for (let b = Math.max(0, i - SURVIVOR_BARS + 1); b <= i; b++)
       bars.push({
@@ -295,7 +293,18 @@ function survivorsAt(
       });
     codes.push({ code: s.code, tier, bars });
   }
-  return kit.survivors(codes, world.dates[t]!).map((x, rank): Survivor => {
+  return [...kit.survivors(codes, world.dates[t]!)];
+}
+
+function survivorsAt(
+  world: World,
+  kit: AppKit,
+  t: number,
+  universe: readonly { stock: Stock; tier: "U1" | "U2" }[],
+  rows: ReadonlyMap<string, { row: Row; i: number; last: number }>,
+): Survivor[] {
+  const byCode = new Map(universe.map(({ stock }) => [stock.code, stock]));
+  return selectSurvivors(world, kit, t, universe).map((x, rank): Survivor => {
     const s = byCode.get(x.code)!;
     const hit = rows.get(x.code);
     const base = {

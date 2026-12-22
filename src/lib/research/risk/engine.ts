@@ -101,8 +101,13 @@ type Draft = {
   bounds?: (alpha: number) => { lower: number | null; upper: number | null };
 };
 
-export function decide(drafts: readonly Draft[], alpha: number): TestResult[] {
-  const inconclusive = drafts.map((d) => d.summary.blocks < d.minBlocks);
+/** `voided`: tests whose placebo failed; they read INCONCLUSIVE with p = 1 and still count in m. */
+export function decide(
+  drafts: readonly Draft[],
+  alpha: number,
+  voided: readonly string[] = [],
+): TestResult[] {
+  const inconclusive = drafts.map((d) => d.summary.blocks < d.minBlocks || voided.includes(d.id));
   const ps = drafts.map((d, i) => (inconclusive[i] ? 1 : d.p));
   const { adjusted, level } = holm(ps, alpha);
   const bh = benjaminiHochberg(ps);
@@ -310,7 +315,7 @@ function lfitDraft(secs: readonly Section[], minBlocks: number): Draft {
 export function runTierA(
   secs: readonly Section[],
   c: Constants,
-  o: { minBlocks?: number } = {},
+  o: { minBlocks?: number; voided?: readonly string[] } = {},
 ): TestResult[] {
   const min = o.minBlocks ?? MIN_BLOCKS;
   return decide(
@@ -321,6 +326,7 @@ export function runTierA(
       lfitDraft(secs, min),
     ],
     TIER_A_ALPHA,
+    o.voided,
   );
 }
 
@@ -461,6 +467,7 @@ export type TierBInput = {
   /** The tests hashed into Stage 1, in order; m is their number. */
   readonly tests: readonly string[];
   readonly minBlocks?: number;
+  readonly voided?: readonly string[];
 };
 
 export function runTierB(i: TierBInput): TestResult[] {
@@ -483,6 +490,7 @@ export function runTierB(i: TierBInput): TestResult[] {
       return f();
     }),
     TIER_B_ALPHA,
+    i.voided,
   );
 }
 

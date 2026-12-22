@@ -222,7 +222,10 @@ describe("the whole sequence on made-up data", { timeout: 600_000 }, () => {
       textSha(readFileSync(path.join(root2, STAGE1_REL), "utf8")),
     );
     const sha = readFileSync(path.join(root2, shaRel(STAGE1_REL)), "utf8");
-    writeFileSync(path.join(out2, OUT_PLACEBO), JSON.stringify({ pass: true, stage1Sha: sha }));
+    writeFileSync(
+      path.join(out2, OUT_PLACEBO),
+      JSON.stringify({ pass: true, voided: [], stage1Sha: sha }),
+    );
     expect(
       await main(
         ["look", "--history", flat, "--root", root2, "--out", out2, "--i-am-the-one-look"],

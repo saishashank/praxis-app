@@ -68,7 +68,8 @@ export const CHOICES: readonly string[] = [
   "V-state: fifths by the A-D1-06 value (lookback 252); L-exit: A-D2-10 at ratio 0.5 for 5 sessions, ADV60 = median of the last 60 bars, next-20 median over sessions (a missing bar is zero).",
   "Placebo z = mean / inflated se of the placebo's block series; random placebos for S-move and L-fit are cut at their own thirds; a random L-exit flag keeps the night's flag count.",
   "S-move is INCONCLUSIVE when fewer than 40 W0 blocks have 20 names in every band (the rates cannot be estimated).",
-  "A statistic whose test has fewer than 40 usable blocks gets no placebo (marked skipped); every other statistic and kind must pass or the look is refused.",
+  "A statistic whose test has fewer than 40 usable blocks gets no placebo (marked skipped); a failed M1 row refuses the look.",
+  "Change from design 3.0, made before any value existed: a failed placebo row of a test other than M1 (on W0 or W1) does not stop the look; that test reads INCONCLUSIVE with p = 1, still counts in m and can never pass. Reason: on a sound engine one row in about 40 fails by chance, so with some 22 rows the strict reading would stop a sound look about four times in ten. Seeds are never redrawn.",
   "Era means of M1 are by block night; the W0 leg of M1 has no era rule and is read at alpha 0.0025.",
 ];
 
@@ -153,7 +154,11 @@ export type DevResult = {
   readonly data: DataDigest;
   readonly m1: E.M1Result;
   readonly fit: E.FitResult | null;
-  readonly placebo: { readonly pass: boolean; readonly rows: readonly unknown[] } | null;
+  readonly placebo: {
+    readonly pass: boolean;
+    readonly rows: readonly unknown[];
+    readonly voided: readonly string[];
+  } | null;
 };
 
 export function buildStage1(i: {
@@ -165,7 +170,7 @@ export function buildStage1(i: {
   const { dev, stage0 } = i;
   if (dev.m1.verdict !== "PASS" || dev.fit === null)
     throw new Error("refused: the W0 leg of M1 did not pass; fix the data pipeline first");
-  if (dev.placebo?.pass !== true) throw new Error("refused: the W0 placebos did not pass");
+  if (dev.placebo?.pass !== true) throw new Error("refused: the W0 placebo of M1 did not pass");
   const unknown = i.cut.filter((t) => !stage0.tierB.includes(t));
   if (unknown.length > 0) throw new Error(`refused: cannot cut ${unknown.join(", ")}`);
   const tierB = stage0.tierB.filter((t) => !i.cut.includes(t));
@@ -179,6 +184,8 @@ export function buildStage1(i: {
     tierB,
     familySizes: { tierA: E.TIER_A.length, tierB: tierB.length },
     constants: dev.fit.constants,
+    /** Tests whose W0 placebo failed: INCONCLUSIVE whatever W1 shows. */
+    voided: dev.placebo.voided.filter((t) => !i.cut.includes(t)),
     w0: {
       m1: dev.m1,
       blockSd: dev.fit.blockSd,
