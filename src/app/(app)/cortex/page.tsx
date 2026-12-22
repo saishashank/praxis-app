@@ -84,6 +84,11 @@ const passportCols: Column<PassportView>[] = [
   { key: "status", header: "Status", cell: (r) => r.status },
   { key: "h", header: "Looks ahead (sessions)", align: "right", cell: (r) => r.horizonSessions },
 ];
+const testedForCol: Column<PassportView> = {
+  key: "testedFor",
+  header: "Tested for",
+  cell: (r) => <span className="break-words">{r.testedFor}</span>,
+};
 const reasonCols: Column<AbstainReason>[] = [
   { key: "label", header: "Reason", cell: (r) => <span className="break-words">{r.label}</span> },
   { key: "n", header: "Strategy-nights", align: "right", cell: (r) => formatCount(r.count) },
@@ -191,10 +196,19 @@ export default async function CortexPage() {
               "."
             )}
           </p>
+          {v.passports.evidenceLine !== undefined ? (
+            <p className="m-0" data-evidence-line="">
+              {v.passports.evidenceLine}
+            </p>
+          ) : null}
           {v.passports.rows.length > 0 ? (
             <DataTable
               caption="Angles and their status"
-              columns={passportCols}
+              columns={
+                v.passports.evidenceLine === undefined
+                  ? passportCols
+                  : [...passportCols, testedForCol]
+              }
               rows={v.passports.rows}
               rowKey={(r) => r.angle}
             />

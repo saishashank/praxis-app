@@ -170,3 +170,44 @@ export function parseReason(text: unknown): string | null {
   if (t.length < 1 || t.length > REASON_MAX || /[\u0000-\u001f\u007f]/.test(t)) return null;
   return t;
 }
+
+/** D-1920: the tags the Owner types into the note to say how an order was placed (no new column). */
+export type NoteTags = {
+  /** A limit entered before the open. */
+  readonly open: boolean;
+  readonly mkt: boolean;
+  readonly lim: boolean;
+  /** The bid and ask seen at the moment of the order; both or neither. */
+  readonly bidMicro: bigint | null;
+  readonly askMicro: bigint | null;
+  /** The time of the order, "HH:MM". */
+  readonly time: string | null;
+};
+
+const tagRe = (name: string): RegExp => new RegExp("(?:^|\\s)#" + name + "(?![A-Za-z0-9_])", "i");
+const quoteRe = (name: string): RegExp =>
+  new RegExp("(?:^|\\s)" + name + "=(\\d{1,12}(?:\\.\\d{1,6})?)(?=$|[\\s,;])", "i");
+const TIME_RE = /(?:^|\s)t=([01]?\d|2[0-3]):([0-5]\d)(?=$|[\s,;])/i;
+
+/** The tags of a note. A quote counts only when bid and ask are both above 0 and the ask is not below the bid. */
+export function parseNoteTags(note: string | null): NoteTags {
+  const text = note ?? "";
+  const quote = (name: string): bigint | null => {
+    const m = quoteRe(name).exec(text);
+    if (m === null) return null;
+    const v = toMicro(m[1]!);
+    return v > 0n ? v : null;
+  };
+  const bid = quote("bid");
+  const ask = quote("ask");
+  const both = bid !== null && ask !== null && ask >= bid;
+  const t = TIME_RE.exec(text);
+  return {
+    open: tagRe("open").test(text),
+    mkt: tagRe("mkt").test(text),
+    lim: tagRe("lim").test(text),
+    bidMicro: both ? bid : null,
+    askMicro: both ? ask : null,
+    time: t === null ? null : t[1]!.padStart(2, "0") + ":" + t[2],
+  };
+}

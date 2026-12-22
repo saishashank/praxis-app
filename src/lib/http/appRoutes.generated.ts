@@ -77,6 +77,7 @@ export const KNOWN_ROUTE_PATTERNS: readonly string[] = [
   "/ops/go-live",
   "/picks",
   "/picks/[id]",
+  "/picks/proof",
   "/picks/track-record",
   "/portfolio",
   "/privacy",

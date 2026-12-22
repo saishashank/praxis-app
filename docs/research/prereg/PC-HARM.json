@@ -1,0 +1,35 @@
+{
+  "id": "PC-HARM",
+  "version": "PC-HARM.v1",
+  "decision": "D-1921",
+  "claim": "Harm alarm on the published SL.v1 shortlist picks. No pass side; no alpha spent.",
+  "rule": [
+    "Blocks do not overlap: block 1 uses the first stored night; entry is the open of the 1st session after it, exit the close of the 20th; the next block uses the first stored night on or after the previous exit; a block counts once its exit is on or before the as-of day.",
+    "x = mean net return of the published SL.v1 top 5 of the block's first night minus the mean net return of the SL.v1 survivors of that night (trend filters and top-fifth cut).",
+    "Both sides: bought only when the entry open is at or below the buy limit, else left out; a name without both bars is left out; x = 0 when a side is empty.",
+    "Both sides are net of each company's own modelled round-trip cost (tierRoundTripPpm, A$2,000 parcel, cost profile P6); a company without a snapshot row is priced as tier U3 at the ADV floor. Prices are on one share basis (confirmed share changes).",
+    "x is clipped to +/- 0.10 and y = x / 0.10. H is the betting e-process on -y with the predictable bet of the D-1908 trial (prior mean 0, variance 0.01), capped at 0.5.",
+    "HARM at H >= 20: stored once, latch harm-alarm set.",
+    "Placebo: the same process on 20 sha256-seeded random fives of the survivors; more than 1 of 20 reaching H >= 20 by the crossing block voids the alarm (stored as VOID, no latch).",
+    "A doubled-cost stress line is reported and decides nothing."
+  ],
+  "constants": {
+    "holdSessions": 20,
+    "clip": 0.1,
+    "lambdaMax": 0.5,
+    "priorVariance": 0.01,
+    "harmH": 20,
+    "placebos": 20,
+    "placeboMaxFired": 1,
+    "parcelAud": 2000,
+    "costProfile": "P6",
+    "costStress": 2
+  },
+  "lock": "PROOF_FORWARD_LOCK_D in src/lib/picks/harmAlarm.ts: the first night after deploy. Null until then; nothing is stored before it.",
+  "sources": [
+    "src/lib/picks/harmAlarm.ts",
+    "src/lib/picks/sl52hTrial.ts",
+    "src/lib/picks/netCost.ts",
+    "src/lib/picks/shortlist.ts"
+  ]
+}
