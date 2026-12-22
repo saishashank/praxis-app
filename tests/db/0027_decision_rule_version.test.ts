@@ -20,12 +20,12 @@ describe("0027_decision_rule_version", () => {
     );
     expect(cols).toContain("rule_version");
 
-    expect(await migrateDown(db, ms, 18)).toEqual({ rolledBack: 18, version: 26 }); // 0028 to 0044 sit on top;
+    expect(await migrateDown(db, ms, 19)).toEqual({ rolledBack: 19, version: 26 }); // 0028 to 0045 sit on top;
     const back = (await db.execute("PRAGMA table_info(cortex_decision)")).rows.map((r) =>
       String(r.name),
     );
     expect(back).not.toContain("rule_version");
-    expect(await migrateUp(db, ms)).toEqual({ applied: 18, version: 44 });
+    expect(await migrateUp(db, ms)).toEqual({ applied: 19, version: 45 });
     expect(await schemaOf(db)).toEqual(after);
   });
 });
