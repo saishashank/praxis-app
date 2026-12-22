@@ -36,6 +36,8 @@ import { homeProfile } from "@/lib/market/staticProfile.mjs";
 import { splitFromRow, type LineageSplitRecord, type TrialLedgerRow } from "@/lib/stats/splits";
 import { parseSessions, runPickScorecard } from "@/lib/scorecard/pickScorecardRun";
 import { loadCalendar } from "@/lib/arena/closeBooks";
+import { runPicksParity } from "@/lib/picks/parity";
+import { errorNote } from "@/lib/ops/errorNote";
 import {
   planWarmStart,
   warmStart,
@@ -433,6 +435,9 @@ export async function replayMain(
   let stage = "setup";
   try {
     const params = deps.params ?? (await loadAgentParams(db).catch(() => defaultAgentParams()));
+    // D-1915: the daily 00:15 run also checks the last night's shortlist picks from a fresh read, before the long
+    // snapshot work; a failure here never stops the replay (the night then has no parity record and reads Failed)
+    if (m === "light") out(await parityLine(db, params, new Date(nowMs()).toISOString()));
     if (m === "learning" && (await learningDone(db, MARKET, learningWeek(date)))) {
       out("replay learning: already recorded");
       return 0;
@@ -1253,6 +1258,19 @@ function hashUnit(s: string): number {
   let h = 2166136261; // threshold-ok: FNV-1a offset basis
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); // threshold-ok: FNV-1a prime
   return (h >>> 0) / 4294967296; // threshold-ok: 2^32, to a unit interval
+}
+
+/** D-1915: the second calculation of the last night's picks, as one log line. Never throws. */
+async function parityLine(db: Client, params: AgentParams, now: string): Promise<string> {
+  try {
+    const calendar = await loadCalendar(db, MARKET);
+    const r = await runPicksParity(db, { market: MARKET, params, calendar, now });
+    return r.state === "stored"
+      ? `picks-parity ${r.d}: checked=${r.checked} mismatched=${r.mismatched}`
+      : `picks-parity: ${r.state}`;
+  } catch (error) {
+    return `picks-parity: failed (${errorNote(error)})`;
+  }
 }
 
 async function ping(db: Client, sleep: (ms: number) => Promise<void>): Promise<void> {
