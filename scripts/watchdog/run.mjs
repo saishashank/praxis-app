@@ -89,7 +89,7 @@ export async function run(env, deps = {}) {
   async function withDb(db) {
     const ctx = { db, env, now, provider };
     let failed = !routeOk;
-    const problems = await lib.runChecks(db, d, slot);
+    const problems = await lib.runChecks(db, d, slot, now());
 
     // Step 3: the direct minimal review when the route did not deliver.
     let final = problems;
@@ -105,7 +105,7 @@ export async function run(env, deps = {}) {
         const r = await lib.sendFallbackReview(ctx, d, reason, problems);
         out(`watchdog ${slot} ${d}: minimal review ${r.status}`);
         // Re-run the checks so a review the fallback just sent is not reported missing.
-        final = await lib.runChecks(db, d, slot);
+        final = await lib.runChecks(db, d, slot, now());
       }
     }
 

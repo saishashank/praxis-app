@@ -418,3 +418,6 @@ export function replayLines(s: ReplaySummaryLike): {
     misses: missed.length === 0 ? null : `Gainers we missed, by reason: ${missed.join(", ")}.`,
   };
 }
+
+/** D-1915: what stands where the size was when the latest night is not verified. */
+export const NO_PARCEL = "not shown: the latest night is not verified";

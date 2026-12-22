@@ -15,6 +15,7 @@ import {
 } from "@/lib/ui/loaders/picks";
 import { Banner } from "@/components/ui/States";
 import { PickTable } from "./PickTable";
+import { NightHealthBanner } from "./NightHealthBanner";
 import { ProfileSwitch } from "./PickTabs";
 import { ViewSelect } from "./ViewSelect";
 import { pickViewHref, pickViewOf } from "./views";
@@ -77,16 +78,18 @@ export default async function PicksPage({ searchParams }: { searchParams: Promis
   const intraday = await loadIntraday(env);
   // M21 D-1214, D-1219: the Owner's tier label and broker links ride on the tile through its `extra` slot, computed only
   // when the one hidden-route predicate says the tools are visible to this user; the module is loaded then and only then.
-  const extras = (await ownerToolsVisibleTo(user))
-    ? await (
-        await import("@/lib/ownerTools/pickExtras")
-      ).pickExtras({
-        user,
-        market: env.market,
-        profile: model.profile,
-        picks: picks.map((p) => ({ id: p.id, code: p.stock })),
-      })
-    : null;
+  // D-1915: an unverified night shows no order line either
+  const extras =
+    model.night?.state !== "failed" && (await ownerToolsVisibleTo(user))
+      ? await (
+          await import("@/lib/ownerTools/pickExtras")
+        ).pickExtras({
+          user,
+          market: env.market,
+          profile: model.profile,
+          picks: picks.map((p) => ({ id: p.id, code: p.stock })),
+        })
+      : null;
 
   return (
     <main className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 px-4 py-6">
@@ -105,6 +108,8 @@ export default async function PicksPage({ searchParams }: { searchParams: Promis
         rule={rule}
         viewSelect={<ViewSelect current="today" profile={model.profile} />}
       />
+
+      {model.night ? <NightHealthBanner night={model.night} /> : null}
 
       {model.success ? <SuccessStrip success={model.success} profile={model.profile} /> : null}
 

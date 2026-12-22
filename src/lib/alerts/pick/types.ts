@@ -53,6 +53,8 @@ export type EvalCtx = {
   filled: boolean;
   muted: boolean;
   params: AlertParams;
+  /** D-1915 (key picks_health_gate): the latest night is Failed, so no price alert is raised. */
+  nightFailed?: boolean;
 };
 
 export type Transition =

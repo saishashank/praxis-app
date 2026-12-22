@@ -25,6 +25,7 @@ import {
   heldText,
   stateText,
   timeFrameText,
+  NO_PARCEL,
 } from "./text";
 import { ProfileLabel } from "./ProfileLabel";
 
@@ -189,7 +190,9 @@ export function PickCard({
           </li>
           <li>
             Suggested size:{" "}
-            {masked || !pick.size || !pick.riskAtStop ? (
+            {pick.noParcel ? (
+              NO_PARCEL
+            ) : masked || !pick.size || !pick.riskAtStop ? (
               <Masked />
             ) : (
               <>

@@ -4,6 +4,10 @@
 // dates and masked free text; the figures that carry no price (probabilities, counts) stay.
 import { getConfig } from "@/lib/config/store";
 import { chanceDisplay, chanceLine, type ChanceDisplay } from "@/lib/picks/chance";
+import { nightGate } from "@/lib/picks/nightGate";
+import type { NightHealthView } from "@/lib/picks/nightHealthTypes";
+
+export type { NightHealthView };
 import { ledgerProves, ledgerWordingOn, type ProofScope } from "@/lib/picks/proofWording";
 import { CANDIDATE_RULE_PREFIX, isCandidateRule } from "@/lib/picks/candidates";
 import { familyStatusMap } from "@/lib/cortex/store/status";
@@ -220,9 +224,13 @@ export type PickRowView = {
    */
   held: boolean;
   heldSince: string | null;
+  /** D-1915 (key picks_health_gate): the latest night is not verified, so no parcel is shown. */
+  noParcel?: boolean;
 };
 
 export type PicksModel = {
+  /** D-1915: the latest night's health, present only with picks_health_gate on. */
+  night?: NightHealthView;
   state: LoaderState;
   masked: boolean;
   profile: string;
@@ -333,7 +341,10 @@ export async function loadPicks(env: LoaderEnv, q: PicksQuery): Promise<PicksMod
     args: [market, q.profile, q.d ?? "9999-12-31"],
   });
   const d = latest.rows[0]?.d ? String(latest.rows[0].d) : null;
+  const night = await nightGate(env.main, { market, now: env.now.toISOString() });
+  const noParcel = night?.state === "failed";
   const base: PicksModel = {
+    ...(night ? { night } : {}),
     state: "empty",
     masked: env.mask.masked,
     profile: q.profile,
@@ -430,8 +441,9 @@ export async function loadPicks(env: LoaderEnv, q: PicksQuery): Promise<PicksMod
       entryBought: !masked && bought,
       lastCloseD: masked ? null : d,
       now: nowView(nowOf.get(code), bought ? x.o_entry : x.reference_micro, masked, env.currency),
-      size: masked ? null : money(String(x.size_micro), env.currency),
-      riskAtStop: masked ? null : money(String(x.risk_micro), env.currency),
+      size: masked || noParcel ? null : money(String(x.size_micro), env.currency),
+      riskAtStop: masked || noParcel ? null : money(String(x.risk_micro), env.currency),
+      ...(noParcel ? { noParcel } : {}),
       outcome:
         x.o_state === null
           ? null
