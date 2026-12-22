@@ -450,10 +450,14 @@ export async function harmSinceD(db: Db, market: string): Promise<string | null>
 export type HarmGate = { readonly hidden: boolean; readonly text: string | null };
 
 /** Whether new parcels are hidden: the key is on and the alarm latch is set. */
-export async function harmGate(db: Client, market: string): Promise<HarmGate> {
+export async function harmGate(
+  db: Client,
+  market: string,
+  day: (d: string) => string = (d) => d,
+): Promise<HarmGate> {
   if (Number(await getConfig(db, "picks_harm_alarm_gate")) !== 1)
     return { hidden: false, text: null }; // money-float-ok: a flag
   const latch = (await readLatches(db, market)).get("harm-alarm");
   if (latch === undefined) return { hidden: false, text: null };
-  return { hidden: true, text: harmBannerText((await harmSinceD(db, market)) ?? latch.setOn) };
+  return { hidden: true, text: harmBannerText(day((await harmSinceD(db, market)) ?? latch.setOn)) };
 }

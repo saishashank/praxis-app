@@ -190,7 +190,8 @@ export async function loadProofStatus(
       : lock === null || (await soft(() => harmSinceD(db, market), null)) === null
         ? "not started yet"
         : "watching, not fired";
-  const banner = (await soft(() => harmGate(db, market), { hidden: false, text: null })).text;
+  const banner = (await soft(() => harmGate(db, market, dateOf), { hidden: false, text: null }))
+    .text;
   const status = await soft(() => familyStatusMap(db, market, "9999-12-31"), null);
   const moved = status !== null && Object.values(status).some((s) => s !== "shadow");
   return {

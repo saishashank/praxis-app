@@ -13,6 +13,7 @@ import { addDays, nextTradingDay, previousTradingDay, sessionTimes } from "@/lib
 import { HOME_MARKET } from "@/lib/market/profileCore.mjs";
 import { loadProfile } from "@/lib/market/profile";
 import { TICK_TABLE } from "@/lib/money/tick";
+import { harmGate } from "@/lib/picks/harmAlarm";
 import type { NightHealthView } from "@/lib/picks/nightHealthTypes";
 import { SHORTLIST_RULE, TIME_LIMIT } from "@/lib/picks/shortlist";
 import type { EvidenceRow } from "@/lib/proof/evidence";
@@ -69,8 +70,12 @@ const CARD_KEYS = [
   "picks_regime_text_show",
   "picks_concentration_show",
   "picks_health_gate",
-  "picks_harm_alarm_gate",
+  "proof_status_page",
 ] as const;
+
+/** The harm alarm's text (its gate key on and the latch set), with the first night of its record as the date. */
+const harmTextOf = async (env: LoaderEnv): Promise<string | null> =>
+  (await harmGate(env.main, env.market, (d) => formatDay(d, env.now))).text;
 
 export type ChecksGroup = {
   profile: string;
@@ -157,14 +162,12 @@ export async function loadPageGates(
   a: { d: string | null; health: NightHealthView | null },
 ): Promise<PageGates> {
   const healthOn = await isOn(env.main, "picks_health_gate");
-  const harmOn = await isOn(env.main, "picks_harm_alarm_gate");
   return pageGates({
     d: a.d,
     now: env.now,
     health: a.health,
     healthOn,
-    harmOn,
-    latches: harmOn ? await readLatches(env.main, env.market) : new Map(),
+    harmText: await harmTextOf(env),
     owner: null,
     fmt: currencyFormatFor(env.currency),
   });
@@ -192,8 +195,7 @@ export async function loadPickChecks(env: LoaderEnv, a: PickChecksArgs): Promise
     now: env.now,
     health: a.health,
     healthOn: true, // G1 and G2 are part of the card
-    harmOn: on.picks_harm_alarm_gate,
-    latches,
+    harmText: await harmTextOf(env),
     owner,
     fmt,
   });
@@ -434,6 +436,8 @@ export async function loadPickChecks(env: LoaderEnv, a: PickChecksArgs): Promise
       tier,
       shareChange: changes.has(code),
       withdrawn: reason !== null,
+      haltKnown: snap !== undefined && snap.halted !== null,
+      statusPage: on.proof_status_page,
       advMicro: adv,
       parcel,
       feesMicro:

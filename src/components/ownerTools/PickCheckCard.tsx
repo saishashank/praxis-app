@@ -97,6 +97,14 @@ export function PickCheckCard({ card }: { card: PickCardView }) {
         <Link href="/picks/track-record" className="text-accent underline">
           {RECORD_LINK_TEXT}
         </Link>
+        {card.statusPage ? (
+          <>
+            {" · "}
+            <Link href="/picks/proof#careful" className="text-accent underline">
+              What a careful person takes from this
+            </Link>
+          </>
+        ) : null}
       </p>
       <BrokerLinks links={card.links} />
     </li>

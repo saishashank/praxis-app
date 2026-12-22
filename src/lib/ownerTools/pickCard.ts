@@ -7,7 +7,6 @@ import { untradeableReason } from "@/lib/arena/slippage";
 import type { TickBand } from "@/lib/money/tick";
 import { tickFor } from "@/lib/money/tick";
 import { PROFIT_NOT_PROVEN, PROOF_CLASS_LABELS } from "@/lib/proof/evidence";
-import type { LatchId, LatchRow } from "@/lib/proof/latch";
 import type { NightHealthView } from "@/lib/picks/nightHealthTypes";
 import type { OwnerLimits } from "@/lib/preferences/ownerLimits";
 import type { BrokerHref } from "./brokerLinks";
@@ -59,6 +58,8 @@ export type PickCardView = {
   /** Every check ticked, no flag and a parcel: what the "all checks passed" view shows. */
   allPassed: boolean;
   links: BrokerHref[];
+  /** The proof status page is on, so the card links to it. */
+  statusPage: boolean;
 };
 
 export type Banner = { tone: "danger" | "warning" | "info"; title: string; text: string };
@@ -69,9 +70,6 @@ export type PageGates = {
   /** The night is not verified: no order line either. */
   hideOrders: boolean;
 };
-
-export const harmBannerText = (since: string): string =>
-  `The harm alarm has fired. Since ${since} the published shortlist picks have done worse than a random draw from the same shares, by more than a pre-set rule allows. Luck alone would trip this rule at most 1 time in 20. New parcels are hidden. Your open positions are yours to manage; this is not advice to sell. You can turn parcels back on in Settings; that choice is recorded.`;
 
 export const brakeBannerText = (limit: string, since: string, at: string): string =>
   `You set a loss limit of ${limit} since ${since}. Your logged trades are at ${at}. New parcels are hidden until you change the limit or the date.`;
@@ -96,8 +94,8 @@ export function pageGates(a: {
   now: Date;
   health: NightHealthView | null;
   healthOn: boolean;
-  harmOn: boolean;
-  latches: ReadonlyMap<LatchId, LatchRow>;
+  /** The harm alarm's text when it has fired and its gate key is on, else null. */
+  harmText: string | null;
   owner: { limits: OwnerLimits; book: Book; lossMicro: bigint; unpriced: number } | null;
   fmt: CurrencyFormat;
 }): PageGates {
@@ -136,12 +134,11 @@ export function pageGates(a: {
       }
     }
   }
-  const harm = a.latches.get("harm-alarm");
-  if (a.harmOn && harm !== undefined) {
+  if (a.harmText !== null) {
     out.banners.push({
       tone: "danger",
       title: "Harm alarm",
-      text: harmBannerText(formatDay(harm.setOn, a.now)),
+      text: a.harmText,
     });
     out.hideParcels = true;
   }
@@ -200,6 +197,8 @@ export type CardInput = {
   /** G3: a split, consolidation or bonus issue between the night and the next open. */
   shareChange: boolean;
   withdrawn: boolean;
+  /** The night's universe list says whether the share was halted. */
+  haltKnown: boolean;
   /** The night's usual daily traded value, micro; null when the night's universe list has none. */
   advMicro: bigint | null;
   parcel: Parcel;
@@ -220,6 +219,7 @@ export type CardInput = {
   /** The paper book's fee sentence (home market only). */
   paperFeeNote: boolean;
   links: BrokerHref[];
+  statusPage: boolean;
 };
 
 const C = PROOF_CLASS_LABELS;
@@ -315,6 +315,8 @@ export function buildCard(c: CardInput): PickCardView {
     !anyLimit(c.limits) || buy === null ? "not_checked" : limitFlag ? "flag" : "ok";
   const made: Mark =
     c.publishedBeforeOpen === null ? "not_checked" : c.publishedBeforeOpen ? "ok" : "flag";
+  // a pick with a data fault never reaches a card; on an unverified night the tick itself is not earned
+  const nightOk = c.health !== null && c.health.state !== "failed";
   const checks: CheckRow[] = [
     {
       mark: made,
@@ -323,16 +325,22 @@ export function buildCard(c: CardInput): PickCardView {
       note: made === "flag" ? "published after the next open" : null,
     },
     {
-      mark: "ok",
+      mark: nightOk ? "ok" : "not_checked",
       text: "Price data complete, no unexplained jumps",
       klass: C.certain,
-      note: null,
+      note: nightOk ? null : "the night is not verified",
     },
     {
-      mark: c.shareChange ? "flag" : "ok",
+      mark: c.shareChange ? "flag" : nightOk && c.haltKnown ? "ok" : "not_checked",
       text: "No halt, no share change before the open",
       klass: C.certain,
-      note: c.shareChange ? "a share change goes ex before the next open" : null,
+      note: c.shareChange
+        ? "a share change goes ex before the next open"
+        : !nightOk
+          ? "the night is not verified"
+          : c.haltKnown
+            ? null
+            : "no halt information for this share tonight",
     },
     {
       mark: fits,
@@ -399,5 +407,6 @@ export function buildCard(c: CardInput): PickCardView {
     unknown: UNKNOWN_TEXT,
     allPassed: buy !== null && !flagged && checks.every((x) => x.mark === "ok"),
     links: c.hideParcel || c.withdrawn || c.shareChange ? [] : c.links,
+    statusPage: c.statusPage,
   };
 }

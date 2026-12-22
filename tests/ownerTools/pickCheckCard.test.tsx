@@ -28,6 +28,7 @@ const card: PickCardView = {
   paperRule: "The paper portfolio buys at the open.",
   unknown: "What is not known: whether this pick will make money.",
   allPassed: false,
+  statusPage: true,
   links: [],
 };
 

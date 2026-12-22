@@ -198,8 +198,7 @@ describe("the Owner's own limits", () => {
       now: new Date("2026-03-01T00:00:00Z"),
       health: COMPLETE,
       healthOn: false,
-      harmOn: false,
-      latches: new Map(),
+      harmText: null,
       owner: {
         limits,
         book: { trades: 1, open: [], realisedMicro: 0n },

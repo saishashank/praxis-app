@@ -239,6 +239,8 @@ describe("the night state, the harm alarm and the Owner's brake (page gates)", (
         expect(c.buy).toBeNull();
         expect(c.links).toEqual([]);
         expect(c.heading).toContain("night not verified");
+        // a tick is earned only on a verified night
+        for (const x of c.checks.slice(1, 3)) expect(x.mark).toBe("not_checked");
       }
     }
   });
