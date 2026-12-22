@@ -4,6 +4,7 @@ import { Banner } from "@/components/ui/States";
 import {
   C2_MIN_FILLS,
   COST_ALARM_TEXT,
+  CURRENCY_SIGN,
   feeTable,
   PAPER_PARCEL_SENTENCE,
   type CostReport as Model,
@@ -15,7 +16,7 @@ const MICRO = 1_000_000; // threshold-ok: micro per dollar
 const pct = (fraction: number): string => `${(fraction * PERCENT).toFixed(2)} %`;
 const dollars = (micro: bigint): string => {
   const v = Number(micro) / MICRO; // money-float-ok: display of a parcel or fee
-  return `A$${v.toLocaleString("en-AU", { minimumFractionDigits: v % 1 === 0 ? 0 : 2 })}`;
+  return `${CURRENCY_SIGN}${v.toLocaleString("en-AU", { minimumFractionDigits: v % 1 === 0 ? 0 : 2 })}`;
 };
 
 function range(g: SpreadGroup): string {

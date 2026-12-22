@@ -40,6 +40,8 @@ import {
 } from "@/lib/cortex/learn/store";
 import { WARM_EVENT_SEQ } from "@/lib/cortex/learn/warmConst";
 import { FAMILY_WORD, CLUSTER_WORD } from "@/lib/cortex/phrases";
+import { evidenceRows, provenEntries } from "@/lib/proof/evidence";
+import { evidenceSentence, testedForText } from "./testedFor";
 import { EMPTY_RESEARCH, loadResearchView, type ResearchView } from "@/lib/research/pageView";
 import { formatDay, formatInstant, isoWeek, MISSING } from "@/lib/view/format";
 import {
@@ -110,6 +112,8 @@ export function melbourneStamp(iso: string | null): string | null {
 // ---- view model ------------------------------------------------------------------------------------------
 
 export type PassportView = {
+  /** D-1919: what the measure was tested for on history; only while the status page key is on. */
+  testedFor?: string;
   angle: string;
   cluster: string;
   status: string;
@@ -162,7 +166,13 @@ export type CortexView = {
   shadowOnly: boolean;
   shadowOnlyText: string;
   refitPending: boolean;
-  passports: { total: number; byStatus: Record<string, number>; rows: PassportView[] };
+  passports: {
+    total: number;
+    byStatus: Record<string, number>;
+    rows: PassportView[];
+    /** D-1919: the one-sentence count of measures verified on history; only while the status page key is on. */
+    evidenceLine?: string;
+  };
   ledger: {
     cells: number;
     keyEdits: number;
@@ -268,10 +278,14 @@ export async function loadCortex(deps: LoaderDeps): Promise<Loaded<CortexView>> 
   const passports = await soft(() => latestPassports(db, market), []);
   const byStatus: Record<string, number> = {};
   for (const p of passports) byStatus[p.status] = (byStatus[p.status] ?? 0) + 1;
+  // D-1919: the tested-for words, only while the status page is on (the model is otherwise unchanged)
+  const proofOn = Number(await soft(() => getConfig(db, "proof_status_page"), 0)) === 1; // money-float-ok: a flag
+  const evidence = proofOn ? evidenceRows() : [];
   const passportRows: PassportView[] = passports.slice(0, MAX_PASSPORTS).map((p, i) => ({
     angle: masked ? `Angle ${i + 1}` : p.angleId,
     cluster: CLUSTER_WORD[p.cluster] ?? p.cluster,
     status: p.status,
+    ...(proofOn ? { testedFor: testedForText(p.angleId, evidence) } : {}),
     horizonSessions: p.horizonSessions,
   }));
 
@@ -495,7 +509,12 @@ export async function loadCortex(deps: LoaderDeps): Promise<Loaded<CortexView>> 
     shadowOnly: mapsLoaded === 0,
     shadowOnlyText: SHADOW_ONLY_TEXT,
     refitPending: pending,
-    passports: { total: passports.length, byStatus, rows: passportRows },
+    passports: {
+      total: passports.length,
+      byStatus,
+      rows: passportRows,
+      ...(proofOn ? { evidenceLine: evidenceSentence(evidence, provenEntries()) } : {}),
+    },
     ledger: { cells, keyEdits, level: q, luckExpected, luckText, errorLevelsText },
     families,
     placebo,

@@ -4155,6 +4155,28 @@
       "attrs": {}
     },
     {
+      "id": "page:/picks/proof",
+      "type": "page",
+      "name": "/picks/proof",
+      "purpose": "Screen /picks/proof of the web app.",
+      "specIds": [
+        "UXN-001"
+      ],
+      "owner": "app",
+      "schedule": null,
+      "inputs": [],
+      "outputs": [],
+      "configKeys": [],
+      "tables": [],
+      "failure": "Shows the standard error state; nothing is written.",
+      "runbook": null,
+      "views": [
+        "platform"
+      ],
+      "source": "src/app/(app)/picks/proof/page.tsx",
+      "attrs": {}
+    },
+    {
       "id": "page:/picks/track-record",
       "type": "page",
       "name": "/picks/track-record",
@@ -20802,6 +20824,16 @@
       "id": "service:app|contains|page:/picks/[id]",
       "from": "service:app",
       "to": "page:/picks/[id]",
+      "kind": "contains",
+      "contract": "Runs or holds this element.",
+      "views": [
+        "platform"
+      ]
+    },
+    {
+      "id": "service:app|contains|page:/picks/proof",
+      "from": "service:app",
+      "to": "page:/picks/proof",
       "kind": "contains",
       "contract": "Runs or holds this element.",
       "views": [

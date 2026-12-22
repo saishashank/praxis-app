@@ -13,6 +13,7 @@ import type { Client } from "@libsql/client";
 import { feeFor, getCostProfile } from "@/lib/arena/costs";
 import { tickFor } from "@/lib/money/tick";
 import type { Micro } from "@/lib/money/micro";
+import { homeProfile } from "@/lib/market/staticProfile.mjs";
 import { loadCodeCosts } from "@/lib/picks/netCostTrial";
 import { priceMicro } from "@/lib/arena/marketData";
 import { parseNoteTags } from "./parse";
@@ -48,8 +49,9 @@ const MAX_C1_FILLS = 60; // threshold-ok: D-1920 newest tagged buys whose opens 
 const WINDOW_DAYS = 25; // threshold-ok: D-1920 calendar days either side that hold 10 sessions
 const WINDOW_ROWS = 50; // threshold-ok: D-1920 rows of one fill's window
 
-export const PAPER_PARCEL_SENTENCE =
-  "The paper book trades A$250 parcels and pays about 0.8 % a round trip in fees; your parcel pays the figure above.";
+/** The home market's currency sign, for the parcel sentences. */
+export const CURRENCY_SIGN = homeProfile().currencyFormat!.symbol;
+export const PAPER_PARCEL_SENTENCE = `The paper book trades ${CURRENCY_SIGN}250 parcels and pays about 0.8 % a round trip in fees; your parcel pays the figure above.`;
 export const MATCH_FAILED_TEXT =
   "Your fills did not match the opening price; cost is calculated, not measured.";
 export const MATCH_WAITING_TEXT = "Calculated, not yet measured.";
