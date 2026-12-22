@@ -256,9 +256,13 @@ describe("AT-32 (research): the M23 own-set, the seam and the complement proof (
     const own = async (t: string): Promise<number> =>
       Number((await on.execute(`SELECT COUNT(*) n FROM ${t}`)).rows[0]!.n);
     // the committed ledger decides the counts: one plan row per lineage, one look and one result per recorded verdict
-    const ledger = JSON.parse(readFileSync(join(__dirname, "../../..", LEDGER_PATH), "utf8")) as {
-      entries: { lineage: string; verdict?: string }[];
+    const committed = JSON.parse(
+      readFileSync(join(__dirname, "../../..", LEDGER_PATH), "utf8"),
+    ) as {
+      entries: { lineage: string; market: string; verdict?: string }[];
     };
+    // the night imports only its own market's entries (the ledger also records the D-1912 look on India)
+    const ledger = { entries: committed.entries.filter((e) => e.market === "AU") };
     expect(await own("research_prereg"), "research_prereg").toBe(
       new Set(ledger.entries.map((e) => e.lineage)).size,
     );

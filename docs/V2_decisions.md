@@ -1410,3 +1410,4 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1921 | (Build, Tue 22 Dec 2026.) Harm alarm on the published shortlist picks (docs/research/prereg/PC-HARM.json), no pass side: non-overlapping 20-session blocks, p... |
 | D-1922 | (Build, Tue 22 Dec 2026; no outcome value exists yet.) The risk look: engine src/lib/research/risk/, gated runner scripts/research/risk/run.mjs, unsigned out... |
 | D-1923 | (Owner, Mon 21 Dec 2026: "Run it."; build Tue 22 Dec 2026; no value exists yet.) E1, dividend-month timing: one pre-registered look on 2022-01-03 to 2026-05-... |
+| D-1924 | (Build, Tue 22 Dec 2026; no outcome read.) CXA-004b: from the first live night after deploy the values of the 11 announcement measures that have a compute ar... |
