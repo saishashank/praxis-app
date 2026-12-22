@@ -1,0 +1,53 @@
+{
+  "item": "CXA-004b",
+  "amends": "CXA-004",
+  "decision": "D-1924",
+  "status": "draft until hashed (Mon 4 Jan 2027)",
+  "dated": "2027-01-04",
+  "summary": "Amendment fixed before any outcome of CXA-004 is read. CXA-004 left the source of the angle values open; this names it. No angle formula, grid point, code set, outcome, statistic or pass rule changes. CXA-004.json and CXA-004a.json are unchanged.",
+  "source": "src/lib/research/annValues/panel.ts (annPanelLoader), wired into the annCalibration night step",
+  "table": "ann_value_daily (market, d, code, values_json), migration 0045, append-only, no retention",
+  "lock": "the first session with a stored list row (the first live night after deploy)",
+  "stored_rule": "Sessions on or after the lock use the values stored on the night: for each of the 11 angles with a compute, at its registered default grid point, from the point-in-time view of that night (announcements published by the decision cut-off). The list row (code '*') holds the session's codes and the no-event value of each angle; a code has its own row only where an angle differs from it.",
+  "recomputed_rule": "Sessions before the lock, and a later session with no stored row, are computed again from announcement_archive, using only items stored (known_at) by that session's cut-off and marked recomputed. Under an asx-ps-backfill marker (CXA-004a) items of sessions before 2026-11-25 are price-sensitive only and are dated by publication, since they were stored by the back-fill. The app's stored event row is used where one exists; otherwise the event is built from the archive item by the same classifier and day-0 rules, with split-adjusted bars.",
+  "labels_rule": "A label key's value for a code on a session is the mean coded value (guidance down -1, same 0, up 1; event_confirm contradicted -1, confirmed 1; tone negative -1, neutral 0, positive 1) of the newest machine label of each of the code's announcements of that session, under the D-1870 model cut-off rule; a code with no label is left out.",
+  "outcome": "As CXA-004: open of the session after the signal session to the open 20 sessions later, split-adjusted, minus the median of the same return over the session's tier U1 codes. Read only at the look.",
+  "angles_with_compute": [
+    "A-D3-01",
+    "A-D3-02",
+    "A-D3-03",
+    "A-D3-04",
+    "A-D3-06",
+    "A-D3-09",
+    "A-D4-04",
+    "A-D5-10",
+    "A-D6-02",
+    "A-D6-07",
+    "A-D6-08"
+  ],
+  "angles_without_compute": [
+    "A-D3-05",
+    "A-D3-07",
+    "A-D3-08",
+    "A-D3-10",
+    "A-D6-06",
+    "A-D8-04",
+    "A-D8-06",
+    "A-D9-02",
+    "A-D9-03",
+    "A-D10-05",
+    "A-D10-06"
+  ],
+  "angles_without_compute_rule": "stored as absent; they reach the look as INCONCLUSIVE and are left out of the family",
+  "reported_beside_the_verdict": "holdRecomputed: the number of holdout sessions whose values were recomputed",
+  "source_sha256": {
+    "src/lib/research/annValues/store.ts": "21acadc6bc85c4f5ac2a13926ee8d794724a0c22042c67b9852bbba86d01752a",
+    "src/lib/research/annValues/panel.ts": "6543007025c06d1ee7f55bedcb114d702c023eb942df8eafa179e65e519e99ac",
+    "src/lib/research/steps/annCalibration.ts": "332d2eb9de15dbe8c3d45654b0c7119b174fdd410ddfd16102ce8c6791be0720",
+    "src/lib/research/lineages/annAngles.ts": "f56a8bcdabce2c38ee0d9545811c992685042ed16b9d1af1f7af78213f543033",
+    "src/lib/cortex/angles/d3.ts": "9261250607ddd027b0c8a8d07bfb244276fbe4fce4975256c47e3b16092ad895",
+    "src/lib/cortex/angles/d4.ts": "d6011d0991886b3974d587194a78173fda82c7942091f668d432341a2aaf90de",
+    "src/lib/cortex/angles/d5.ts": "34fa99786a73a9542994389500a54414e99b5a8b61a1be2c86b60b044907cbe0",
+    "src/lib/cortex/angles/d6.ts": "9c58e44f30e9ef550cd7b01733d736cea04479c2e9e1163df6ff643e0e883c89"
+  }
+}
