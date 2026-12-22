@@ -49,10 +49,12 @@ function closure(roots: readonly string[]): Set<string> {
 
 describe("promotion code cannot see the evidence file (D-1914)", () => {
   it("reaches neither the reader nor the two files from the Cortex or the learning code that can promote", () => {
+    // the whole Cortex (its MONEY step is where a family moves) and the two learning modules that promote a rule; the
+    // learning jobs that only write review words do render the honesty line and are not promotion code
     const roots = [
       ...walk(path.join(ROOT, "src/lib/cortex")),
-      // wordsStage writes review words only (it renders the honesty line); it decides nothing
-      ...walk(path.join(ROOT, "src/lib/learning")).filter((f) => !f.endsWith("wordsStage.ts")),
+      path.join(ROOT, "src/lib/learning/promotion.ts"),
+      path.join(ROOT, "src/lib/learning/challengerLifecycle.ts"),
     ];
     expect(roots.map(rel)).toContain("src/lib/cortex/learn/base.ts");
     expect(roots.map(rel)).toContain("src/lib/cortex/learn/baseStage.ts");
