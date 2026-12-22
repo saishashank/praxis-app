@@ -2,16 +2,19 @@
 // person can check against the companies' own announcements. These dates were written from public knowledge, NOT copied
 // from the extract (a copy would audit nothing). A mismatch is either a vendor error or an error in this list: a person
 // checks the announcement before any date here is changed. Dates only; no price is read.
+// Corrected 22 Dec 2026, before any value existed: six remembered dates were wrong and the stored ones right, each
+// confirmed on the company's own notice (CBA FY23 profit announcement; NAB dividend payment history; Wesfarmers
+// Appendix 3A.1 notices of 15 Feb 2023, 24 Aug 2023, 22 Feb 2024 and 28 Aug 2024).
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { exDates } from "./data";
 
 export const AUDIT_EXPECTED: Readonly<Record<string, readonly string[]>> = {
-  CBA: ["2023-02-22", "2023-08-23", "2024-02-21", "2024-08-21", "2025-02-19"],
+  CBA: ["2023-02-22", "2023-08-16", "2024-02-21", "2024-08-21", "2025-02-19"],
   WBC: ["2023-05-11", "2023-11-09", "2024-05-09", "2024-11-07"],
-  NAB: ["2023-11-14", "2024-05-07", "2024-11-14"],
+  NAB: ["2023-11-14", "2024-05-07", "2024-11-12"],
   TLS: ["2023-03-01", "2023-08-30", "2024-02-28", "2024-08-28"],
-  WES: ["2023-02-21", "2023-09-05", "2024-02-27", "2024-09-04"],
+  WES: ["2023-02-20", "2023-08-30", "2024-02-20", "2024-09-03"],
   BHP: ["2023-03-09", "2023-09-07", "2024-03-07", "2024-09-12", "2025-03-06"],
   RIO: ["2023-03-09", "2023-08-10", "2024-03-07", "2024-08-15", "2025-03-06"],
 };
