@@ -276,7 +276,7 @@ function buyLines(c: CardInput, p: Extract<Parcel, { kind: "ok" }>): Line[] {
     ),
     line(
       "Stop",
-      `${money(c.stopMicro)} (${ticks.toString()} ticks below the limit)${fewTicks ? ", very few ticks" : ""}`,
+      `${money(c.stopMicro)} (${ticks.toString()} ${ticks === 1n ? "tick" : "ticks"} below the limit)${fewTicks ? ", very few ticks" : ""}`,
       C.certain,
       fewTicks,
     ),

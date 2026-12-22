@@ -111,7 +111,7 @@ export function checkLookGate(i: {
   history: string;
   out: string | undefined;
   flag: boolean;
-}): Gate<{ sha: string; doc: unknown }> {
+}): Gate<{ sha: string; doc: unknown; voided: readonly string[] }> {
   if (!i.flag) return no("refused: --i-am-the-one-look is required");
   for (const rel of [LOOK_REL, RESULT_REL])
     if (existsSync(path.join(i.root, rel)))
@@ -130,8 +130,12 @@ export function checkLookGate(i: {
   }
   const placebo = path.join(i.out, OUT_PLACEBO);
   if (!existsSync(placebo)) return no("refused: the W1 placebo run is not in --out");
-  const p = JSON.parse(readFileSync(placebo, "utf8")) as { pass?: boolean; stage1Sha?: string };
-  if (p.pass !== true || p.stage1Sha !== hashed.sha)
+  const p = JSON.parse(readFileSync(placebo, "utf8")) as {
+    pass?: boolean;
+    stage1Sha?: string;
+    voided?: string[];
+  };
+  if (p.pass !== true || !Array.isArray(p.voided) || p.stage1Sha !== hashed.sha)
     return no("refused: the W1 placebo run did not pass under this pre-registration");
-  return hashed;
+  return { ...hashed, voided: p.voided };
 }

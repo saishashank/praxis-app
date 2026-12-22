@@ -168,7 +168,7 @@ describe("planted positive and negative controls", () => {
     expect(wide[0]!.verdict).toBe("FAIL");
     expect(wide[2]!.verdict).toBe("FAIL");
     expect(wide[2]!.checks.stable).toBe(false);
-    const few = runTierA(planted(48, { names: 30 }), c);
+    const few = runTierA(planted(48, { names: 12 }), c);
     expect(few[2]!.verdict).toBe("INCONCLUSIVE");
     expect(few[2]!.p).toBe(1);
   });
@@ -318,7 +318,20 @@ describe("placebos", { timeout: 120_000 }, () => {
       expect(Math.abs(r.meanZ)).toBeLessThan(0.9);
     }
     expect(run.rows.filter((r) => !r.pass).length).toBeLessThanOrEqual(2);
-    expect(run.pass).toBe(run.rows.every((r) => r.pass));
+    // only M1's own rows decide whether anything may be read; another failed row voids its test
+    expect(run.pass).toBe(run.rows.filter((r) => r.test === "M1").every((r) => r.pass));
+    for (const t of run.voided) expect(t).not.toBe("M1");
+    expect(run.voided.length).toBeLessThanOrEqual(run.rows.filter((r) => !r.pass).length);
+  });
+
+  it("a voided test reads INCONCLUSIVE, cannot pass, and still counts in the family", () => {
+    const c = fitW0(secs, { extra: false }).constants;
+    const plain = runTierA(secs, c);
+    const voided = runTierA(secs, c, { voided: ["T2"] });
+    expect(voided[0]).toMatchObject({ id: "T2", verdict: "INCONCLUSIVE", p: 1, lower: null });
+    expect(voided).toHaveLength(4);
+    // voiding one test never makes another easier
+    for (const i of [1, 2, 3]) expect(voided[i]!.pHolm).toBeGreaterThanOrEqual(plain[i]!.pHolm);
   });
 
   it("skips the placebo of a test that has too few blocks to be read", () => {
@@ -329,7 +342,9 @@ describe("placebos", { timeout: 120_000 }, () => {
       tests: ["M1", "R-regime"],
     });
     expect(run.rows.map((r) => r.skipped)).toEqual([true, true, true, true]);
-    expect(run.pass).toBe(true);
+    // a machine check without a readable placebo stops everything
+    expect(run.pass).toBe(false);
+    expect(run.voided).toEqual([]);
     // the S-move rates need the same floor of W0 blocks
     const c = fitW0(secs, { extra: false }).constants;
     expect(runTierA(secs, { ...c, smoveBlocks: 10 })[2]!.verdict).toBe("INCONCLUSIVE");

@@ -12,7 +12,14 @@
 // W2 and later sessions are never loaded: every command cuts the calendar at the end of its window.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { blockNights, buildSections, universeAt, MIN_CODES, type Section } from "./blocks";
+import {
+  blockNights,
+  buildSections,
+  selectSurvivors,
+  universeAt,
+  MIN_CODES,
+  type Section,
+} from "./blocks";
 import { historyFiles, loadWorld, type World } from "./data";
 import { fitW0, runM1, runTierA, runTierB, TIER_B_CORE, TIER_B_EXTRA, TIER_A } from "./engine";
 import {
@@ -34,6 +41,7 @@ import {
 import type { AppKit } from "./kit";
 import { runPlacebo } from "./placebo";
 import { buildStage0, buildStage1, type DevResult, type Stage0, type Stage1 } from "./prereg";
+import { MIN_BAND, MIN_SURVIVORS } from "./values";
 import { WINDOWS } from "./windows";
 
 export type Io = { readonly log: (line: string) => void };
@@ -92,7 +100,7 @@ const span = (xs: readonly number[]) => {
   };
 };
 
-export function coverage(world: World, files: number) {
+export function coverage(world: World, files: number, kit: AppKit) {
   const barsByYear: Record<string, number> = {};
   let bars = 0;
   let codesWithBreaks = 0;
@@ -105,8 +113,21 @@ export function coverage(world: World, files: number) {
     if (s.breaksUpTo[s.breaksUpTo.length - 1]! > 0) codesWithBreaks += 1;
   }
   const window = (w: "w0" | "w1") => {
-    const sizes = blockNights(world, w).map((t) => universeAt(world, t).length);
-    return { ...span(sizes), under50: sizes.filter((n) => n < MIN_CODES).length };
+    const nights = blockNights(world, w).map((t) => {
+      const universe = universeAt(world, t);
+      return { names: universe.length, survivors: selectSurvivors(world, kit, t, universe).length };
+    });
+    const survivors = nights.map((n) => n.survivors);
+    return {
+      ...span(nights.map((n) => n.names)),
+      under50: nights.filter((n) => n.names < MIN_CODES).length,
+      survivors: {
+        ...span(survivors),
+        // the fewest names that can fill three bands of 20 (S-move) and a basket pool (P1b)
+        enoughForBands: survivors.filter((n) => n >= 3 * MIN_BAND).length,
+        enoughForBaskets: survivors.filter((n) => n >= MIN_SURVIVORS).length,
+      },
+    };
   };
   return {
     files,
@@ -181,7 +202,13 @@ function placeboRun(history: string, stage1: Stage1, sha: string, deps: Deps) {
   return { stage1Sha: sha, ...run };
 }
 
-function lookRun(history: string, stage1: Stage1, sha: string, deps: Deps) {
+function lookRun(
+  history: string,
+  stage1: Stage1,
+  sha: string,
+  deps: Deps,
+  placeboVoided: readonly string[],
+) {
   const first = loadW1(history, deps, "m1", false);
   const m1 = runM1(first.secs, { eras: true, minBlocks: deps.minBlocks });
   if (m1.verdict !== "PASS")
@@ -193,10 +220,12 @@ function lookRun(history: string, stage1: Stage1, sha: string, deps: Deps) {
       extra: usesExtra(stage1.tierB),
     }),
   };
-  const o = { minBlocks: deps.minBlocks };
+  const voided = [...new Set([...stage1.voided, ...placeboVoided])];
+  const o = { minBlocks: deps.minBlocks, voided };
   return {
     stage1Sha: sha,
     m1,
+    voided,
     tierA: runTierA(w.secs, stage1.constants, o),
     tierB: runTierB({
       secs: w.secs,
@@ -233,7 +262,7 @@ export async function main(
       case "coverage": {
         const history = need("history");
         const world = loadWorld(history, WINDOWS.w1.to);
-        io.log(JSON.stringify(coverage(world, historyFiles(history).length), null, 2));
+        io.log(JSON.stringify(coverage(world, historyFiles(history).length, deps.kit), null, 2));
         return 0;
       }
       case "sources":
@@ -305,7 +334,7 @@ export async function main(
         const record = { started: "look", prereg: STAGE1_REL, sha256: gate.sha };
         json(path.join(root, LOOK_REL), record, true);
         json(path.join(out!, OUT_LOOK), record, true);
-        const res = lookRun(history, gate.doc as Stage1, gate.sha, deps);
+        const res = lookRun(history, gate.doc as Stage1, gate.sha, deps, gate.voided);
         json(path.join(out!, OUT_RESULT), res);
         io.log(JSON.stringify(res, null, 2));
         return 0;

@@ -8,16 +8,9 @@ import { ownerToolsVisibleTo } from "@/lib/auth/ownerToolsGuard";
 import { getConfig } from "@/lib/config/store";
 import { authDb, mainDb } from "@/lib/db/client";
 import { ownerTools } from "@/lib/preferences/ownerTools";
-import { loadLimitLines } from "@/lib/ownerTools/pickChecks";
 import { PROFIT_NOT_PROVEN, PROOF_CLASS_LABELS } from "@/lib/proof/evidence";
-import {
-  COST_ALARM_TEXT,
-  CURRENCY_SIGN,
-  PAPER_PARCEL_SENTENCE,
-} from "@/lib/ownerTools/tradeLog/costReport";
 import { envFor } from "@/lib/ui/loaders/shell";
 import { loadProofStatus, type ProofRecord } from "@/lib/ui/loaders/proofStatus";
-import { FeeTable } from "@/components/ownerTools/CostReport";
 import { Card } from "@/components/ui/Card";
 import { Banner } from "@/components/ui/States";
 
@@ -68,6 +61,10 @@ function RecordSoFar({ record }: { record: ProofRecord | null }) {
 export default async function ProofPage() {
   const user = await requireUser("read", "/picks/proof");
   if (Number(await getConfig(mainDb(), "proof_status_page")) !== 1) notFound(); // money-float-ok: a flag
+  // the fee arithmetic lives in the Owner-tools section, which is only ever loaded lazily (UX-131)
+  const { COST_ALARM_TEXT, CURRENCY_SIGN, PAPER_PARCEL_SENTENCE } =
+    await import("@/lib/ownerTools/tradeLog/costReport");
+  const { FeeTable } = await import("@/components/ownerTools/CostReport");
   const env = await envFor(user);
   const owner = await ownerToolsVisibleTo(user).catch(() => false);
   const m = await loadProofStatus(mainDb(), env.market, { owner });
@@ -79,7 +76,11 @@ export default async function ProofPage() {
       ? await ownerTools({ auth: authDb(), main: mainDb() }, user, process.env).catch(() => null)
       : null;
   const limitLines =
-    prefs === null ? [] : await loadLimitLines(env, prefs.owner_limits).catch(() => []);
+    prefs === null
+      ? []
+      : await import("@/lib/ownerTools/pickChecks")
+          .then((x) => x.loadLimitLines(env, prefs.owner_limits))
+          .catch(() => []);
 
   return (
     <main className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4 px-4 py-6">

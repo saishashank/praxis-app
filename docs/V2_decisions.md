@@ -1399,3 +1399,14 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1910 | (Build, Sat 19 Dec 2026, panel round 5, five Opus agents agreed.) No known route reaches announcements from January to 25 Nov 2026: the market list ends afte... |
 | D-1911 | (Build, Sat 19 Dec 2026, after the D-1910 probe, which PASSED.) The probe (run 50451091279, Sat 19 Dec 2026) found that markets/announcements?page=99&itemsPe... |
 | D-1912 | (Build, Sun 20 Dec 2026, panel round 6, five reviewers accepted; Stage 0 only: no A-D1-02 value, rank, portfolio or return exists on IN data.) The plan is on... |
+| D-1913 | (Owner, Tue 22 Dec 2026: "Read ASX_PROVEN_ANGLES_DESIGN.md and build it".) Foundation of the proven-angles build. |
+| D-1914 | (Build, Tue 22 Dec 2026.) The "not proven" wording follows the profit ledger, never the luck check, when proof_wording_ledger_only is on. |
+| D-1915 | (Build, Tue 22 Dec 2026.) Night health: every trading night stores ten checks once (picks-health:<market>:<d>: the right session, the company list of the day... |
+| D-1916 | (Build, Tue 22 Dec 2026.) Run-record retention keeps the rows a forward trial rebuilds from, the stored verdicts, the latches, the harm alarm and the monitor... |
+| D-1917 | (Build, Tue 22 Dec 2026.) Pick card behind owner_pick_checks_card: "Profit: not proven." first, four classed checks, parcel arithmetic at the Owner's own amo... |
+| D-1918 | (Build, Tue 22 Dec 2026.) The Owner's own limits (open positions, loss limit since a date, fees, share of a day's trading, loss at the stop) are one audited... |
+| D-1919 | (Build, Tue 22 Dec 2026.) Status page /picks/proof behind proof_status_page: what is certain, verified, measured, proven, failed and waiting, in fixed texts;... |
+| D-1920 | (Build, Tue 22 Dec 2026.) Cost report on /trades behind owner_cost_report: exact P6 fees; |
+| D-1921 | (Build, Tue 22 Dec 2026.) Harm alarm on the published shortlist picks (docs/research/prereg/PC-HARM.json), no pass side: non-overlapping 20-session blocks, p... |
+| D-1922 | (Build, Tue 22 Dec 2026; no outcome value exists yet.) The risk look: engine src/lib/research/risk/, gated runner scripts/research/risk/run.mjs, unsigned out... |
+| D-1923 | (Owner, Mon 21 Dec 2026: "Run it."; build Tue 22 Dec 2026; no value exists yet.) E1, dividend-month timing: one pre-registered look on 2022-01-03 to 2026-05-... |

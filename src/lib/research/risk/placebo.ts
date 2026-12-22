@@ -26,7 +26,13 @@ export type PlaceboRow = SeedVerdict & {
   /** Too few usable blocks for the test itself (it will be INCONCLUSIVE), so no placebo can be read. */
   readonly skipped: boolean;
 };
-export type PlaceboRun = { readonly rows: readonly PlaceboRow[]; readonly pass: boolean };
+export type PlaceboRun = {
+  readonly rows: readonly PlaceboRow[];
+  /** M1's own placebo held; without it nothing may be read. */
+  readonly pass: boolean;
+  /** Other tests with a failed row: each reads INCONCLUSIVE and can never pass. */
+  readonly voided: readonly string[];
+};
 
 const KINDS = ["random", "shuffle"] as const;
 const SKIP: SeedVerdict = { seeds: 0, within: 0, meanZ: 0, pass: true };
@@ -117,6 +123,9 @@ function regimeZ(i: PlaceboInput, kind: "random" | "shuffle", seed: string): num
   return fit === null ? Number.POSITIVE_INFINITY : zOf(fit.diff, fit.se);
 }
 
+/** The test a placebo row belongs to (K-pairs has two statistics). */
+const testOf = (row: string): string => (row.startsWith("K-pairs") ? "K-pairs" : row);
+
 export function runPlacebo(i: PlaceboInput): PlaceboRun {
   const n = i.seeds ?? SEEDS;
   const seeds = Array.from({ length: n }, (_, k) => `pc-p${k + 1}`);
@@ -147,5 +156,11 @@ export function runPlacebo(i: PlaceboInput): PlaceboRun {
         });
     }
   }
-  return { rows, pass: rows.length > 0 && rows.every((r) => r.pass) };
+  const failed = rows.filter((r) => !r.pass).map((r) => testOf(r.test));
+  const m1 = rows.filter((r) => r.test === "M1");
+  return {
+    rows,
+    pass: m1.length > 0 && m1.every((r) => r.pass && !r.skipped),
+    voided: [...new Set(failed)].filter((t) => t !== "M1"),
+  };
 }

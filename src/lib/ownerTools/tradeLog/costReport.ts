@@ -259,7 +259,7 @@ export function spreadReport(fills: readonly QuotedFill[]): C2Result {
       .map((tier) => ({ tier, ...spreadGroup(fills.filter((f) => f.tier === tier)) })),
     verdictReady: ready,
     roundTrip,
-    alarm: ready && roundTrip !== null && roundTrip.lower > C2_ALARM_ROUND_TRIP,
+    alarm: ready && roundTrip !== null && roundTrip.lower >= C2_ALARM_ROUND_TRIP,
     lowCost: ready && roundTrip !== null && roundTrip.upper <= C2_LOW_ROUND_TRIP,
   };
 }

@@ -71,6 +71,12 @@ const inTrading = (f: string): boolean => TRADING_DIRS.some((d) => rel(f).starts
  * It ranks, sizes and writes nothing; it has no database access.
  */
 const RESEARCH_KIT = "scripts/research/risk/appKit.ts";
+// D-1923: the E1 look takes the app's per-code model cost (picks/netCost) the same way; it writes nothing either.
+const E1_KIT = "scripts/research/e1/appKit.ts";
+
+// D-1915: the 00:15 replay job hosts the second calculation of the night's picks. It writes one run record and no pick,
+// rank or size; only the parity module may be imported there (asserted below).
+const PARITY_CALLER = "src/lib/replay/cli.ts";
 
 describe("picks are never read by ranking or sizing", () => {
   it("is imported only by the review sections and by pages", () => {
@@ -110,8 +116,20 @@ describe("picks are never read by ranking or sizing", () => {
       f.startsWith("src/lib/preopenShadow/") ||
       // D-1872: the announcement-tone shadow trial reads the same session helper and bar types and writes only run_record rows.
       f.startsWith("src/lib/sentiment/") ||
+      // D-1917, D-1920: the Owner's pick card and cost report show stored picks and the harm alarm; display only
+      f === "src/lib/ownerTools/pickCard.ts" ||
+      f === "src/lib/ownerTools/pickChecks.ts" ||
+      f === "src/lib/ownerTools/preTrade.ts" ||
+      f === "src/lib/ownerTools/tradeLog/costReport.ts" ||
+      // D-1919: the status page loader reads the harm alarm's stored state
+      f === "src/lib/ui/loaders/proofStatus.ts" ||
+      // D-1915: the night's health decides whether a pick alert is sent and whether the watchdog raises an incident
+      f === "src/lib/alerts/pick/poll.ts" ||
+      f === "src/lib/watchdog/script.ts" ||
+      f === PARITY_CALLER ||
       f.startsWith("src/app/") ||
-      f === RESEARCH_KIT;
+      f === RESEARCH_KIT ||
+      f === E1_KIT;
     expect(importers.filter((f) => !allowed(f))).toEqual([]);
     // and the review import exists, so this guard is not vacuous
     expect(importers).toContain("src/lib/review/sections.ts");
@@ -119,9 +137,13 @@ describe("picks are never read by ranking or sizing", () => {
 
   it("is imported by no ranking, sizing, arena, replay, learning, statistics, config or worker module", () => {
     const bad = importersOfPicks()
-      .filter((f) => f !== RESEARCH_KIT)
+      .filter((f) => f !== RESEARCH_KIT && f !== E1_KIT && f !== PARITY_CALLER)
       .filter((f) => inTrading(path.join(ROOT, f)));
     expect(bad).toEqual([]);
+    const parity = readFileSync(path.join(ROOT, PARITY_CALLER), "utf8");
+    expect([...parity.matchAll(/["']@\/lib\/picks\/([^"']+)["']/g)].map((m) => m[1])).toEqual([
+      "parity",
+    ]);
     expect(allCode.filter(inTrading).length).toBeGreaterThan(50); // the scan really looked
   });
 

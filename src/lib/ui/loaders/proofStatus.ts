@@ -6,12 +6,7 @@ import type { Client } from "@libsql/client";
 import { getConfig } from "@/lib/config/store";
 import { familyStatusMap } from "@/lib/cortex/store";
 import type { CalendarKind, CalendarRow } from "@/lib/data/calendar";
-import {
-  loadCostReport,
-  type CostReport,
-  BREAK_EVEN_PARCELS_AUD,
-  feeTable,
-} from "@/lib/ownerTools/tradeLog/costReport";
+import type { CostReport } from "@/lib/ownerTools/tradeLog/costReport";
 import { nthSessionAfter } from "@/lib/picks/generate";
 import { harmGate, harmSinceD, PROOF_FORWARD_LOCK_D } from "@/lib/picks/harmAlarm";
 import { evidenceRows, provenEntries, type EvidenceRow } from "@/lib/proof/evidence";
@@ -179,6 +174,8 @@ export async function loadProofStatus(
   market: string,
   o: { owner: boolean; lockD?: string | null; evidence?: readonly EvidenceRow[] },
 ): Promise<ProofStatusModel> {
+  const { loadCostReport, BREAK_EVEN_PARCELS_AUD, feeTable } =
+    await import("@/lib/ownerTools/tradeLog/costReport");
   const rows = o.evidence ?? evidenceRows();
   const latches = await soft(() => readLatches(db, market), new Map());
   const latched = new Set<LatchId>(latches.keys());
