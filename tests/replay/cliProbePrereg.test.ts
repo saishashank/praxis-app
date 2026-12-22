@@ -313,6 +313,15 @@ describe("cortex-probe-history: a dry run, then the real run", () => {
       !PROBE_ANGLE_IDS.includes(a.id),
   )?.id;
 
+  it("D-1913: past the lock date the masked measures are refused, and the log says why", async () => {
+    const db = await seedDb();
+    const r = await run(MODE, ["--sessions", "3", "--dry-run"], db, { maskedLockD: "2000-01-01" });
+    expect(r.code).toBe(0);
+    const text = r.lines.join("\n");
+    expect(text).toContain("refused A-D1-10 (kept for a forward test");
+    expect(text).not.toMatch(/probe F\d A-D1-10 /);
+  });
+
   it("a dry run computes and prints everything and writes nothing", async () => {
     const db = await seedDb();
     const divs = tmpDir();

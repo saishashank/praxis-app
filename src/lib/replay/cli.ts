@@ -65,6 +65,7 @@ import {
   basesFor,
   evidenceByAngle,
   historicVerdicts,
+  maskedAfterLock,
 } from "@/lib/cortex/learn/probeHistory";
 import { loadSnapshot } from "./snapshot";
 import { SnapshotWorld } from "./snapshotWorld";
@@ -142,6 +143,8 @@ export type CliDeps = {
   /** Write-once data-repo writer (D-065 pattern); absent: files are not stored (local checks). */
   readonly makeStore?: (repo: string, token: string) => { put: HistoryPut };
   readonly params?: AgentParams;
+  /** Tests only: the lock date of the masked measures (default MASKED_MEASURES_LOCK_D). */
+  readonly maskedLockD?: string | null;
   readonly nodeVersion?: string;
   /** Wait between reconnect attempts (tests pass a no-op). */
   readonly sleep?: (ms: number) => Promise<void>;
@@ -755,11 +758,11 @@ async function probeHistoryMain(
   const dryRun = argv.includes("--dry-run");
   // D-1902 `--all`: every untested measure the replay can compute, not only the mover-cause ones
   const all = argv.includes("--all");
-  const ids = all ? allProbeAngleIds() : PROBE_ANGLE_IDS;
+  let ids: readonly string[] = all ? allProbeAngleIds() : PROBE_ANGLE_IDS;
   // D-1903 `--shadow-ids A,B`: measures that cannot be probed yet (needsData), scored and tested as
   // evidence only; each is one more try in the BH family; never promoted, never written
   const shadowText = flagOf(argv, "--shadow-ids");
-  const shadow = shadowText === null ? [] : shadowText.split(",").filter((x) => x !== "");
+  let shadow = shadowText === null ? [] : shadowText.split(",").filter((x) => x !== "");
   if (
     shadow.some((id) => {
       const a = angleById(id);
@@ -803,6 +806,19 @@ async function probeHistoryMain(
     if (plan.nights.length === 0) {
       out(`${tag}: failed (no nights)`);
       return 1;
+    }
+    // D-1913: measures kept for a forward test are not scored on sessions after their lock, and the log says why
+    const masked = maskedAfterLock(
+      [...ids, ...shadow],
+      plan.nights[plan.nights.length - 1]!,
+      deps.maskedLockD,
+    );
+    if (masked.length > 0) {
+      ids = ids.filter((id) => !masked.includes(id));
+      shadow = shadow.filter((id) => !masked.includes(id));
+      out(
+        `${tag}: refused ${masked.join(",")} (kept for a forward test: not scored on sessions after its lock date)`,
+      );
     }
     if (deps.prepareSnapshot === undefined) {
       out("replay: failed (no snapshot source)");
