@@ -14,7 +14,7 @@ import { meanOf, partialSpearman, pearson, spearman, weightedQuantile } from "./
 export const BASKETS = 200; // threshold-ok: design 3.5 P1b, seeded baskets per block
 export const BASKET_SIZE = 5; // threshold-ok: design 3.5 P1b, the night's five
 export const MIN_SURVIVORS = 10; // threshold-ok: design 3.5 P1b
-export const MIN_BAND = 20; // threshold-ok: design 3.5 S-move, names per band
+export const MIN_BAND = 5; // threshold-ok: D-1922, names per band (the design said 20: see CHOICES, S-move)
 export const MIN_COMMON_RETURNS = 18; // threshold-ok: as the outcome's 18 of 20
 export const MIN_PAIRS = 10; // threshold-ok: fewest pairs for a rank correlation
 export const FIFTH = 5; // threshold-ok: design 3.6 V-state, fifths
@@ -183,7 +183,7 @@ export function basketPlacebo(
 export const smoveRows = (sec: Section): Survivor[] =>
   sec.survivors.filter((s) => s.k !== null && s.touched !== null);
 
-/** Touch rate of the three k bands (lowest k first), or null when a band has fewer than 20 names. */
+/** Touch rate of the three k bands (lowest k first), or null when a band has fewer than MIN_BAND names. */
 export function bandRates(
   sec: Section,
   edges: readonly [number, number],

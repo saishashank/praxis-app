@@ -168,7 +168,7 @@ describe("planted positive and negative controls", () => {
     expect(wide[0]!.verdict).toBe("FAIL");
     expect(wide[2]!.verdict).toBe("FAIL");
     expect(wide[2]!.checks.stable).toBe(false);
-    const few = runTierA(planted(48, { names: 30 }), c);
+    const few = runTierA(planted(48, { names: 12 }), c);
     expect(few[2]!.verdict).toBe("INCONCLUSIVE");
     expect(few[2]!.p).toBe(1);
   });

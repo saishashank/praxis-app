@@ -204,7 +204,7 @@ export type Constants = {
   /** S-move: the W0 terciles of k and the three bands' W0 touch rates (lowest k first). */
   readonly edges: readonly [number, number];
   readonly rates: readonly [number, number, number];
-  /** W0 blocks with 20 names in every band; the rates are not readable below the block floor. */
+  /** W0 blocks with 5 names in every band; the rates are not readable below the block floor. */
   readonly smoveBlocks: number;
   /** K-pairs: the W0 thirds of the night's-five mean trailing correlation. */
   readonly linkThirds: readonly [number, number];
