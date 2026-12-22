@@ -65,6 +65,13 @@ const TRADING_DIRS = [
 ];
 const inTrading = (f: string): boolean => TRADING_DIRS.some((d) => rel(f).startsWith(`${d}/`));
 
+/**
+ * D-1922: the one named script that reads the picks folder. The offline ASX risk look must run on the app's own
+ * dailyVol60 and SL.v1 selection (not a copy), and the research folder may not import them, so this kit hands them in.
+ * It ranks, sizes and writes nothing; it has no database access.
+ */
+const RESEARCH_KIT = "scripts/research/risk/appKit.ts";
+
 describe("picks are never read by ranking or sizing", () => {
   it("is imported only by the review sections and by pages", () => {
     const importers = importersOfPicks().filter((f) => !f.startsWith("src/lib/picks/"));
@@ -103,14 +110,17 @@ describe("picks are never read by ranking or sizing", () => {
       f.startsWith("src/lib/preopenShadow/") ||
       // D-1872: the announcement-tone shadow trial reads the same session helper and bar types and writes only run_record rows.
       f.startsWith("src/lib/sentiment/") ||
-      f.startsWith("src/app/");
+      f.startsWith("src/app/") ||
+      f === RESEARCH_KIT;
     expect(importers.filter((f) => !allowed(f))).toEqual([]);
     // and the review import exists, so this guard is not vacuous
     expect(importers).toContain("src/lib/review/sections.ts");
   });
 
   it("is imported by no ranking, sizing, arena, replay, learning, statistics, config or worker module", () => {
-    const bad = importersOfPicks().filter((f) => inTrading(path.join(ROOT, f)));
+    const bad = importersOfPicks()
+      .filter((f) => f !== RESEARCH_KIT)
+      .filter((f) => inTrading(path.join(ROOT, f)));
     expect(bad).toEqual([]);
     expect(allCode.filter(inTrading).length).toBeGreaterThan(50); // the scan really looked
   });
