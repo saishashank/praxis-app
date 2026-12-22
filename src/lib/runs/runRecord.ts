@@ -180,17 +180,47 @@ export async function latestPerJob(
   }));
 }
 
-// The history-export records (one per exported month, concurrency key
-// `backfill-history:export:%`) are the proof that a month of announcements is in a history file
-// (M2 T10 prune guard, src/lib/maintenance/retention.ts). Announcements are pruned 400 days after
-// publication, long after the 180-day run-record retention, so these tiny records are kept.
+// Rows that outlive the 180-day run retention (D-1916), as concurrency-key prefixes:
+//  - the history-export records (one per exported month) are the proof that a month of announcements is in a history
+//    file (M2 T10 prune guard, src/lib/maintenance/retention.ts). Announcements are pruned 400 days after publication,
+//    long after the run records, so these tiny records are kept;
+//  - the nightly shadow rows a forward trial rebuilds from, and the stored-once trial verdicts (without them a trial
+//    loses its first nights, and a decided one is decided again from what is left);
+//  - the overnight-gate and ML shadow rows the meta-label shadow reads back over 500 days;
+//  - the system latches and their re-arm records, the harm alarm and the forward monitors (a withdrawn line must not
+//    come back by itself).
+// A new trial that rebuilds from stored nights adds its prefixes here.
 export const EXPORT_RECORD_KEY_PATTERN = "backfill-history:export:%";
+export const KEPT_RUN_KEY_PATTERNS: readonly string[] = [
+  EXPORT_RECORD_KEY_PATTERN,
+  "sl52h-shadow:%",
+  "sl52h-trial:%",
+  "sl-res-shadow:%",
+  "sl-res-trial:%",
+  "unproven-trial:%",
+  "industry-mom:%",
+  "industry-mom-trial:%",
+  "ml-shadow:%",
+  "ml-trial:%",
+  "score-trial:%",
+  "tone-shadow:%",
+  "tone-trial:%",
+  "preopen-shadow:%",
+  "preopen-shadow-trial:%",
+  "net-cost-trial:%",
+  "overnight-gate:%",
+  "proof-latch:%",
+  "proof-monitor:%",
+  "pick-harm:%",
+];
 
+/** One delete over the started_at index; the kept rows are a few a night, so the walked range stays small. */
 export async function pruneRuns(db: Client, now: string, retentionDays: number): Promise<number> {
   const cutoff = new Date(Date.parse(now) - retentionDays * 86_400_000).toISOString();
+  const keep = " AND concurrency_key NOT LIKE ?".repeat(KEPT_RUN_KEY_PATTERNS.length);
   const res = await db.execute({
-    sql: "DELETE FROM run_record WHERE started_at < ? AND concurrency_key NOT LIKE ?",
-    args: [cutoff, EXPORT_RECORD_KEY_PATTERN],
+    sql: `DELETE FROM run_record WHERE started_at < ?${keep}`,
+    args: [cutoff, ...KEPT_RUN_KEY_PATTERNS],
   });
   return res.rowsAffected;
 }

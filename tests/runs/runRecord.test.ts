@@ -103,3 +103,38 @@ describe("run records", () => {
     expect(r.rows.map((x) => x.concurrency_key)).toEqual(["new"]);
   });
 });
+
+describe("run-record retention keeps forward-trial rows, verdicts and latches (D-1916)", () => {
+  it("keeps a 200-day-old trial night, verdict and latch and still deletes other old rows", async () => {
+    const old = "2026-01-01T00:00:00.000Z";
+    const kept = [
+      "backfill-history:export:asx_announcements:2025-01",
+      "industry-mom-trial:AU",
+      "industry-mom:AU:2026-01-01",
+      "ml-shadow:AU:2026-01-01",
+      "overnight-gate:AU:2026-01-01",
+      "pick-harm:AU",
+      "preopen-shadow:AU:2026-01-01",
+      "proof-latch:AU:risk-range",
+      "proof-latch:AU:risk-range:rearm:D-1",
+      "proof-monitor:AU:x",
+      "sl-res-shadow:AU:2026-01-01",
+      "sl-res-trial:AU",
+      "sl52h-shadow:AU:2026-01-01",
+      "sl52h-trial:AU",
+      "tone-shadow:AU:2026-01-01",
+      "unproven-trial:AU",
+    ];
+    const gone = [
+      "arena-close:AU:2026-01-01",
+      "ml-trial-progress:AU:2026-01-01",
+      "picks-health:AU:2026-01-01",
+    ];
+    for (const k of [...kept, ...gone]) {
+      await startRun(db, { job: k.split(":")[0]!, concurrencyKey: k, now: old });
+    }
+    expect(await pruneRuns(db, "2026-07-20T00:00:00.000Z", 180)).toBe(gone.length);
+    const r = await db.execute("SELECT concurrency_key AS k FROM run_record");
+    expect(r.rows.map((x) => String(x.k)).sort()).toEqual([...kept].sort());
+  });
+});
