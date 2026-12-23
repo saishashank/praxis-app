@@ -22,8 +22,8 @@ import type { LogTrade } from "./match";
 
 /** The broker profile the Owner's fees are calculated with (D-895). */
 export const FEE_PROFILE = "P6";
-/** The first trade date C1 counts: the day its pre-registration is pushed. Null until then, so nothing is counted. */
-export const C1_FROM_D: string | null = null;
+/** The first trade date C1 counts: the day its pre-registration (PC-COST) was pushed. */
+export const C1_FROM_D: string | null = "2026-12-24";
 
 export const FEE_PARCELS_AUD = [500, 1000, 2000, 5000, 10_000] as const; // threshold-ok: D-1920 the parcels of the fee table
 export const BREAK_EVEN_PARCELS_AUD = [2000, 5000, 10_000] as const; // threshold-ok: D-1920 the parcels of the break-even card
