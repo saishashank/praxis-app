@@ -653,6 +653,25 @@
         "window": "2019-11-01..2026-10-30"
       },
       "note": "one look spent; never re-run on this window"
+    },
+    {
+      "seq": 59,
+      "item": "M15",
+      "lineage": "pc_e1_dividend_month",
+      "market": "AU",
+      "sha": "c8594ef17ad29fb688aa0decc59a33ef2f3ef8c17e04760ce8005071d45ae6b6",
+      "preregPath": "docs/research/prereg/PC-E1.json",
+      "lookedAt": "2026-12-23T23:27:33Z",
+      "verdict": "NULL",
+      "nSetups": 41,
+      "nBlocks": 41,
+      "stats": {
+        "meanBlock": -0.001351,
+        "t": -0.66,
+        "p": 0.7435,
+        "window": "2022-01-03..2026-05-19"
+      },
+      "note": "one look spent; never re-run on this window"
     }
   ]
 }

@@ -13,6 +13,7 @@ export const LINEAGE_NAMES: Readonly<Record<string, LineageName>> = {
   f1_v2_mom: { name: "Long-hold momentum rule", kind: "offline" },
   // D-1914: the two spent one-look windows of D-1905 and D-1912, on the ledger so they are never read again
   d1905_measure_rank: { name: "Five measures ranked against later returns", kind: "offline" },
+  pc_e1_dividend_month: { name: "Dividend-month timing", kind: "offline" },
   d1912_hi52_low_turnover: {
     name: "52-week high with low turnover, on a second market",
     kind: "offline",

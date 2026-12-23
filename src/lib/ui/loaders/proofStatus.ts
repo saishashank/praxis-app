@@ -39,6 +39,7 @@ export const EARLIER_FAILED: readonly string[] = [
   "The 52-week-high money rule on Australian history (18 December 2026)",
   "The same rule with low turnover on Indian shares (20 December 2026)",
   "A low-volatility and 52-week-high combination on history",
+  "Dividend-month timing on Australian history (24 December 2026)",
 ];
 
 export type HistoryLine = { readonly name: string; readonly status: string };
