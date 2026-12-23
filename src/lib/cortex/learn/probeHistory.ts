@@ -73,18 +73,18 @@ const angleRange = (domain: number, numbers: readonly number[]): string[] =>
 
 /** The registry measures kept for a forward test, and the 22 announcement measures of CXA-004. */
 export const MASKED_MEASURE_IDS: readonly string[] = [
-  ...angleRange(1, [1, 2, 6, 10, 11]),
-  ...angleRange(2, [3, 4]),
-  ...angleRange(4, [5, 7, 8]),
-  ...angleRange(6, [3]),
-  ...angleRange(8, [3]),
-  ...angleRange(3, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
-  ...angleRange(4, [4]),
-  ...angleRange(5, [10]),
-  ...angleRange(6, [2, 6, 7, 8]),
-  ...angleRange(8, [4, 6]),
-  ...angleRange(9, [2, 3]),
-  ...angleRange(10, [5, 6]),
+  ...angleRange(1, [1, 2, 6, 10, 11]), // threshold-ok: angle ids
+  ...angleRange(2, [3, 4]), // threshold-ok: angle ids
+  ...angleRange(4, [5, 7, 8]), // threshold-ok: angle ids
+  ...angleRange(6, [3]), // threshold-ok: angle ids
+  ...angleRange(8, [3]), // threshold-ok: angle ids
+  ...angleRange(3, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), // threshold-ok: angle ids
+  ...angleRange(4, [4]), // threshold-ok: angle ids
+  ...angleRange(5, [10]), // threshold-ok: angle ids
+  ...angleRange(6, [2, 6, 7, 8]), // threshold-ok: angle ids
+  ...angleRange(8, [4, 6]), // threshold-ok: angle ids
+  ...angleRange(9, [2, 3]), // threshold-ok: angle ids
+  ...angleRange(10, [5, 6]), // threshold-ok: angle ids
 ];
 
 /** The ids of `ids` that must not be scored on a window that ends on `lastD` (empty while there is no lock). */

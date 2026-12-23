@@ -6,7 +6,6 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth/guard";
 import { ownerToolsVisibleTo } from "@/lib/auth/ownerToolsGuard";
 import { getConfig } from "@/lib/config/store";
-import { authDb, mainDb } from "@/lib/db/client";
 import { ownerTools } from "@/lib/preferences/ownerTools";
 import { PROFIT_NOT_PROVEN, PROOF_CLASS_LABELS } from "@/lib/proof/evidence";
 import { envFor } from "@/lib/ui/loaders/shell";
@@ -60,20 +59,20 @@ function RecordSoFar({ record }: { record: ProofRecord | null }) {
 
 export default async function ProofPage() {
   const user = await requireUser("read", "/picks/proof");
-  if (Number(await getConfig(mainDb(), "proof_status_page")) !== 1) notFound(); // money-float-ok: a flag
+  const env = await envFor(user);
+  if (Number(await getConfig(env.main, "proof_status_page")) !== 1) notFound(); // money-float-ok: a flag
   // the fee arithmetic lives in the Owner-tools section, which is only ever loaded lazily (UX-131)
   const { COST_ALARM_TEXT, CURRENCY_SIGN, PAPER_PARCEL_SENTENCE } =
     await import("@/lib/ownerTools/tradeLog/costReport");
   const { FeeTable } = await import("@/components/ownerTools/CostReport");
-  const env = await envFor(user);
   const owner = await ownerToolsVisibleTo(user).catch(() => false);
-  const m = await loadProofStatus(mainDb(), env.market, { owner });
+  const m = await loadProofStatus(env.main, env.market, { owner });
   const spread = m.fills?.spread;
   // the Owner's own limits belong to the pick card, so they show only with its key
-  const cardOn = Number(await getConfig(mainDb(), "owner_pick_checks_card")) === 1; // money-float-ok: a flag
+  const cardOn = Number(await getConfig(env.main, "owner_pick_checks_card")) === 1; // money-float-ok: a flag
   const prefs =
     owner && cardOn
-      ? await ownerTools({ auth: authDb(), main: mainDb() }, user, process.env).catch(() => null)
+      ? await ownerTools({ auth: env.auth, main: env.main }, user, process.env).catch(() => null)
       : null;
   const limitLines =
     prefs === null
