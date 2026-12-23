@@ -24,6 +24,16 @@ export const HISTORY_TESTS: readonly { id: string; name: string; latch: LatchId 
   { id: "M1", name: "Machine check: volatile shares stay volatile", latch: null },
 ];
 
+/** The tests that credit a Cortex measure or a note on the card: named only so that a failure is listed. */
+export const SECOND_TESTS: readonly { id: string; name: string }[] = [
+  { id: "V-long", name: "One-year swing adds to the 60-session swing" },
+  { id: "V-range", name: "Daily high-low range adds to the 60-session swing" },
+  { id: "R-regime", name: "Shares swing more in a risk-off market" },
+  { id: "K-pairs", name: "Link and industry concentration of the night's picks" },
+  { id: "V-state", name: "A calm share's swing is understated" },
+  { id: "L-exit", name: "Exit-liquidity warning" },
+];
+
 /** History tests of pick rules that had already failed when this page was built. */
 export const EARLIER_FAILED: readonly string[] = [
   "The 52-week-high money rule on Australian history (18 December 2026)",
@@ -196,9 +206,11 @@ export async function loadProofStatus(
     history: HISTORY_TESTS.map((t) => historyLine(t, rows, latched)),
     failed: [
       ...EARLIER_FAILED,
-      ...HISTORY_TESTS.filter((t) =>
-        rows.some((r) => r.test === t.id && (r.verdict === "FAIL" || r.verdict === "HARM")),
-      ).map((t) => `${t.name} (history test)`),
+      ...[...HISTORY_TESTS, ...SECOND_TESTS]
+        .filter((t) =>
+          rows.some((r) => r.test === t.id && (r.verdict === "FAIL" || r.verdict === "HARM")),
+        )
+        .map((t) => `${t.name} (history test)`),
     ],
     harm: { line, banner },
     tripwire: moved

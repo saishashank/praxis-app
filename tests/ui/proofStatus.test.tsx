@@ -10,6 +10,7 @@ import { setConfig } from "@/lib/config/store";
 import { invalidateConfigCache } from "@/lib/config/runtime";
 import {
   buildRecord,
+  EARLIER_FAILED,
   historyLine,
   HISTORY_TESTS,
   loadProofStatus,
@@ -108,6 +109,24 @@ describe("history lines", () => {
       "no verdict",
     );
     expect(historyLine(t, [row({})], new Set(["risk-range"])).status).toContain("withdrawn");
+  });
+});
+
+describe("the committed look (D-1925)", () => {
+  it("lists what passed, had no verdict and failed, second-tier failures included", async () => {
+    const m = await loadProofStatus(world.main, "AU", { owner: false, lockD: null });
+    expect(m.history.map((h) => h.status)).toEqual([
+      "passed 24 Dec 2026",
+      "failed 24 Dec 2026",
+      "no verdict 24 Dec 2026",
+      "passed 24 Dec 2026",
+      "passed 24 Dec 2026",
+    ]);
+    expect(m.failed.slice(EARLIER_FAILED.length)).toEqual([
+      "Tonight's five together (history test)",
+      "Link and industry concentration of the night's picks (history test)",
+    ]);
+    expect(m.proven).toEqual([]);
   });
 });
 

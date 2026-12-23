@@ -46,7 +46,7 @@ export type ProvenEntry = {
 };
 
 export const evidenceRows = (): readonly EvidenceRow[] =>
-  evidenceFile.entries as readonly EvidenceRow[];
+  evidenceFile.entries as unknown as readonly EvidenceRow[]; // the shape is checked by registry-check in CI
 
 export const provenEntries = (): readonly ProvenEntry[] =>
   ledgerFile.proven as readonly ProvenEntry[];
