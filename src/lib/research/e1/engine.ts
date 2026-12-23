@@ -321,9 +321,12 @@ export function randomFlagger(secs: readonly Valued[], real: Flagger, seed: numb
   return (code, n) => chosen.get(n.d)!.has(code);
 }
 
-/** Shuffled ex-dates: each payer borrows another payer's list, one permutation per seed for the whole window. */
-export function shuffledFlagger(data: E1Data, seed: number): Flagger {
-  const codes = [...data.codes.values()].filter((c) => c.ex.length > 0).map((c) => c.code);
+/**
+ * Shuffled ex-dates: each payer borrows another payer's list, one permutation per seed for the whole window. Only names
+ * the claim ever tests take part: lists of codes outside it would thin the flags and leave too few blocks to score.
+ */
+export function shuffledFlagger(secs: readonly Valued[], data: E1Data, seed: number): Flagger {
+  const codes = [...new Set(secs.flatMap((s) => s.values.map((v) => v.code)))].sort();
   const shuffled = codes
     .map((code) => ({ code, u: hashUnit(`E1|S|${seed}|${code}`) }))
     .sort((a, b) => a.u - b.u || (a.code < b.code ? -1 : 1))
@@ -351,7 +354,7 @@ export function runE1Placebo(secs: readonly Valued[], data: E1Data): PlaceboResu
     return s.blocks < MIN_QUALIFYING ? Number.POSITIVE_INFINITY : s.t;
   };
   const random = zRule(seeds.map((i) => z(randomFlagger(secs, real, i))));
-  const shuffled = zRule(seeds.map((i) => z(shuffledFlagger(data, i))));
+  const shuffled = zRule(seeds.map((i) => z(shuffledFlagger(secs, data, i))));
   // planted control: a random flag, with and without the premium added to the flagged names before the cut-offs
   const flag = randomFlagger(secs, real, SEEDS);
   const plain = statOf(series(secs, flag).map((b) => b.x)).mean;

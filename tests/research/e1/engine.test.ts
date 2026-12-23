@@ -134,10 +134,12 @@ describe("placebos", () => {
       expect(s.values.filter((v) => random(v.code, s)).length).toBe(
         s.values.filter((v) => flag(v.code, s)).length,
       );
-    const d = data(100);
-    const shuffled = E.shuffledFlagger(d, 3);
+    // codes 100 to 149 paid too but are never in the universe: their dates are never borrowed, so the count stays whole
+    const d = data(150);
+    const inside = [...d.codes.keys()].slice(0, 100);
+    const shuffled = E.shuffledFlagger(secs, d, 3);
     const night = { ...secs[0]!, d: "2022-01-03", start: "2022-01-04" };
-    const on = [...d.codes.keys()].filter((c) => shuffled(c, night)).length;
-    expect(on).toBe([...d.codes.values()].filter((c) => E.alignedAt(c.ex, night)).length);
+    const on = inside.filter((c) => shuffled(c, night)).length;
+    expect(on).toBe(inside.filter((c) => E.alignedAt(d.codes.get(c)!.ex, night)).length);
   });
 });
