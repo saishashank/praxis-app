@@ -435,6 +435,27 @@ function build(
 }
 
 /**
+ * D-1915: one pick rebuilt from its input at its published profile and rank, with the same sizing as the night; null
+ * when the profile has no settings or the input cannot be sized. The parity check compares its hash with the stored one.
+ */
+export function rebuildPick(
+  inp: PickInput,
+  profile: string,
+  rank: number,
+  ctx: GenerateContext,
+): Pick | null {
+  const spec = ctx.picks.profiles[profile];
+  const amount = ctx.picks.portfolioAmounts[profile];
+  if (spec === undefined || amount === undefined) return null;
+  const caps = {
+    maxPct: String(spec.maxPctPerPick),
+    riskPct: String(spec.riskPctPerPick),
+    amountMicro: BigInt(amount) * MICRO,
+  };
+  return build(inp, profile, rank, ctx, caps, spec.tiers);
+}
+
+/**
  * D-1908: a profile's SL.v1 inputs under the reserve rule: the first TAKE_PER_DAY shortlist names it does not
  * hold, looking at ranks 1 to TAKE_PER_DAY + reserve (the reserve is the ranks after the fifth). The strategy
  * inputs and every other input pass through unchanged. Pure.

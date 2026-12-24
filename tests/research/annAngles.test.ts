@@ -362,6 +362,24 @@ describe("the trigger on a database (ZZ)", () => {
     expect(await count(db, "SELECT COUNT(*) n FROM holdout_look_refusal")).toBe(0);
   });
 
+  it("reports beside each verdict the holdout sessions whose values were computed again (CXA-004b)", async () => {
+    const db = await freshDb("main");
+    await allowMarket(db, "ZZ");
+    await plantArchive(db, "ZZ", days.slice(0, 252));
+    const panel = async () =>
+      Object.assign(panelOf({ "A-D3-01": 1 }), {
+        recomputed: new Set([days[0]!, days[250]!, days[251]!]),
+      });
+    const labelCoverage = async () => ({ labelled: 90, items: 100 });
+    await runAnnCalibration(db, at(days[251]!), { io, panel, labelCoverage });
+    const stats = (await db.execute("SELECT stats_json FROM research_result")).rows.map(
+      (r) => JSON.parse(String(r.stats_json)) as { holdRecomputed?: number },
+    );
+    expect(stats).toHaveLength(23);
+    // days[0] is in development and is not counted
+    expect(stats.every((s) => s.holdRecomputed === 2)).toBe(true);
+  });
+
   it("252 sessions with no panel source: the meter reads 'met', nothing is looked at", async () => {
     const db = await freshDb("main");
     await allowMarket(db, "ZZ");

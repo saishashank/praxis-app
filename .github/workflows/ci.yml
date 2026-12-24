@@ -114,7 +114,7 @@ jobs:
           E2E_SCENARIO: rich
           E2E_STATES: all
       - name: E2E lane rich - the Owner tools switched on (UX-131, AT-77; opt-in state, D-1243)
-        run: npx playwright test e2e/m21-owner-tools-on.spec.ts e2e/m21-at82.spec.ts --project=desktop
+        run: npx playwright test e2e/m21-owner-tools-on.spec.ts e2e/m21-at82.spec.ts e2e/pa-broken-night.spec.ts --project=desktop
         env:
           E2E_SCENARIO: rich
           E2E_STATES: all,owner-tools-on

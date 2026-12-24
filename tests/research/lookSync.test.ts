@@ -5,11 +5,11 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Client } from "@libsql/client";
-import { LEDGER_PATH, parseLedger } from "@/lib/research/ledgerFile";
+import { frozenTextFor, LEDGER_PATH, parseLedger } from "@/lib/research/ledgerFile";
 import { LINEAGE_NAMES, lineageName } from "@/lib/research/names";
 import { preregister, sha256Hex } from "@/lib/research/registry";
 import { RESEARCH_STEPS } from "@/lib/research/night";
-import { diskIo, syncLedger, type LedgerIo } from "@/lib/research/steps/lookSync";
+import { diskIo, storedPlan, syncLedger, type LedgerIo } from "@/lib/research/steps/lookSync";
 import { registryRows } from "@/lib/research/view";
 import { cleanupTempDbs, freshDb } from "../db/helpers";
 
@@ -71,6 +71,33 @@ describe("syncLedger", () => {
     expect(await n(db, "holdout_look")).toBe(1);
     expect(await n(db, "holdout_look_refusal")).toBe(0);
     expect(await warns(db)).toEqual([]);
+  });
+
+  it("a plan longer than the database takes is stored as a pointer with the file's full hash, once", async () => {
+    const db = await freshDb("main");
+    const long = JSON.stringify({ hypothesis: "x".repeat(9000) });
+    const files = io(ledgerOf({ sha: sha256Hex(long) }), long);
+    expect(await syncLedger(db, { market: "AU", now: NOW }, files)).toEqual({
+      imported: 1,
+      present: 0,
+      problems: 0,
+    });
+    const row = (await db.execute("SELECT frozen_json, sha FROM research_prereg")).rows[0]!;
+    expect(JSON.parse(String(row.frozen_json))).toEqual({
+      preregPath: "docs/research/prereg/ZZ-1.json",
+      sha256: sha256Hex(long),
+    });
+    expect(row.sha).toBe(sha256Hex(String(row.frozen_json)));
+    expect(await syncLedger(db, { market: "AU", now: NOW }, files)).toEqual({
+      imported: 0,
+      present: 1,
+      problems: 0,
+    });
+    // a long file that no longer matches its hash is still refused
+    const other = await freshDb("main");
+    const bad = io(ledgerOf({ sha: sha256Hex(long) }), long.replace("x", "y"));
+    expect((await syncLedger(other, { market: "AU", now: NOW }, bad)).problems).toBe(1);
+    expect(await n(other, "research_prereg")).toBe(0);
   });
 
   it("another market's entry is not imported", async () => {
@@ -165,6 +192,18 @@ describe("syncLedger", () => {
 });
 
 describe("the committed ledger (D-1609)", () => {
+  it("every entry's stored plan fits the database, markets that are off included", () => {
+    const { entries } = parseLedger(readFileSync(path.join(process.cwd(), LEDGER_PATH), "utf8"));
+    for (const e of entries) {
+      const plan = storedPlan(
+        e,
+        frozenTextFor(e.preregPath, (f) => diskIo.read(f))!,
+      );
+      expect(plan.length, e.lineage).toBeLessThanOrEqual(8000);
+      expect(() => JSON.parse(plan) as unknown, e.lineage).not.toThrow();
+    }
+  });
+
   const ledger = parseLedger(readFileSync(path.join(process.cwd(), LEDGER_PATH), "utf8"));
 
   it("entry 1 is the F1.v2-mom look: NULL, stays in shadow, under the gap cap", () => {
@@ -182,7 +221,7 @@ describe("the committed ledger (D-1609)", () => {
     const db = await freshDb("main");
     const a = await syncLedger(db, { market: "AU", now: NOW });
     // every recorded look of the committed ledger (F1.v2-mom and the later offline looks) comes in once
-    const looks = ledger.entries.filter((e) => e.verdict !== undefined).length;
+    const looks = ledger.entries.filter((e) => e.verdict !== undefined && e.market === "AU").length;
     expect(a).toEqual({ imported: looks, present: 0, problems: 0 });
     expect(
       (await db.execute("SELECT verdict FROM holdout_look WHERE lineage = 'f1_v2_mom'")).rows[0]!

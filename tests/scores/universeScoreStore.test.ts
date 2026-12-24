@@ -253,9 +253,9 @@ describe("migration 0044_universe_score (D-1867)", () => {
     await migrateUp(d2, ms);
     const after = await schemaOf(d2);
     expect(after.join("\n")).toContain("universe_score");
-    expect(await migrateDown(d2, ms, 1)).toEqual({ rolledBack: 1, version: 43 });
+    expect(await migrateDown(d2, ms, 2)).toEqual({ rolledBack: 2, version: 43 });
     expect((await schemaOf(d2)).join("\n")).not.toContain("universe_score");
-    expect(await migrateUp(d2, ms)).toEqual({ applied: 1, version: 44 });
+    expect(await migrateUp(d2, ms)).toEqual({ applied: 2, version: 45 });
     expect(await schemaOf(d2)).toEqual(after);
   });
 });

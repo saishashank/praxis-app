@@ -87,7 +87,7 @@ describe("0039_m20_markets_data", () => {
     const before = (
       await d2.execute("SELECT code, mode, enabled FROM market ORDER BY code")
     ).rows.map((r) => ({ ...r }));
-    expect(await migrateDown(d2, ms, 6)).toEqual({ rolledBack: 6, version: 38 });
+    expect(await migrateDown(d2, ms, 7)).toEqual({ rolledBack: 7, version: 38 });
     const names = (await schemaOf(d2)).join("\n");
     for (const t of NEW_TABLES) expect(names).not.toContain(`table:${t}:`);
     const cols = (await d2.execute("SELECT name FROM pragma_table_info('market')")).rows.map((r) =>
@@ -101,7 +101,7 @@ describe("0039_m20_markets_data", () => {
           .rows[0]!.v,
       ),
     ).toBe(1);
-    expect(await migrateUp(d2, ms)).toEqual({ applied: 6, version: 44 });
+    expect(await migrateUp(d2, ms)).toEqual({ applied: 7, version: 45 });
     expect(await schemaOf(d2)).toEqual(after);
     expect(
       (await d2.execute("SELECT code, mode, enabled FROM market ORDER BY code")).rows.map((r) => ({

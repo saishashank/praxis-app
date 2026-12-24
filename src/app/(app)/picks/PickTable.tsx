@@ -36,6 +36,7 @@ export function PickTable({
   profile,
   masked,
   beatsLuck,
+  ledgerWording = false,
   chips,
   realD,
   extras,
@@ -45,6 +46,7 @@ export function PickTable({
   profile: string;
   masked: boolean;
   beatsLuck: boolean;
+  ledgerWording?: boolean;
   chips: ReadonlyMap<string, AlertChipView>;
   realD: string | null;
   extras: ReadonlyMap<string, ReactNode> | null;
@@ -130,6 +132,7 @@ export function PickTable({
                         profile={profile}
                         masked={masked}
                         beatsLuck={beatsLuck}
+                        ledgerWording={ledgerWording}
                         chip={chips.get(`${realD}.${profile}.${p.rank}`) ?? null}
                         extra={extras?.get(p.id) ?? null}
                       />

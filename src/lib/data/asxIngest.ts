@@ -1,6 +1,11 @@
 // ASX store step (D-194): the commit half of the GitHub ASX fetch. Reads what scripts/asx/fetch.mjs
 // wrote (no secret was involved in fetching) and stores it with the app's own code paths:
 //   feed.json / history-NNN.json -> ingestFeed (first-seen announcements, then the Sentinel queue)
+//   psdeep-NNN.json          -> (D-1911) the price-sensitive back-fill: only items flagged price sensitive, and only
+//                               after psdeep-meta.json says the paged list was contiguous AND at least 95 % of the
+//                               items dated 25 Nov to 19 Dec already exist as price-sensitive rows within a minute;
+//                               otherwise NOTHING from those files is stored and the step exits non-zero. On success
+//                               a run_record marker (job asx-ps-backfill) records coveredFrom for the CXA-004a counter.
 //   companies.csv            -> importUniverse (once per trading day; a repeat is "already applied")
 // and records the poll in `sentinel_poll_day` with the Worker's own statement, so System Health
 // sees the Sentinel polling. Bundled and run by scripts/asx/ingest.mjs. Output: counts only, never
@@ -32,6 +37,13 @@ import {
 } from "@/lib/data/codeHistory";
 import { loadEffectiveCap } from "@/lib/sentinel/cap";
 import { ingestFeed } from "@/lib/sentinel/ingest";
+import {
+  overlapAudit,
+  parsePsMeta,
+  psItemsOf,
+  recordPsBackfill,
+  type RawItem,
+} from "@/lib/data/psBackfill";
 
 /** The market of the ASX feed this module ingests: the home market (M19 C2, D-1051). */
 const MARKET = HOME_MARKET;
@@ -58,6 +70,84 @@ export function pollDayStatement(nowIso: string, date: string, ok: boolean) {
       "last_ok_at = COALESCE(excluded.last_ok_at, last_ok_at)",
     args: [MARKET, ASX_SOURCE, date, ok ? 1 : 0, ok ? 0 : 1, ok ? nowIso : null],
   };
+}
+
+/**
+ * D-1911: audits and stores the psdeep files of `dir`. All or nothing: a meta file that is missing, not contiguous,
+ * or an overlap below 95 % stores no row from these files and returns false. Returns true when the files were
+ * stored and the marker written.
+ */
+async function storePsBackfill(
+  db: Client,
+  dir: string,
+  read: (name: string) => string | null,
+  now: string,
+  maxItems: number | undefined,
+  out: (line: string) => void,
+): Promise<boolean> {
+  const names = readdirSync(dir)
+    .filter((n) => /^psdeep-\d{3}\.json$/.test(n))
+    .sort();
+  const meta = parsePsMeta(read("psdeep-meta.json"));
+  if (meta === null) {
+    out("asx-ingest psdeep: refused (no readable psdeep-meta.json), nothing stored");
+    return false;
+  }
+  let dropped = 0;
+  const bodies: string[] = [];
+  const kept: RawItem[] = [];
+  for (const name of names) {
+    const items = psItemsOf(read(name) ?? "");
+    if (items === null) {
+      out(`asx-ingest psdeep: refused (${name} is not a feed), nothing stored`);
+      return false;
+    }
+    dropped += items.dropped;
+    kept.push(...items.kept);
+    bodies.push(items.keptBody);
+  }
+  out(`asx-ingest psdeep: dropped_non_ps=${dropped}`);
+  const overlap = await overlapAudit(db, kept);
+  out(`asx-ingest psdeep-audit: overlap=${overlap.matched}/${overlap.n} pass=${overlap.pass}`);
+  if (!meta.contiguous || !overlap.pass) {
+    out(
+      `asx-ingest psdeep: refused (${!meta.contiguous ? "the paged list is not contiguous" : "the overlap audit failed"}), nothing stored`,
+    );
+    return false;
+  }
+  let ok = true;
+  for (let i = 0; i < names.length; i += 1) {
+    const sha = createHash("sha256").update(bodies[i]!).digest("hex");
+    const r = await ingestFeed({
+      db,
+      feed: bodies[i]!,
+      sha,
+      today: sydneyDate(Date.parse(now)),
+      now,
+      maxItems,
+    });
+    if (r.ok) out(`asx-ingest ${names[i]}: ok seen=${r.seen} new=${r.new} assessed=${r.assessed}`);
+    else {
+      out(`asx-ingest ${names[i]}: failed (${r.error})`);
+      ok = false;
+    }
+  }
+  if (!ok) return false;
+  try {
+    await recordPsBackfill(db, {
+      coveredFrom: meta.coveredFrom,
+      contiguous: meta.contiguous,
+      overlap: { matched: overlap.matched, n: overlap.n },
+      items: kept.length,
+      stop: meta.stop,
+      now,
+    });
+    out(`asx-ingest ps-backfill: marker covered_from=${meta.coveredFrom} items=${kept.length}`);
+    return true;
+  } catch {
+    out("asx-ingest ps-backfill: failed (could not store the marker)");
+    return false;
+  }
 }
 
 export async function asxIngestMain(
@@ -137,6 +227,10 @@ export async function asxIngestMain(
         out(`asx-ingest ${name}: failed (${r.error})`);
         exit = 1;
       }
+    }
+    // D-1911: the price-sensitive back-fill, after the feed (its own audit reads what the forward ingest holds)
+    if (existsSync(dir) && readdirSync(dir).some((n) => /^psdeep-\d{3}\.json$/.test(n))) {
+      if (!(await storePsBackfill(db, dir, read, now, cap?.cap, out))) exit = 1;
     }
     await db.execute(pollDayStatement(now, today, feedOk));
     // GL-05: the first poll that was fetched at or after the cut-off and fully stored is the marker

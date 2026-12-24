@@ -31,7 +31,7 @@ describe("0035_m18_outcome_basis", () => {
       (r) => String(r.name),
     );
     expect(cols).toContain("outcome_basis");
-    expect(await migrateDown(db, ms, 10)).toMatchObject({ rolledBack: 10 });
+    expect(await migrateDown(db, ms, 11)).toMatchObject({ rolledBack: 11 });
     const back = (await db.execute("SELECT name FROM pragma_table_info('pick_outcome')")).rows.map(
       (r) => String(r.name),
     );

@@ -78,6 +78,8 @@ export const ROUTES: readonly RouteNode[] = [
   { pattern: "/picks/track-record", label: "Track record", parent: "/picks", tab: "picks" },
   { pattern: "/picks/[id]", label: "Why this pick", parent: "/picks", tab: "picks" },
   { pattern: "/alerts", label: "My alerts", parent: "/picks", tab: "picks" },
+  // D-1919: the status page; a missing route while `proof_status_page` is 0
+  { pattern: "/picks/proof", label: "What is known", parent: "/picks", tab: "picks" },
   // M21 (D-1214, D-1236): the Owner tools. Labels only; the pages answer as a missing route unless the Owner switch is on.
   { pattern: "/recommendations", label: "Recommendations", parent: "/picks", tab: "picks" },
   { pattern: "/holdings", label: "Holdings", parent: "/picks", tab: "picks" },

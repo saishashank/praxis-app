@@ -201,7 +201,9 @@ export async function runPickPortfolio(
   // D-1866: the market regime of the window (one bounded query); a missing row leaves buys unchanged
   const regimeRows = await loadRegimeRows(db, o.market, from, o.d);
   const confirmed = await loadConfirmedActions(db, o.market, o.d);
-  const actions = new Map(codes.map((c) => [c, pickActions(confirmed, c, firstD)]));
+  // from the first bar read, not the first pick: the volatility estimate adjusts its whole window (D-1916); a holding
+  // only ever applies a re-base after its own entry, so earlier ones change nothing else
+  const actions = new Map(codes.map((c) => [c, pickActions(confirmed, c, from)]));
   const costProfile = getCostProfile(settings.costProfile);
   for (const profile of MY_PROFILES) {
     const own = picks.filter((k) => k.profile === profile);

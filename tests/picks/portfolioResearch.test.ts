@@ -13,7 +13,7 @@ import {
   type ProfileParams,
 } from "@/lib/picks/portfolio";
 import { strategyNames } from "@/lib/picks/portfolioWords";
-import { dailyVol60, volScaledBudget } from "@/lib/picks/volSizing";
+import { adjustedCloses, dailyVol60, volScaledBudget } from "@/lib/picks/volSizing";
 import { sessionList } from "./harness";
 
 const M = 1_000_000n;
@@ -122,6 +122,21 @@ describe("sizing volScaled (D-1877)", () => {
     expect(qty(run(calm, { regimeRows: OFF }))).toEqual([12n]); // the halving as before
     expect(qty(run(calm, { regimeRows: OFF, sizing: "volScaled" }))).toEqual([25n]); // not halved
     expect(qty(run(choppy, { regimeRows: OFF, sizing: "volScaled" }))).toEqual([expected]);
+  });
+
+  it("reads the adjusted basis: a planted consolidation is no fake jump (D-1916)", () => {
+    // 1-for-10 on session 40: the stored bars are raw, A$1 before and A$10 from the ex-date
+    const raw = bars(DAYS.map((_, i) => (i < 40 ? 1 : 10)));
+    const ratio = { num: 1n, den: 10n };
+    const actions = new Map([["ZZA", [{ exD: DAYS[40]!, ratio }]]]);
+    const unadjusted = qty(run(raw, { sizing: "volScaled" }));
+    expect(unadjusted[0]!).toBeLessThan(25n);
+    expect(qty(run(raw, { sizing: "volScaled", actions }))).toEqual([25n]);
+    expect(adjustedCloses(raw, actions.get("ZZA"), DAYS[BUY]!)).toEqual(
+      calm.map((b) => b.closeMicro),
+    );
+    // a re-base after session d is not known on d
+    expect(adjustedCloses(raw, actions.get("ZZA"), DAYS[39]!)[0]).toBe(1n * M);
   });
 
   it("never goes below the D-1875 smallest buy", () => {

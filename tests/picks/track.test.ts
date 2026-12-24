@@ -156,3 +156,17 @@ describe("luck-check twin levels", () => {
     expect(t.validUntilD).toBe(L.validUntilD);
   });
 });
+
+describe("no paper buy at or below the stop (D-1916, key picks_track_no_buy_below_stop)", () => {
+  const gapped = [bar(MON, 9.2, 9.2, 9.2, 9.2)];
+
+  it("buys as before with the key off and waits with it on", () => {
+    expect(simulateOutcome(L, gapped, env(MON)).entryD).toBe(MON);
+    expect(simulateOutcome(L, gapped, { ...env(MON), noBuyBelowStop: true }).state).toBe("waiting");
+  });
+
+  it("still buys a later open between the stop and the limit", () => {
+    const later = [...gapped, bar(TUE, 10.0, 10.2, 9.9, 10.1)];
+    expect(simulateOutcome(L, later, { ...env(TUE), noBuyBelowStop: true }).entryD).toBe(TUE);
+  });
+});

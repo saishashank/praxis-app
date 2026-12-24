@@ -7,7 +7,7 @@ import { isOwnerEmail, type AuthEnv } from "@/lib/auth/env";
 import { getConfig } from "@/lib/config/store";
 import { getPreferences, type Preferences } from "./service";
 
-export type OwnerToolPrefs = Pick<Preferences, "real_capital" | "broker_links">;
+export type OwnerToolPrefs = Pick<Preferences, "real_capital" | "broker_links" | "owner_limits">;
 
 /** The pin, from the stored row: an active user with role owner whose e-mail is the pinned one. */
 export async function isPinnedOwnerId(
@@ -38,7 +38,11 @@ export async function ownerTools(
     if (user === null || !(await isPinnedOwnerId(dbs.auth, user.id, env))) return null;
     if ((await getConfig(dbs.main, "owner_real_money_tools")) !== "on") return null; // fails closed on a read error
     const p = await getPreferences(dbs.auth, user.id);
-    return { real_capital: p.real_capital, broker_links: p.broker_links };
+    return {
+      real_capital: p.real_capital,
+      broker_links: p.broker_links,
+      owner_limits: p.owner_limits,
+    };
   } catch {
     return null;
   }

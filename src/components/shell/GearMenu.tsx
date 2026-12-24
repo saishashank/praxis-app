@@ -48,10 +48,13 @@ export function GearMenu({
   role,
   account,
   signOut,
+  statusLink = false,
 }: {
   role: Role;
   account?: Account;
   signOut: () => Promise<void>;
+  /** D-1919: the status page link, only while its key is on. */
+  statusLink?: boolean;
 }) {
   const items = gearFor(role);
   const settings = items.filter((g) => g.id === "settings");
@@ -88,6 +91,15 @@ export function GearMenu({
           </form>
         </li>
       </ul>
+      {statusLink ? (
+        <ul className="m-0 mt-1 list-none border-t border-border p-0 pt-1">
+          <li>
+            <Link href="/picks/proof" className={itemClass}>
+              What is known
+            </Link>
+          </li>
+        </ul>
+      ) : null}
       {others.length > 0 ? (
         <ul className="m-0 mt-1 list-none border-t border-border p-0 pt-1">
           {others.map((g) => (

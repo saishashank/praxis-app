@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "note": "Union bound, valid under any dependence. No frozen pre-registration is edited. No alpha returns on a FAIL. A new confirmatory test is funded from the reserve before its hash.",
+  "ledgers": {
+    "risk": {
+      "total": 0.05,
+      "shares": [
+        { "id": "PC-RISK-A", "alpha": 0.025, "what": "risk tests a pick card needs (Holm over four)" },
+        { "id": "PC-RISK-B", "alpha": 0.015, "what": "tests that credit a Cortex measure (Holm over those hashed)" },
+        { "id": "reserve", "alpha": 0.01, "what": "a later forward replication" }
+      ]
+    },
+    "profit": {
+      "total": 0.1,
+      "shares": [
+        { "id": "D-1908", "alpha": 0.0083, "what": "SL.52h trial (its own K >= 120)" },
+        { "id": "CXA-004", "alpha": 0.02, "what": "announcement measures" },
+        { "id": "CXA-014", "alpha": 0.01, "what": "movers rules" },
+        { "id": "CXA-011", "alpha": 0.01, "what": "shock stops" },
+        { "id": "CXA-008", "alpha": 0.005, "what": "text labels" },
+        { "id": "D-1862-R2", "alpha": 0.005, "what": "unproven picks trial and the round 2 shadows" },
+        { "id": "PC-E1", "alpha": 0.02, "what": "dividend-month timing (Owner yes, 2026-12-21)" },
+        { "id": "PC-AGREE", "alpha": 0.01, "what": "agreement list trial (K >= 100)" },
+        { "id": "reserve", "alpha": 0.0117, "what": "unassigned" }
+      ]
+    }
+  },
+  "proven": []
+}

@@ -2,8 +2,10 @@
 // and their bars over the evidence window, read in batches of codes (no OFFSET, D-903), then the pure
 // rule of ./shortlist.ts. About 450 codes x 330 sessions a night (~150k rows), inside the read budget
 // (D-904). The bars stop at D, so nothing after the decision is read.
+import type { Client } from "@libsql/client";
 import { getCostProfile } from "@/lib/arena/costs";
 import { priceMicro } from "@/lib/arena/marketData";
+import { getConfig } from "@/lib/config/store";
 import { addDays } from "@/lib/data/calendar";
 import { divFloor, type Rational } from "@/lib/money/rational";
 import {
@@ -43,6 +45,11 @@ export type LoadedBars = {
   /** D-1877: the tier of each loaded code (U1 or U2). */
   readonly tierOf?: ReadonlyMap<string, Tier>;
 };
+
+/** D-1913 (key picks_evidence_cost_p6): the fee profile of the shortlist's past-setup figures; undefined = the default. */
+export async function evidenceCostProfile(db: Client): Promise<string | undefined> {
+  return Number(await getConfig(db, "picks_evidence_cost_p6")) === 1 ? "P6" : undefined; // money-float-ok: a 0/1 flag
+}
 
 export async function loadShortlistInputs(
   db: Db,

@@ -40,6 +40,8 @@ export type HeaderProps = {
   signOut: () => Promise<void>;
   /** Who is signed in, for the avatar and the identity row of the account menu (UXR-004). */
   account?: Account;
+  /** D-1919: the status page link in the account menu, only while its key is on. */
+  statusLink?: boolean;
 };
 
 export function AppHeader({
@@ -50,6 +52,7 @@ export function AppHeader({
   badges = {},
   signOut,
   account,
+  statusLink,
 }: HeaderProps) {
   const tabs: TabView[] = tabsFor(role).map((t) => ({
     id: t.id,
@@ -109,7 +112,7 @@ export function AppHeader({
         <div className="ml-auto flex items-center gap-1">
           <RegionMenu market={market} markets={markets} />
           <AlertBell bell={bell} />
-          <GearMenu role={role} account={account} signOut={signOut} />
+          <GearMenu role={role} account={account} signOut={signOut} statusLink={statusLink} />
         </div>
       </div>
     </header>

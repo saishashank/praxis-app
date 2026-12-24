@@ -1,0 +1,636 @@
+{
+  "id": "PC-E1",
+  "decision": "D-1923",
+  "claim": "Among liquid dividend payers, a share earns more in the 21 sessions that contain the anniversary of an ex-dividend date than payers outside such a window, before costs.",
+  "passLabel": "Above chance on history, before costs. Not a stand-alone trade. Today's surviving companies only. Not tested on picks.",
+  "ownerYes": "Owner, Monday 21 December 2026: \"Run it.\" One look.",
+  "rules": {
+    "window": {
+      "from": "2022-01-03",
+      "to": "2026-05-19"
+    },
+    "eras": [
+      {
+        "id": "2022",
+        "from": "2022-01-01",
+        "to": "2022-12-31"
+      },
+      {
+        "id": "2023-2024",
+        "from": "2023-01-01",
+        "to": "2024-12-31"
+      },
+      {
+        "id": "2025-2026",
+        "from": "2025-01-01",
+        "to": "2026-05-19"
+      }
+    ],
+    "blockSessions": 21,
+    "flagLagDays": [
+      335,
+      365
+    ],
+    "reportOnlyLagDays": [
+      350,
+      395
+    ],
+    "payerDays": 800,
+    "minGroup": 20,
+    "minQualifying": 24,
+    "winsorQ": 0.01,
+    "alpha": 0.02,
+    "harmT": -2,
+    "minSubsetBlocks": 8,
+    "erasPositive": 2,
+    "stress": 2,
+    "placebo": {
+      "seeds": 20,
+      "minWithin": 17,
+      "meanZ": 0.6
+    }
+  },
+  "choices": [
+    "Block night D = the first W1 session + 21k; the window is the 21 sessions after D and must end by 2026-05-19; the partial last block is dropped. The window start is the first index session after D.",
+    "Flag: an ex-date known at D, 335 to 365 calendar days (both ends included) before the window start. The committed 350 to 395 day flag is computed beside it, report only.",
+    "Payer: an ex-date on or before D and at most 800 calendar days before the window start. Ex-dates are the vendor's dividend events with a positive amount; a file without events is a non-payer.",
+    "Universe at D: the app's U1 and U2 tiers on the split-adjusted bars up to D (the loader of the risk look).",
+    "Total return: adjusted close (dividends included) at the last bar inside the window over the adjusted close at D. Entry is the close of D, not the next open. A name with no bar after D is left out; one that stops inside the window keeps its last close.",
+    "A code with an unexplained price break (D-1863) from 60 bars before D to the end of the window is left out of that block; a name without an adjusted close at either end too.",
+    "A block qualifies with at least 20 flagged and 20 unflagged names. Cut-offs: the 1/99 values of the night's payers together, applied to both groups.",
+    "Block t: mean of the block values over its standard error, inflated when the lag-1 autocorrelation is positive (design 3.0); df = blocks - 1; PASS needs one-sided p <= 0.02.",
+    "Eras and regimes are by the block night. Eras as the risk look (2022; 2023 to 2024; 2025 to 2026-05-19). An era counts with 8 blocks; PASS needs 2 counting eras with a mean above 0, so a short era cannot help.",
+    "Regime: the app's AGT-101 state on the ASX 200 closes at D; 'unknown' nights belong to no regime; a counting regime with t <= -2 vetoes a PASS. A regime's t uses its own blocks in order.",
+    "Order of the verdict: fewer than 24 qualifying blocks INCONCLUSIVE; else t <= -2 HARM; else PASS or FAIL. One test, so no Holm step.",
+    "Net line: each name's model round trip on a 2,000 dollar parcel (app cost profile P6, tier spread floor, square-root impact with the tier placeholder volatility; ADV = 60-session median; price = raw close at D) is taken off every name, flagged or not, before the cut-offs. 2x is the stress line. Fees only is report only.",
+    "The net line can only add a sentence to a PASS: it needs the same bar as the gross line. It never turns a FAIL into a PASS.",
+    "Placebo pass rule: the shared rule of design 3.0 for each kind (at least 17 of 20 seeds with |z| <= 2 and mean z within 0.6). Section 3.9's 'each within 0 +/- 2 SE' read literally would refuse a sound machine about 5 times in 6 (0.954 to the power 40 = 0.15).",
+    "Random placebo: the real flag's count on each night, names drawn by sha256. Shuffle placebo: one permutation per seed of the ex-date lists across the payers that are in the universe on any block night; universe and payer rule keep the code's own dates.",
+    "Change made after a failed placebo run and before the hash (24 Dec 2026, the real flag never scored): the first run shuffled the lists across all 714 codes that ever paid, though only 387 are ever in the universe. That thinned the flags, so one of its 20 seeds had 23 qualifying blocks, under the floor of 24, and could not be scored (19 of 20 seeds within 2 SE, mean z not finite). The change was chosen on block counts alone (23 to 35 before, 34 to 40 after). The pass rule, the seeds and the random placebo are unchanged, and an unscorable seed still fails the run.",
+    "Planted control: a 45 bp premium added to one random flag's names must be recovered within a tenth.",
+    "Audit: seven large names' ex-dates written from public knowledge must all be stored exactly.",
+    "Disclosed relative: A-D4-05 (dividend yield level across all stocks) was scored on W1 in D-1906. W0 is never scored."
+  ],
+  "count": {
+    "tiered": true,
+    "blocks": 52,
+    "qualifying": 41,
+    "floor": 24,
+    "met": true,
+    "rows": [
+      {
+        "d": "2022-01-04",
+        "flagged": 10,
+        "unflagged": 258,
+        "qualifies": false
+      },
+      {
+        "d": "2022-02-03",
+        "flagged": 94,
+        "unflagged": 171,
+        "qualifies": true
+      },
+      {
+        "d": "2022-03-04",
+        "flagged": 75,
+        "unflagged": 194,
+        "qualifies": true
+      },
+      {
+        "d": "2022-04-04",
+        "flagged": 18,
+        "unflagged": 257,
+        "qualifies": false
+      },
+      {
+        "d": "2022-05-06",
+        "flagged": 25,
+        "unflagged": 247,
+        "qualifies": true
+      },
+      {
+        "d": "2022-06-06",
+        "flagged": 58,
+        "unflagged": 201,
+        "qualifies": true
+      },
+      {
+        "d": "2022-07-06",
+        "flagged": 10,
+        "unflagged": 245,
+        "qualifies": false
+      },
+      {
+        "d": "2022-08-04",
+        "flagged": 86,
+        "unflagged": 166,
+        "qualifies": true
+      },
+      {
+        "d": "2022-09-02",
+        "flagged": 89,
+        "unflagged": 164,
+        "qualifies": true
+      },
+      {
+        "d": "2022-10-04",
+        "flagged": 20,
+        "unflagged": 231,
+        "qualifies": true
+      },
+      {
+        "d": "2022-11-02",
+        "flagged": 31,
+        "unflagged": 222,
+        "qualifies": true
+      },
+      {
+        "d": "2022-12-01",
+        "flagged": 54,
+        "unflagged": 197,
+        "qualifies": true
+      },
+      {
+        "d": "2023-01-04",
+        "flagged": 8,
+        "unflagged": 237,
+        "qualifies": false
+      },
+      {
+        "d": "2023-02-03",
+        "flagged": 103,
+        "unflagged": 140,
+        "qualifies": true
+      },
+      {
+        "d": "2023-03-06",
+        "flagged": 87,
+        "unflagged": 164,
+        "qualifies": true
+      },
+      {
+        "d": "2023-04-04",
+        "flagged": 15,
+        "unflagged": 240,
+        "qualifies": false
+      },
+      {
+        "d": "2023-05-08",
+        "flagged": 27,
+        "unflagged": 232,
+        "qualifies": true
+      },
+      {
+        "d": "2023-06-06",
+        "flagged": 56,
+        "unflagged": 205,
+        "qualifies": true
+      },
+      {
+        "d": "2023-07-06",
+        "flagged": 9,
+        "unflagged": 260,
+        "qualifies": false
+      },
+      {
+        "d": "2023-08-04",
+        "flagged": 104,
+        "unflagged": 158,
+        "qualifies": true
+      },
+      {
+        "d": "2023-09-04",
+        "flagged": 105,
+        "unflagged": 156,
+        "qualifies": true
+      },
+      {
+        "d": "2023-10-03",
+        "flagged": 21,
+        "unflagged": 242,
+        "qualifies": true
+      },
+      {
+        "d": "2023-11-01",
+        "flagged": 27,
+        "unflagged": 236,
+        "qualifies": true
+      },
+      {
+        "d": "2023-11-30",
+        "flagged": 56,
+        "unflagged": 209,
+        "qualifies": true
+      },
+      {
+        "d": "2024-01-03",
+        "flagged": 11,
+        "unflagged": 256,
+        "qualifies": false
+      },
+      {
+        "d": "2024-02-02",
+        "flagged": 102,
+        "unflagged": 168,
+        "qualifies": true
+      },
+      {
+        "d": "2024-03-04",
+        "flagged": 111,
+        "unflagged": 162,
+        "qualifies": true
+      },
+      {
+        "d": "2024-04-04",
+        "flagged": 15,
+        "unflagged": 264,
+        "qualifies": false
+      },
+      {
+        "d": "2024-05-06",
+        "flagged": 25,
+        "unflagged": 258,
+        "qualifies": true
+      },
+      {
+        "d": "2024-06-04",
+        "flagged": 63,
+        "unflagged": 221,
+        "qualifies": true
+      },
+      {
+        "d": "2024-07-04",
+        "flagged": 9,
+        "unflagged": 278,
+        "qualifies": false
+      },
+      {
+        "d": "2024-08-02",
+        "flagged": 94,
+        "unflagged": 196,
+        "qualifies": true
+      },
+      {
+        "d": "2024-09-02",
+        "flagged": 139,
+        "unflagged": 154,
+        "qualifies": true
+      },
+      {
+        "d": "2024-10-01",
+        "flagged": 27,
+        "unflagged": 272,
+        "qualifies": true
+      },
+      {
+        "d": "2024-10-30",
+        "flagged": 26,
+        "unflagged": 272,
+        "qualifies": true
+      },
+      {
+        "d": "2024-11-28",
+        "flagged": 50,
+        "unflagged": 246,
+        "qualifies": true
+      },
+      {
+        "d": "2024-12-31",
+        "flagged": 12,
+        "unflagged": 279,
+        "qualifies": false
+      },
+      {
+        "d": "2025-01-31",
+        "flagged": 85,
+        "unflagged": 200,
+        "qualifies": true
+      },
+      {
+        "d": "2025-03-03",
+        "flagged": 132,
+        "unflagged": 151,
+        "qualifies": true
+      },
+      {
+        "d": "2025-04-01",
+        "flagged": 21,
+        "unflagged": 263,
+        "qualifies": true
+      },
+      {
+        "d": "2025-05-05",
+        "flagged": 26,
+        "unflagged": 264,
+        "qualifies": true
+      },
+      {
+        "d": "2025-06-03",
+        "flagged": 66,
+        "unflagged": 227,
+        "qualifies": true
+      },
+      {
+        "d": "2025-07-03",
+        "flagged": 10,
+        "unflagged": 289,
+        "qualifies": false
+      },
+      {
+        "d": "2025-08-01",
+        "flagged": 87,
+        "unflagged": 211,
+        "qualifies": true
+      },
+      {
+        "d": "2025-09-01",
+        "flagged": 146,
+        "unflagged": 154,
+        "qualifies": true
+      },
+      {
+        "d": "2025-09-30",
+        "flagged": 28,
+        "unflagged": 279,
+        "qualifies": true
+      },
+      {
+        "d": "2025-10-29",
+        "flagged": 30,
+        "unflagged": 288,
+        "qualifies": true
+      },
+      {
+        "d": "2025-11-27",
+        "flagged": 29,
+        "unflagged": 289,
+        "qualifies": true
+      },
+      {
+        "d": "2025-12-30",
+        "flagged": 20,
+        "unflagged": 297,
+        "qualifies": true
+      },
+      {
+        "d": "2026-01-30",
+        "flagged": 83,
+        "unflagged": 226,
+        "qualifies": true
+      },
+      {
+        "d": "2026-03-02",
+        "flagged": 162,
+        "unflagged": 150,
+        "qualifies": true
+      },
+      {
+        "d": "2026-03-31",
+        "flagged": 25,
+        "unflagged": 297,
+        "qualifies": true
+      }
+    ]
+  },
+  "audit": {
+    "pass": true,
+    "matched": 30,
+    "total": 30,
+    "rows": [
+      {
+        "code": "CBA",
+        "expected": "2023-02-22",
+        "found": true,
+        "nearest": "2023-02-22"
+      },
+      {
+        "code": "CBA",
+        "expected": "2023-08-16",
+        "found": true,
+        "nearest": "2023-08-16"
+      },
+      {
+        "code": "CBA",
+        "expected": "2024-02-21",
+        "found": true,
+        "nearest": "2024-02-21"
+      },
+      {
+        "code": "CBA",
+        "expected": "2024-08-21",
+        "found": true,
+        "nearest": "2024-08-21"
+      },
+      {
+        "code": "CBA",
+        "expected": "2025-02-19",
+        "found": true,
+        "nearest": "2025-02-19"
+      },
+      {
+        "code": "WBC",
+        "expected": "2023-05-11",
+        "found": true,
+        "nearest": "2023-05-11"
+      },
+      {
+        "code": "WBC",
+        "expected": "2023-11-09",
+        "found": true,
+        "nearest": "2023-11-09"
+      },
+      {
+        "code": "WBC",
+        "expected": "2024-05-09",
+        "found": true,
+        "nearest": "2024-05-09"
+      },
+      {
+        "code": "WBC",
+        "expected": "2024-11-07",
+        "found": true,
+        "nearest": "2024-11-07"
+      },
+      {
+        "code": "NAB",
+        "expected": "2023-11-14",
+        "found": true,
+        "nearest": "2023-11-14"
+      },
+      {
+        "code": "NAB",
+        "expected": "2024-05-07",
+        "found": true,
+        "nearest": "2024-05-07"
+      },
+      {
+        "code": "NAB",
+        "expected": "2024-11-12",
+        "found": true,
+        "nearest": "2024-11-12"
+      },
+      {
+        "code": "TLS",
+        "expected": "2023-03-01",
+        "found": true,
+        "nearest": "2023-03-01"
+      },
+      {
+        "code": "TLS",
+        "expected": "2023-08-30",
+        "found": true,
+        "nearest": "2023-08-30"
+      },
+      {
+        "code": "TLS",
+        "expected": "2024-02-28",
+        "found": true,
+        "nearest": "2024-02-28"
+      },
+      {
+        "code": "TLS",
+        "expected": "2024-08-28",
+        "found": true,
+        "nearest": "2024-08-28"
+      },
+      {
+        "code": "WES",
+        "expected": "2023-02-20",
+        "found": true,
+        "nearest": "2023-02-20"
+      },
+      {
+        "code": "WES",
+        "expected": "2023-08-30",
+        "found": true,
+        "nearest": "2023-08-30"
+      },
+      {
+        "code": "WES",
+        "expected": "2024-02-20",
+        "found": true,
+        "nearest": "2024-02-20"
+      },
+      {
+        "code": "WES",
+        "expected": "2024-09-03",
+        "found": true,
+        "nearest": "2024-09-03"
+      },
+      {
+        "code": "BHP",
+        "expected": "2023-03-09",
+        "found": true,
+        "nearest": "2023-03-09"
+      },
+      {
+        "code": "BHP",
+        "expected": "2023-09-07",
+        "found": true,
+        "nearest": "2023-09-07"
+      },
+      {
+        "code": "BHP",
+        "expected": "2024-03-07",
+        "found": true,
+        "nearest": "2024-03-07"
+      },
+      {
+        "code": "BHP",
+        "expected": "2024-09-12",
+        "found": true,
+        "nearest": "2024-09-12"
+      },
+      {
+        "code": "BHP",
+        "expected": "2025-03-06",
+        "found": true,
+        "nearest": "2025-03-06"
+      },
+      {
+        "code": "RIO",
+        "expected": "2023-03-09",
+        "found": true,
+        "nearest": "2023-03-09"
+      },
+      {
+        "code": "RIO",
+        "expected": "2023-08-10",
+        "found": true,
+        "nearest": "2023-08-10"
+      },
+      {
+        "code": "RIO",
+        "expected": "2024-03-07",
+        "found": true,
+        "nearest": "2024-03-07"
+      },
+      {
+        "code": "RIO",
+        "expected": "2024-08-15",
+        "found": true,
+        "nearest": "2024-08-15"
+      },
+      {
+        "code": "RIO",
+        "expected": "2025-03-06",
+        "found": true,
+        "nearest": "2025-03-06"
+      }
+    ]
+  },
+  "placebo": {
+    "pass": true,
+    "random": {
+      "seeds": 20,
+      "within": 17,
+      "meanZ": -0.35836976982133323,
+      "pass": true
+    },
+    "shuffled": {
+      "seeds": 20,
+      "within": 20,
+      "meanZ": -0.1353874100408367,
+      "pass": true
+    },
+    "planted": {
+      "pass": true,
+      "added": 0.0045,
+      "recovered": 0.004391861239011384
+    }
+  },
+  "data": {
+    "sha256": "54bb3bb4f16f62f0e006e3c21c9301602d1280f180f0932357a3949c2dd288dc",
+    "files": 1859
+  },
+  "sources": {
+    "src/lib/research/e1/data.ts": "947b0c339f610ea301d786e86a2cb607ad73a41c13e22933dbc99c2aa558393a",
+    "src/lib/research/e1/audit.ts": "d6178b38b4b0f5752523a860a3e27f1210de19107bf50299b5cb75c9f5be19e6",
+    "src/lib/research/e1/kit.ts": "b91c39bb4c4ea0d3a5adf4edc306f666999681a54cd17440c96363286bd0701c",
+    "src/lib/research/e1/engine.ts": "5d029ea995bb10fad0a67a7e6145ebf817448fa1faf778761c4fa24a1e55105d",
+    "src/lib/research/e1/prereg.ts": "6478e8a8ab7e557a25da5dd7722639a803ac91b7f3af772f39360985ef918bb5",
+    "src/lib/research/e1/gate.ts": "0502bd1a79ba88f0b68190bcd28fbd82bddf056023e8532245f8d5b12a03a966",
+    "src/lib/research/e1/cli.ts": "4e937eb4ba9ba3fa084b76f485f3e63c2143201f6ad4bff2a8972dffd8d91f9a",
+    "scripts/research/e1/appKit.ts": "d6e7c8fc5da4f5570a1d712b5f71a3941802511214ea0503958754b608a511a3",
+    "scripts/research/e1/engine.mjs": "9b13f1982bc89a0d0157a5f7c4fba8644ca9f7c39d9d4c64982e6538708a6da1",
+    "scripts/research/e1/run.mjs": "1920d027dc1de865204529615387518dfe3c54ab7d39b36337b7abbd7222295b",
+    "src/lib/scores/calendarFlags.ts": "b713381eabcf9533345f963b43e7adc4a5837b10cbd25e7630487de16350cc5d",
+    "src/lib/research/risk/stats.ts": "073ff516ec1cd84721ff539a219240c26d725d30257fa0d2d98dc3fa49a900e1",
+    "src/lib/research/risk/windows.ts": "53429e0be5744ea7d206d4afc8b4c09aa6063cbcd20fbbbcdae8988418190e6e",
+    "src/lib/research/risk/data.ts": "cce917a89520312beaa4b908b1a1943dc8442da15c05ddbd59468e4b61e093db",
+    "src/lib/research/risk/blocks.ts": "c976cb8611bc3fe183f9a9d69c9bc6dff75dc751c817df71ee1d86449f1d092b",
+    "src/lib/research/risk/gate.ts": "1b25cf4bd3470527e4d50b28d70e663befcbb0a7eb122fea1af2088e4c8cebd9",
+    "src/lib/research/in/engine.ts": "3ce309d5e0a0a3c0b0a8eb7cfa46f879bc262f57a431e7f62822fb8308e4a628",
+    "src/lib/research/lineages/cxa003.ts": "dd9bca700d3f2aee2183afbab1439e0a1279d038f34631cd060302c8ed2fb6e2",
+    "src/lib/research/costs.ts": "6e825b4049c671b49f6998aa904f93d71ed3ab85bb0d0e61d799b881d69df78d",
+    "src/lib/picks/netCost.ts": "f2c439241a9212a7f464585f696898e65a68fbc691a32488d106bafce45ba0de",
+    "src/lib/cortex/economics/cost.ts": "2ac1319413c37e10da958888fb7b1429a02ff511e7b2bef9a8013faa38b30c27",
+    "src/lib/arena/costs.ts": "3bac586dfe000c30183a5ae9cbcd7b6d1fae3b64b555cbd850fcc6e8deb576d4",
+    "src/lib/arena/sqrtImpact.ts": "51c552b347172f9de55e4e79df1fdbfa2efff1b9abde0266a5e69a5953a56035",
+    "src/lib/data/universe/tiers.mjs": "2423fce1d091d5f7caf98af649516c4b3fd4294f050685eed8351dcc667cb90c",
+    "src/lib/data/adjustBars.ts": "9f6c289d1aeddaae1f0702602612cf858184d7c7414a910e222e032be4c5f390",
+    "src/lib/agents/regime.ts": "83a59f7e98d1c58ebbcfe8b4e7430f059357106646327efb5edb0e9fb41bc2e4",
+    "src/lib/agents/params.ts": "ac8fd3a54a7ceb28f3ef65f0bd3fe66496d5aacc70de30da6a4550473be215a4",
+    "src/lib/stats/studentT.ts": "acda7ac2770e74a326428673e8e33d68bcc4da17a8406324b269b0489a764180"
+  }
+}

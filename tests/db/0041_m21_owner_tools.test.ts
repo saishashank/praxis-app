@@ -367,11 +367,11 @@ describe("0041_m21_owner_tools", () => {
     const ms = await loadMigrations(MIGRATIONS("main"));
     await migrateUp(d2, ms);
     const after = await schemaOf(d2);
-    expect(await migrateDown(d2, ms, 4)).toEqual({ rolledBack: 4, version: 40 });
+    expect(await migrateDown(d2, ms, 5)).toEqual({ rolledBack: 5, version: 40 });
     const names = (await schemaOf(d2)).join("\n");
     for (const t of ALL_NEW) expect(names).not.toContain(`table:${t}:`);
     expect(names).not.toContain("owner_trade");
-    expect(await migrateUp(d2, ms)).toEqual({ applied: 4, version: 44 });
+    expect(await migrateUp(d2, ms)).toEqual({ applied: 5, version: 45 });
     expect(await schemaOf(d2)).toEqual(after);
   });
 });

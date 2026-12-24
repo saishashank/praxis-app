@@ -1,0 +1,169 @@
+{
+  "format": 1,
+  "note": "Append-only. What each measure was tested for on history. A row never changes an angle or family status.",
+  "entries": [
+    {
+      "test": "M1",
+      "measure": null,
+      "claim": "volatility",
+      "preregSha256": "fb4915798bad9504eebb4b9c0517ce11c4aed64e4727a4dd733a4cc4fc37dd18",
+      "window": "2022-01-03 to 2026-05-19",
+      "verdict": "PASS",
+      "lookedOn": "2026-12-24",
+      "values": {
+        "statistic": 0.815449,
+        "blocks": 55,
+        "lower": 0.794816,
+        "upper": 0.836081
+      }
+    },
+    {
+      "test": "T2",
+      "measure": null,
+      "claim": "range",
+      "preregSha256": "fb4915798bad9504eebb4b9c0517ce11c4aed64e4727a4dd733a4cc4fc37dd18",
+      "window": "2022-01-03 to 2026-05-19",
+      "verdict": "PASS",
+      "lookedOn": "2026-12-24",
+      "values": {
+        "statistic": 0.806982,
+        "blocks": 55,
+        "lower": 0.777368,
+        "upper": 0.836595,
+        "q": 1.2021139148338305
+      }
+    },
+    {
+      "test": "P1b",
+      "measure": null,
+      "claim": "range",
+      "preregSha256": "fb4915798bad9504eebb4b9c0517ce11c4aed64e4727a4dd733a4cc4fc37dd18",
+      "window": "2022-01-03 to 2026-05-19",
+      "verdict": "FAIL",
+      "lookedOn": "2026-12-24",
+      "values": {
+        "statistic": 0.837222,
+        "blocks": 54,
+        "lower": 0.78042,
+        "upper": 0.894024,
+        "qb": 1.2753832334152255
+      }
+    },
+    {
+      "test": "S-move",
+      "measure": null,
+      "claim": "move",
+      "preregSha256": "fb4915798bad9504eebb4b9c0517ce11c4aed64e4727a4dd733a4cc4fc37dd18",
+      "window": "2022-01-03 to 2026-05-19",
+      "verdict": "INCONCLUSIVE",
+      "lookedOn": "2026-12-24",
+      "values": {
+        "statistic": 0.058191,
+        "blocks": 31
+      }
+    },
+    {
+      "test": "L-fit",
+      "measure": "A-D2-03",
+      "claim": "liquidity",
+      "preregSha256": "fb4915798bad9504eebb4b9c0517ce11c4aed64e4727a4dd733a4cc4fc37dd18",
+      "window": "2022-01-03 to 2026-05-19",
+      "verdict": "PASS",
+      "lookedOn": "2026-12-24",
+      "values": {
+        "statistic": 0.996641,
+        "blocks": 55,
+        "lower": 0.995868,
+        "upper": 0.997414
+      }
+    },
+    {
+      "test": "V-long",
+      "measure": "A-D4-08",
+      "claim": "volatility",
+      "preregSha256": "fb4915798bad9504eebb4b9c0517ce11c4aed64e4727a4dd733a4cc4fc37dd18",
+      "window": "2022-01-03 to 2026-05-19",
+      "verdict": "PASS",
+      "lookedOn": "2026-12-24",
+      "values": {
+        "statistic": 0.375688,
+        "blocks": 55,
+        "lower": 0.350969,
+        "upper": 0.400407
+      }
+    },
+    {
+      "test": "V-range",
+      "measure": "A-D2-04",
+      "claim": "volatility",
+      "preregSha256": "fb4915798bad9504eebb4b9c0517ce11c4aed64e4727a4dd733a4cc4fc37dd18",
+      "window": "2022-01-03 to 2026-05-19",
+      "verdict": "PASS",
+      "lookedOn": "2026-12-24",
+      "values": {
+        "statistic": 0.319412,
+        "blocks": 55,
+        "lower": 0.288509,
+        "upper": 0.350315
+      }
+    },
+    {
+      "test": "R-regime",
+      "measure": "A-D5-01",
+      "claim": "regime_risk",
+      "preregSha256": "fb4915798bad9504eebb4b9c0517ce11c4aed64e4727a4dd733a4cc4fc37dd18",
+      "window": "2003-01-02 to 2026-05-19",
+      "verdict": "PASS",
+      "lookedOn": "2026-12-24",
+      "values": {
+        "statistic": 0.348599,
+        "blocks": 168,
+        "lower": 0.168955,
+        "upper": 0.528243
+      }
+    },
+    {
+      "test": "K-pairs",
+      "measure": null,
+      "claim": "correlation",
+      "preregSha256": "fb4915798bad9504eebb4b9c0517ce11c4aed64e4727a4dd733a4cc4fc37dd18",
+      "window": "2022-01-03 to 2026-05-19",
+      "verdict": "FAIL",
+      "lookedOn": "2026-12-24",
+      "values": {
+        "statistic": 0.204792,
+        "blocks": 55,
+        "lower": 0.133485,
+        "upper": 0.276099
+      }
+    },
+    {
+      "test": "V-state",
+      "measure": "A-D1-06",
+      "claim": "volatility",
+      "preregSha256": "fb4915798bad9504eebb4b9c0517ce11c4aed64e4727a4dd733a4cc4fc37dd18",
+      "window": "2022-01-03 to 2026-05-19",
+      "verdict": "PASS",
+      "lookedOn": "2026-12-24",
+      "values": {
+        "statistic": 0.16181,
+        "blocks": 55,
+        "lower": 0.119228,
+        "upper": 0.204393
+      }
+    },
+    {
+      "test": "L-exit",
+      "measure": "A-D2-10",
+      "claim": "liquidity",
+      "preregSha256": "fb4915798bad9504eebb4b9c0517ce11c4aed64e4727a4dd733a4cc4fc37dd18",
+      "window": "2022-01-03 to 2026-05-19",
+      "verdict": "INCONCLUSIVE",
+      "lookedOn": "2026-12-24",
+      "values": {
+        "statistic": -1.015037,
+        "blocks": 5
+      }
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "PC-COST",
+  "version": "PC-COST.v1",
+  "decision": "D-1920",
+  "claim": "C1: buys placed before the open filled at the opening price, so those buys cost the fee. C2: an estimate of the spread on quoted fills. Outside both alpha ledgers; no return is read.",
+  "c1": {
+    "fromD": "2026-12-24",
+    "population": "live buys tagged #open, dated on or after C1_FROM_D",
+    "match": "price equals the day's official open (under half a cent apart) and the fee equals the P6 fee within one cent",
+    "level": 0.03,
+    "stage1": "first 10 tagged buys on at least 5 companies and 5 sessions: 10 of 10 is PASS",
+    "stage2": "exactly one miss in the first 10: 21 of the first 22 is PASS",
+    "fail": "two or more misses, or any fee off by more than 5 cents",
+    "placebo": "the same fills against the open of 20 sha256-seeded sessions 1 to 10 either side; a placebo match rate above 0.30 reads INCONCLUSIVE",
+    "switchOff": "over the last 20 tagged buys a match rate below 0.80 withdraws the label",
+    "never": "no label says the cost is measured; sells are reported apart"
+  },
+  "c2": {
+    "measure": "|fill - mid| / mid from the typed bid and ask, by side, with a 90 % interval",
+    "minFills": 20,
+    "lowRoundTrip": "upper bound at or below 0.0025: a low-turnover money test may be pre-registered",
+    "alarmRoundTrip": "lower bound at or above 0.008: the cost alarm shows"
+  },
+  "never": "no cost result is applied to a spent window (D-1906, D-1912)",
+  "sources": {
+    "src/lib/ownerTools/tradeLog/costReport.ts": "178b85a50da1f3724413db6877730e4a1ea0d3aea104d02c247af5c89aa73dd9",
+    "src/lib/ownerTools/tradeLog/parse.ts": "0b8e5a3cf638be4b86804ee3c36b065b3058513597c76425252d532b8e1a4790"
+  }
+}
