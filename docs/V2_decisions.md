@@ -1414,3 +1414,4 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1925 | (Build, Thu 24 Dec 2026; the one risk look of D-1922, spent.) Plan PC-RISK.json (sha256 fb491579), pushed at 08:36 before any value of 2022-01-03 to 2026-05-... |
 | D-1926 | (Build, Thu 24 Dec 2026; the one dividend-month look of D-1923, spent.) Plan PC-E1.json (sha256 c8594ef1), pushed at 09:34 before the real flag was scored; t... |
 | D-1927 | (Build, Thu 24 Dec 2026; no forward outcome exists.) The forward plans are locked ahead of the planned 4 January. |
+| D-1928 | (Build, Thu 24 Dec 2026.) e2e/pa-broken-night.spec.ts runs last in the Owner-tools lane at 375 px with the display keys on. |

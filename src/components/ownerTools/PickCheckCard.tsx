@@ -27,8 +27,10 @@ function Rows({ lines }: { lines: readonly Line[] }) {
             {l.flag ? "Flag: " : ""}
             {l.label}
           </dt>{" "}
-          <dd className="m-0 inline">{l.text}</dd>
-          {l.klass ? <span className="ml-2 text-xs text-text-muted">{l.klass}</span> : null}
+          <dd className="m-0 inline">
+            {l.text}
+            {l.klass ? <span className="ml-2 text-xs text-text-muted">{l.klass}</span> : null}
+          </dd>
         </div>
       ))}
     </dl>
