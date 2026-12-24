@@ -7,6 +7,8 @@
 // reference (keyed digest, like `ck-`/`pk:`). Section 7a "New picks" is read from the stored picks with
 // the review's own letters, so "Stock A" is the same stock in every section of the page.
 import { readNoPicksLine } from "@/lib/picks/noPicks";
+import { ledgerProves, ledgerWordingOn } from "@/lib/picks/proofWording";
+import { PROFIT_NOT_PROVEN } from "@/lib/proof/evidence";
 import { getConfig } from "@/lib/config/store";
 import {
   isTradingDay,
@@ -36,6 +38,7 @@ import {
   type MaskedReview,
 } from "@/lib/view/reviews";
 import { dateStaleness } from "@/lib/view/staleness";
+import { soft } from "./common";
 import { modelSuccess, pickRef, successLine } from "./picks";
 import {
   intParam,
@@ -707,6 +710,8 @@ type PickRaw = {
   valid: string;
   sessions: number | null;
   basedOn: string | null;
+  family: string;
+  ruleVersion: string;
 };
 const SESSIONS_PER_WEEK = 5; // threshold-ok: weekdays per week, display unit only
 
@@ -714,7 +719,7 @@ async function pickRows(env: LoaderEnv, d: string): Promise<PickRaw[]> {
   try {
     const r = await env.main.execute({
       sql: `SELECT p.profile, p.rank, p.code, i.name, p.buy_max_micro, p.stop_micro, p.aim_micro,
-                   p.valid_until_d, p.time_frame_sessions, p.based_on_json
+                   p.valid_until_d, p.time_frame_sessions, p.based_on_json, p.family, p.rule_version
             FROM pick p LEFT JOIN instrument i ON i.market = p.market AND i.code = p.code
             WHERE p.market = ? AND p.d = ? ORDER BY p.profile, p.rank LIMIT 60`,
       args: [env.market, d],
@@ -738,6 +743,8 @@ async function pickRows(env: LoaderEnv, d: string): Promise<PickRaw[]> {
         valid: String(x.valid_until_d),
         sessions: x.time_frame_sessions === null ? null : Number(x.time_frame_sessions), // money-float-ok: SQL integer column
         basedOn: based,
+        family: String(x.family),
+        ruleVersion: String(x.rule_version),
       };
     });
   } catch {
@@ -782,12 +789,17 @@ async function newPicksOf(
 ): Promise<NewPicksView> {
   const masked = env.mask.masked;
   const names = [...new Set(rows.map((r) => r.profile))];
-  const { lines, proven } = await successLines(env, d, names);
+  const { lines, proven: beats } = await successLines(env, d, names);
+  // D-1914: with the key on, only the profit ledger removes the line
+  const ledgerWording = await soft(() => ledgerWordingOn(env.main), false);
+  const proven = ledgerWording ? ledgerProves(rows) : beats;
   return {
     none: rows.length === 0,
     noneLine:
       rows.length === 0 ? await readNoPicksLine(env.main, env.market, d).catch(() => null) : null,
-    honesty: "Personal use only · Not financial advice" + (proven ? "" : " · Model not proven yet"),
+    honesty:
+      "Personal use only · Not financial advice" +
+      (proven ? "" : ` · ${ledgerWording ? PROFIT_NOT_PROVEN : "Model not proven yet"}`),
     profiles: names.map((profile) => ({
       profile,
       successLine: lines.get(profile) ?? "",

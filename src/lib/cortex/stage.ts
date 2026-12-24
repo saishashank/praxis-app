@@ -132,6 +132,7 @@ import {
   type StateKind,
 } from "./store";
 import { runResearchNight } from "@/lib/research/night";
+import { recordAnnValues } from "@/lib/research/annValues/store";
 
 // ---- constants --------------------------------------------------------------------------------------
 
@@ -266,6 +267,8 @@ export function corpActionsWithProvenance(
 // ---- rows read from the database ------------------------------------------------------------------------------
 
 export type StageRows = {
+  /** D-1924: the universe codes of each session, only when `from` was asked for. */
+  readonly members?: ReadonlyMap<string, ReadonlySet<string>>;
   /** Rows the reads returned (bars, shorts, events, corporate actions, index closes, tier rows). */
   readonly readCounts: Readonly<Record<string, number>>;
   readonly sessions: readonly string[];
@@ -320,6 +323,11 @@ export type LoadOptions = {
   /** Live runs: a bar ingested after the cut-off does not exist for the night (decisionView). */
   readonly liveIngestBound: boolean;
   readonly heldCodes: readonly string[];
+  /**
+   * D-1924 (the CXA-004 look only): load every session from this one to `d`, each with the same warm-up as a night,
+   * and every code that was in the universe in that span. Absent (every night): the bounded window of one night.
+   */
+  readonly from?: string;
 };
 
 /** Codes per IN list (well under the SQLite variable limit). */
@@ -338,8 +346,12 @@ export async function loadStageRows(db: Client, o: LoadOptions): Promise<StageRo
   const readers = profileReaders(profile); // CXA-002 e, f, g: an M20 rule set throws `not built (M20)` here
   const cutoff = decisionCutoffUtc(d, o.params.decisionCutoff, profile.decisionCutoffZone!);
   const span = Math.ceil((STAGE_BAR_SESSIONS * 7) / 5) + MIN_CALENDAR_SPAN_DAYS; // threshold-ok: weekdays to days
-  const all = sessionsBetween(addDays(d, -span), d, o.calendar);
-  const sessions = all.slice(-STAGE_BAR_SESSIONS);
+  const start = o.from ?? d;
+  const all = sessionsBetween(addDays(start, -span), d, o.calendar);
+  const sessions =
+    o.from === undefined
+      ? all.slice(-STAGE_BAR_SESSIONS)
+      : all.slice(Math.max(0, all.filter((x) => x < start).length - STAGE_BAR_SESSIONS + 1));
   const first = sessions[0] ?? d;
 
   // universe rows (tier and halt flag per session, kept as change points)
@@ -353,8 +365,14 @@ export async function loadStageRows(db: Client, o: LoadOptions): Promise<StageRo
   const lastTier = new Map<string, string>();
   const lastHalt = new Map<string, boolean>();
   const onD = new Set<string>();
+  const members = o.from === undefined ? undefined : new Map<string, Set<string>>();
   for (const r of uni.rows) {
     const code = text(r.code);
+    if (members !== undefined) {
+      const day = text(r.d);
+      if (!members.has(day)) members.set(day, new Set());
+      members.get(day)!.add(code);
+    }
     const tier = text(r.tier);
     const halted = toBig(r.halted) === 1n;
     if (text(r.d) === d) onD.add(code);
@@ -367,7 +385,7 @@ export async function loadStageRows(db: Client, o: LoadOptions): Promise<StageRo
       lastHalt.set(code, halted);
     }
   }
-  const wanted = new Set<string>([...onD, ...o.heldCodes]);
+  const wanted = new Set<string>([...(members === undefined ? onD : tiers.keys()), ...o.heldCodes]);
 
   // bars
   const wantedList = [...wanted].sort(cmp);
@@ -414,7 +432,7 @@ export async function loadStageRows(db: Client, o: LoadOptions): Promise<StageRo
   const idxRs = await db.execute({
     sql: `SELECT index_code, d, c_micro, published_at FROM index_bar
           WHERE market = ? AND d >= ? AND d <= ? ORDER BY index_code, d`,
-    args: [market, addDays(d, -STAGE_INDEX_DAYS), d],
+    args: [market, addDays(start, -STAGE_INDEX_DAYS), d],
   });
   const index: Partial<Record<IndexCode, IndexViewBar[]>> = {};
   for (const r of idxRs.rows) {
@@ -431,7 +449,7 @@ export async function loadStageRows(db: Client, o: LoadOptions): Promise<StageRo
       sql: `SELECT code, as_of, short_ppm FROM short_interest
             WHERE market = ? AND as_of <= ? AND as_of >= ? AND published_at < ?
               AND code IN (${chunk.map(() => "?").join(", ")}) ORDER BY code, as_of`,
-      args: [market, d, addDays(d, -STAGE_SHORT_DAYS), cutoff, ...chunk],
+      args: [market, d, addDays(start, -STAGE_SHORT_DAYS), cutoff, ...chunk],
     });
     for (const r of rs.rows) shortRows.push(r as Record<string, unknown>);
   }
@@ -591,6 +609,7 @@ export async function loadStageRows(db: Client, o: LoadOptions): Promise<StageRo
     indexChanges,
     industry,
     schemaSha,
+    ...(members === undefined ? {} : { members }),
   };
 }
 
@@ -1578,6 +1597,28 @@ async function recordMovers(
   }
 }
 
+/** D-1924: the nightly announcement value store; a fault is logged and the stage result does not depend on it. */
+async function recordAnnNight(
+  db: Client,
+  o: StageOptions,
+  view: AsOfView,
+  t: number,
+): Promise<void> {
+  try {
+    await recordAnnValues(db, { market: o.market, d: o.d, view, t });
+  } catch {
+    try {
+      // rows-ok: one warning line when the night's values could not be stored
+      await db.execute({
+        sql: "INSERT INTO app_log (at, level, source, message, run_id) VALUES (?, 'warn', 'research', ?, NULL)",
+        args: [o.now(), `The announcement values of ${o.d} could not be stored.`],
+      });
+    } catch {
+      // the log line is best effort
+    }
+  }
+}
+
 export async function cortexStage(db: Client, o: StageOptions): Promise<StageResult> {
   const nowMs = o.nowMs ?? (() => Date.now());
   const started = nowMs();
@@ -1665,6 +1706,8 @@ export async function cortexStage(db: Client, o: StageOptions): Promise<StageRes
     createdAt: o.now(),
   });
   if (o.replay !== true) await recordMovers(db, o, view, t, moversNow);
+  // D-1924: tonight's announcement measures, stored once (the frozen check reads them later); never fails the night
+  if (o.replay !== true) await recordAnnNight(db, o, view, t);
   // M23 (D-1613): the research night after the movers step; skipped on replay, fail-soft, an enabled market only
   if (o.replay !== true) await runResearchNight(db, { market: o.market, d: o.d, now: o.now() });
   const allowed = allowedFamilies(

@@ -74,7 +74,8 @@ describe("replayMain refusals", () => {
     );
     expect(code).toBe(1);
     expect(opened).toEqual(["file:x.db", undefined]);
-    expect(c.lines).toEqual(["replay: failed (no snapshot source)"]);
+    // D-1915: the second calculation runs first and says that no night is stored yet
+    expect(c.lines).toEqual(["picks-parity: no_night", "replay: failed (no snapshot source)"]);
   });
 
   it("a token is passed on to the client", async () => {

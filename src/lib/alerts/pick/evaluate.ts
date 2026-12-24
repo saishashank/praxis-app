@@ -44,7 +44,8 @@ export function evaluateAlert(
     return { state: "cleared", reason: "above_chase_cap", quoteAt: q.quoteAt };
   }
   // Hit: at or below the limit and above the stop. Between limit and cap the alert stays armed.
-  if (p <= s.limitMicro && p > s.stopMicro) {
+  // D-1915: on a Failed night no hit is raised (it stays armed); the withdrawals above still are
+  if (ctx.nightFailed !== true && p <= s.limitMicro && p > s.stopMicro) {
     return { state: "hit", hitMicro: p, quoteAt: q.quoteAt };
   }
   return null;

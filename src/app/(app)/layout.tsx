@@ -6,6 +6,8 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/components/shell";
 import { signOutAction } from "@/lib/auth/actions";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth/session";
+import { getConfig } from "@/lib/config/store";
+import { mainDb } from "@/lib/db/client";
 import { envFor, loadShell, type ShellModel } from "@/lib/ui/loaders/shell";
 async function userOrNull(): Promise<CurrentUser | null> {
   try {
@@ -31,6 +33,15 @@ async function shellFor(user: CurrentUser): Promise<ShellModel> {
   }
 }
 
+/** D-1919: whether the account menu links the status page (its key is on); a failed read shows no link. */
+async function statusLinkOn(): Promise<boolean> {
+  try {
+    return Number(await getConfig(mainDb(), "proof_status_page")) === 1; // money-float-ok: a flag
+  } catch {
+    return false;
+  }
+}
+
 // D-884: `modal` is the @modal slot (the Decision Card popup); empty unless a card link was followed.
 export default async function AppLayout({
   children,
@@ -42,6 +53,7 @@ export default async function AppLayout({
   const user = await userOrNull();
   if (!user) return <>{children}</>;
   const shell = await shellFor(user);
+  const statusLink = await statusLinkOn();
   return (
     <AppShell
       role={user.role}
@@ -51,6 +63,7 @@ export default async function AppLayout({
       banners={shell.banners}
       signOut={signOutAction}
       account={{ email: user.email, name: user.name }}
+      statusLink={statusLink}
     >
       {children}
       {modal}

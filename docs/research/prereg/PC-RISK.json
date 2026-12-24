@@ -1,0 +1,251 @@
+{
+  "id": "PC-RISK",
+  "stage": 1,
+  "stage0Sha": "a4d8b2eba32a453da25ef4c0f41f27df1cb46ca3938e57b5db1e127ae3185e64",
+  "rules": {
+    "windows": {
+      "w0": {
+        "from": "2003-01-02",
+        "to": "2021-12-31"
+      },
+      "w1": {
+        "from": "2022-01-03",
+        "to": "2026-05-19"
+      }
+    },
+    "eras": [
+      {
+        "id": "2022",
+        "from": "2022-01-01",
+        "to": "2022-12-31"
+      },
+      {
+        "id": "2023-2024",
+        "from": "2023-01-01",
+        "to": "2024-12-31"
+      },
+      {
+        "id": "2025-2026",
+        "from": "2025-01-01",
+        "to": "2026-05-19"
+      }
+    ],
+    "block": 20,
+    "universe": {
+      "tiers": [
+        "U1",
+        "U2"
+      ],
+      "minCodes": 50
+    },
+    "estimate": {
+      "sigmaBars": 60,
+      "minOutcomeBars": 18
+    },
+    "m1": {
+      "alpha": 0.0025,
+      "bound": 0.4,
+      "eraMin": 0.3
+    },
+    "tierA": {
+      "alpha": 0.025,
+      "tests": [
+        "T2",
+        "P1b",
+        "S-move",
+        "L-fit"
+      ],
+      "coverage": [
+        0.74,
+        0.86
+      ],
+      "top5T2": [
+        0.7,
+        0.9
+      ],
+      "top5Basket": [
+        0.65,
+        0.95
+      ],
+      "baskets": {
+        "count": 200,
+        "size": 5,
+        "minSurvivors": 10
+      },
+      "smove": {
+        "bound": 0.1,
+        "stability": 0.1,
+        "minBand": 5
+      },
+      "lfit": {
+        "bound": 0.95,
+        "advSessions": 20,
+        "parcelAud": 2000,
+        "advMultiple": 200,
+        "dayMultiple": 20
+      }
+    },
+    "tierB": {
+      "alpha": 0.015,
+      "vBound": 0.05,
+      "regimeBound": 0.13976194237515863,
+      "rhoBound": 0.15,
+      "industryBound": 0.05,
+      "vstateBound": 0.05,
+      "lexitBound": -0.1
+    },
+    "minBlocks": 40,
+    "placebo": {
+      "seeds": 20,
+      "minWithin": 17,
+      "meanZ": 0.6
+    }
+  },
+  "choices": [
+    "Prices are the extract's split-adjusted columns (not adjclose): dividends are not added back. Volume is as stored.",
+    "A break is the app's D-1863 rule on split-adjusted closes and volume, with no listed split accepted as an explanation.",
+    "A code with a break in the 60 sessions to D or in the outcome block is dropped for that block; A-D4-08 also needs no break in 252 sessions, A-D2-04 in 20; the SL.v1 selection leaves out codes with a break in the last 200 bars.",
+    "Block phase: D = first W1 session + 20k, extended back over W0; a block counts in a window when D and D+20 are both in it. The pooled R-regime series also holds the one block that straddles the two.",
+    "The 60-session estimate and its return count are bars of the code (dailyVol60 of the app). Basket and pair returns need a bar on every one of the 61 sessions.",
+    "Realised volatility: sqrt(sum of squared close-to-close returns of the bars in D+1 to D+20 / 20), at least 18 bars.",
+    "R20: open of the D+1 session to the last close at or before D+20; no D+1 bar with an open, or fewer than 18 bars, means no R20.",
+    "Quantiles q and q_b: every W0 block has total weight 1; the value is the smallest one reaching 80 % of the weight.",
+    "A block's statistic needs at least 10 names; every test needs at least 40 usable blocks, else INCONCLUSIVE (p = 1, still counted in m).",
+    "Holm inside each tier; a test passes when its adjusted p is at or below the tier alpha and its point conditions hold. Bounds are printed at the test's own Holm level.",
+    "HARM (T2, P1b): the upper bound of coverage at the test's Holm level is below 0.74; it overrides FAIL.",
+    "T2 and P1b: the top-five coverage condition is part of PASS. T2 pools every (block, name) of the first five survivors.",
+    "P1b: the pool is survivors with 60 complete returns and an R20; a block needs 10; seed = sha256(basket|D|index|k), drawn without replacement.",
+    "S-move: bands are k <= first W0 tercile, <= second, above (terciles with blocks weighted equally); band rates are block means; high and low from the D+1 open through D+20.",
+    "L-fit: ADV20 = mean close x volume of the 20 sessions to D (a missing bar is zero); the claim's 20-session average is used, not A-D2-03's 60-session median.",
+    "R-regime: OLS on the risk-off indicator over the included blocks in order, residual lag-1 inflation, df = n - 2; regime = the app's AGT-101 state on the ASX 200 closes from 2000 (unknown until warmed up, about 2005).",
+    "K-pairs: pair correlations are Pearson; next-20 needs 18 common returns; industry = the extract's static list, codes with no group left out of the difference.",
+    "K-pairs link thirds: the W0 thirds of the mean trailing correlation among the night's first five survivors.",
+    "V-state: fifths by the A-D1-06 value (lookback 252); L-exit: A-D2-10 at ratio 0.5 for 5 sessions, ADV60 = median of the last 60 bars, next-20 median over sessions (a missing bar is zero).",
+    "Placebo z = mean / inflated se of the placebo's block series; random placebos for S-move and L-fit are cut at their own thirds; a random L-exit flag keeps the night's flag count.",
+    "S-move is INCONCLUSIVE when fewer than 40 W0 blocks have 5 names in every band (the rates cannot be estimated).",
+    "Change from design 3.5, made before any value existed: a block of S-move needs 5 names per band, not 20. A count of survivors alone (no outcome read) showed no night with 60 (W1: 7 to 51, median 32), so the test as written could never be read. Bars, alpha and conditions are unchanged; the block t carries the extra noise. The forward monitor uses the same floor.",
+    "A statistic whose test has fewer than 40 usable blocks gets no placebo (marked skipped); a failed M1 row refuses the look.",
+    "Change from design 3.0, made before any value existed: a failed placebo row of a test other than M1 (on W0 or W1) does not stop the look; that test reads INCONCLUSIVE with p = 1, still counts in m and can never pass. Reason: on a sound engine one row in about 40 fails by chance, so with some 22 rows the strict reading would stop a sound look about four times in ten. Seeds are never redrawn.",
+    "Era means of M1 are by block night; the W0 leg of M1 has no era rule and is read at alpha 0.0025."
+  ],
+  "tierA": [
+    "T2",
+    "P1b",
+    "S-move",
+    "L-fit"
+  ],
+  "tierB": [
+    "V-long",
+    "V-range",
+    "R-regime",
+    "K-pairs",
+    "V-state",
+    "L-exit"
+  ],
+  "familySizes": {
+    "tierA": 4,
+    "tierB": 6
+  },
+  "constants": {
+    "q": 1.2021139148338305,
+    "qBasket": 1.2753832334152255,
+    "edges": [
+      0.5384810859984913,
+      0.6659417453621842
+    ],
+    "rates": [
+      0.9473193473193471,
+      0.8964318000375691,
+      0.8401167475686703
+    ],
+    "smoveBlocks": 52,
+    "linkThirds": [
+      0.07454693106670861,
+      0.13363541638134502
+    ]
+  },
+  "voided": [],
+  "w0": {
+    "m1": {
+      "id": "M1",
+      "blocks": 239,
+      "names": 43609,
+      "statistic": 0.7595600987057028,
+      "se": 0.010122464347917845,
+      "lag1": 0.6250408017869432,
+      "p": 0,
+      "pHolm": 0,
+      "pBH": 0,
+      "lower": 0.7308786653860222,
+      "upper": 0.7882415320253835,
+      "verdict": "PASS",
+      "checks": {
+        "erasOk": true
+      },
+      "eraMeans": {
+        "2022": null,
+        "2023-2024": null,
+        "2025-2026": null
+      }
+    },
+    "blockSd": {
+      "M1": 0.07517009123041897,
+      "T2": 0.10255180143796958,
+      "P1b": 0.2200052547979896,
+      "S-move": 0.15882463835684563,
+      "L-fit": 0.009374554689556402,
+      "V-long": 0.11062715344680013,
+      "V-range": 0.10464411848347549,
+      "K-pairs-rank": 0.1667336161204895,
+      "K-pairs-industry": 0.12854018185462468,
+      "V-state": 0.14281715069348788,
+      "L-exit": 0.5516338950625216
+    },
+    "usableBlocks": {
+      "M1": 239,
+      "T2": 239,
+      "P1b": 174,
+      "S-move": 52,
+      "L-fit": 239,
+      "V-long": 239,
+      "V-range": 239,
+      "K-pairs-rank": 218,
+      "K-pairs-industry": 212,
+      "V-state": 239,
+      "L-exit": 26
+    }
+  },
+  "data": {
+    "sha256": "54bb3bb4f16f62f0e006e3c21c9301602d1280f180f0932357a3949c2dd288dc",
+    "files": 1859
+  },
+  "sources": {
+    "src/lib/research/risk/stats.ts": "073ff516ec1cd84721ff539a219240c26d725d30257fa0d2d98dc3fa49a900e1",
+    "src/lib/research/risk/windows.ts": "53429e0be5744ea7d206d4afc8b4c09aa6063cbcd20fbbbcdae8988418190e6e",
+    "src/lib/research/risk/data.ts": "cce917a89520312beaa4b908b1a1943dc8442da15c05ddbd59468e4b61e093db",
+    "src/lib/research/risk/kit.ts": "ef2fa8f5daf4d4513d1e8abd8c84c0e3012015a21b9007be7415d995196fbcdf",
+    "src/lib/research/risk/blocks.ts": "c976cb8611bc3fe183f9a9d69c9bc6dff75dc751c817df71ee1d86449f1d092b",
+    "src/lib/research/risk/values.ts": "0fd33c12ef900c09f7c621f069938f76926f96b8c0ef03a359b9a9de802de7ec",
+    "src/lib/research/risk/engine.ts": "63c3a9a07322fd66dfc37759ffb539fad76ccb7ef4b034d6717596eb41841bb7",
+    "src/lib/research/risk/placebo.ts": "d86930550a21e8cd1948f1a9b47fa49863c11fdf19fdd11f6ce3f927e4e3ab48",
+    "src/lib/research/risk/prereg.ts": "d028f7158ccfb61e910500a89687f6631797e9a9658ead944e7274f42d80b45b",
+    "src/lib/research/risk/gate.ts": "1b25cf4bd3470527e4d50b28d70e663befcbb0a7eb122fea1af2088e4c8cebd9",
+    "src/lib/research/risk/cli.ts": "e917b2d0db9a49be8ff84a8b7a694a5c107b5cfc87416271e07e828e0337f377",
+    "scripts/research/risk/appKit.ts": "2cbb480bb7e977c2364f94c19aa692ef0a85b4754a59d8d8c46bd0fe864048d0",
+    "scripts/research/risk/engine.mjs": "b007824228b209abe00383121608067c981aaf548fd5b1bbcdd5fbd9fbc0a09f",
+    "scripts/research/risk/run.mjs": "f869955b3ea4f70db0838415d897533d3ff53ca24212b14a4232bdd9bc24f31c",
+    "src/lib/picks/shortlist.ts": "645aea7a4f6d7e0a4feb1924a86bce172f4d400862a93ed2e2cdc96f9cf5fe87",
+    "src/lib/picks/volSizing.ts": "34a08c396a19104c1bcb9e27a934c1d2f55bcb563092c3f2faeb3d18e3bfabb9",
+    "src/lib/data/universe/tiers.mjs": "2423fce1d091d5f7caf98af649516c4b3fd4294f050685eed8351dcc667cb90c",
+    "src/lib/data/adjustBars.ts": "9f6c289d1aeddaae1f0702602612cf858184d7c7414a910e222e032be4c5f390",
+    "src/lib/agents/regime.ts": "83a59f7e98d1c58ebbcfe8b4e7430f059357106646327efb5edb0e9fb41bc2e4",
+    "src/lib/agents/params.ts": "ac8fd3a54a7ceb28f3ef65f0bd3fe66496d5aacc70de30da6a4550473be215a4",
+    "src/lib/cortex/angles/d1.ts": "12cb61097ee2e91fd612fe8e4421a26b3199ef3b88ebc65ac153062c9b83ddec",
+    "src/lib/cortex/angles/d2.ts": "dd4c2c0cff89d26847674309889fe2e1fecfbfe9bf1d0d0fcbc63131b2e5408e",
+    "src/lib/cortex/angles/d4.ts": "d6011d0991886b3974d587194a78173fda82c7942091f668d432341a2aaf90de",
+    "src/lib/stats/studentT.ts": "acda7ac2770e74a326428673e8e33d68bcc4da17a8406324b269b0489a764180",
+    "src/lib/research/in/engine.ts": "3ce309d5e0a0a3c0b0a8eb7cfa46f879bc262f57a431e7f62822fb8308e4a628",
+    "src/lib/research/lineages/cxa003.ts": "dd9bca700d3f2aee2183afbab1439e0a1279d038f34631cd060302c8ed2fb6e2",
+    "src/lib/research/lineages/sectorIc.ts": "4e80559cda82d373c40ea99cab0d4beb81193ec345522a5a2720d86c9b19a378"
+  }
+}

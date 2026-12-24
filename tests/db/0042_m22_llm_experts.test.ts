@@ -488,10 +488,10 @@ describe("0042_m22_llm_experts", () => {
     const ms = await loadMigrations(MIGRATIONS("main"));
     await migrateUp(d2, ms);
     const after = await schemaOf(d2);
-    expect(await migrateDown(d2, ms, 3)).toEqual({ rolledBack: 3, version: 41 });
+    expect(await migrateDown(d2, ms, 4)).toEqual({ rolledBack: 4, version: 41 });
     const names = (await schemaOf(d2)).join("\n");
     for (const t of ALL_NEW) expect(names).not.toContain(`table:${t}:`);
-    expect(await migrateUp(d2, ms)).toEqual({ applied: 3, version: 44 });
+    expect(await migrateUp(d2, ms)).toEqual({ applied: 4, version: 45 });
     expect(await schemaOf(d2)).toEqual(after);
   });
 });

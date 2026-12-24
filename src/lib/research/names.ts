@@ -11,6 +11,13 @@ export const LINEAGE_NAMES: Readonly<Record<string, LineageName>> = {
   regime_altinputs: { name: "Outside-signal market-state test", kind: "live" },
   committee_trial: { name: "Committee trial", kind: "live" },
   f1_v2_mom: { name: "Long-hold momentum rule", kind: "offline" },
+  // D-1914: the two spent one-look windows of D-1905 and D-1912, on the ledger so they are never read again
+  d1905_measure_rank: { name: "Five measures ranked against later returns", kind: "offline" },
+  pc_e1_dividend_month: { name: "Dividend-month timing", kind: "offline" },
+  d1912_hi52_low_turnover: {
+    name: "52-week high with low turnover, on a second market",
+    kind: "offline",
+  },
   // CXA-004 (M23 T2, D-1690): the 22 announcement angles and the labels, looked at by the app itself once the archive holds 252 sessions
   "ann_angle_A-D3-01": { name: "Announcement category and tone test", kind: "live" },
   "ann_angle_A-D3-02": { name: "Price-sensitive flag as weight test", kind: "live" },

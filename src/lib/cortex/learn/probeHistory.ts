@@ -63,6 +63,41 @@ export const PROBE_ANGLE_IDS: readonly string[] = [
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
+ * D-1913 (design section 5): the last session the masked measures may be scored on: the day before the
+ * forward alarm and monitors start (PC-HARM). Set once, never moved. Null would refuse nothing.
+ */
+export const MASKED_MEASURES_LOCK_D: string | null = "2027-01-04";
+
+const angleRange = (domain: number, numbers: readonly number[]): string[] =>
+  numbers.map((n) => `A-D${domain}-${String(n).padStart(2, "0")}`);
+
+/** The registry measures kept for a forward test, and the 22 announcement measures of CXA-004. */
+export const MASKED_MEASURE_IDS: readonly string[] = [
+  ...angleRange(1, [1, 2, 6, 10, 11]), // threshold-ok: angle ids
+  ...angleRange(2, [3, 4]), // threshold-ok: angle ids
+  ...angleRange(4, [5, 7, 8]), // threshold-ok: angle ids
+  ...angleRange(6, [3]), // threshold-ok: angle ids
+  ...angleRange(8, [3]), // threshold-ok: angle ids
+  ...angleRange(3, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), // threshold-ok: angle ids
+  ...angleRange(4, [4]), // threshold-ok: angle ids
+  ...angleRange(5, [10]), // threshold-ok: angle ids
+  ...angleRange(6, [2, 6, 7, 8]), // threshold-ok: angle ids
+  ...angleRange(8, [4, 6]), // threshold-ok: angle ids
+  ...angleRange(9, [2, 3]), // threshold-ok: angle ids
+  ...angleRange(10, [5, 6]), // threshold-ok: angle ids
+];
+
+/** The ids of `ids` that must not be scored on a window that ends on `lastD` (empty while there is no lock). */
+export function maskedAfterLock(
+  ids: readonly string[],
+  lastD: string,
+  lock: string | null = MASKED_MEASURES_LOCK_D,
+): string[] {
+  if (lock === null || lastD <= lock) return [];
+  return ids.filter((id) => MASKED_MEASURE_IDS.includes(id));
+}
+
+/**
  * D-1902 `--all`: the announcement-reading angle the replay can answer. The replay's announcements are
  * unclassified (no category, polarity or price sensitivity), so only an angle that asks "was there
  * any announcement" reads them truthfully; every other announcement-input angle is left out.

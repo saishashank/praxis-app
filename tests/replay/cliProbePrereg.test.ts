@@ -204,6 +204,7 @@ async function run(
     out: (l) => void lines.push(l),
     nowMs: () => NOW_MS,
     params,
+    maskedLockD: null, // made-up sessions lie after the real lock date
     sleep: async () => undefined,
     openDb: () => keepOpen(db!),
     prepareSnapshot: async (range) => {
@@ -312,6 +313,15 @@ describe("cortex-probe-history: a dry run, then the real run", () => {
       a.needsData !== undefined &&
       !PROBE_ANGLE_IDS.includes(a.id),
   )?.id;
+
+  it("D-1913: past the lock date the masked measures are refused, and the log says why", async () => {
+    const db = await seedDb();
+    const r = await run(MODE, ["--sessions", "3", "--dry-run"], db, { maskedLockD: "2000-01-01" });
+    expect(r.code).toBe(0);
+    const text = r.lines.join("\n");
+    expect(text).toContain("refused A-D1-10 (kept for a forward test");
+    expect(text).not.toMatch(/probe F\d A-D1-10 /);
+  });
 
   it("a dry run computes and prints everything and writes nothing", async () => {
     const db = await seedDb();

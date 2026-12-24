@@ -3,7 +3,8 @@
 // apply it to SL and F1 buys through simulatePortfolio's `sizing: "volScaled"`; live calls never pass it.
 //   budget x min(1, 0.25 / annualised 60-session volatility), annualised = daily standard deviation x sqrt(252).
 // Exact on the money side: the scale is a whole number of parts per million, the budget is divided down (floor).
-import { divFloor } from "@/lib/money/rational";
+import { adjustSeries, scaleMicroBy } from "@/lib/data/adjustBars";
+import { divFloor, type Rational } from "@/lib/money/rational";
 import type { Micro } from "@/lib/money/micro";
 
 export const VOL_TARGET = 0.25; // threshold-ok: D-1877 target annualised volatility of a position
@@ -20,6 +21,25 @@ export function volScaledBudget(budget: Micro, sigma60: number | null | undefine
   const scale = VOL_TARGET / (sigma60 * Math.sqrt(TRADING_DAYS));
   if (scale >= 1) return budget;
   return divFloor(budget * BigInt(Math.floor(scale * PPM)), BigInt(PPM));
+}
+
+/**
+ * Closes on the adjusted basis of session `d` (D-1863): a close before a confirmed share re-base with ex-date up to
+ * `d` is divided by its quantity ratio. The stored bars stay raw; only this estimate reads the adjusted series.
+ */
+export function adjustedCloses(
+  bars: readonly { readonly d: string; readonly closeMicro: bigint }[],
+  actions: readonly { readonly exD: string; readonly ratio: Rational }[] | undefined,
+  d: string,
+): bigint[] {
+  const rebases = (actions ?? [])
+    .filter((a) => a.exD <= d)
+    .map((a) => ({ exDate: a.exD, ratio: a.ratio }));
+  return adjustSeries(
+    bars.map((b) => ({ d: b.d, c: b.closeMicro })),
+    rebases,
+    (b, m) => ({ d: b.d, c: scaleMicroBy(b.c, m) }),
+  ).map((b) => b.c);
 }
 
 /** The daily standard deviation of the 60 simple returns ending at index i (closes up to i), or null with fewer. */

@@ -20,6 +20,7 @@ import {
   STOP_GAP_HOVER,
   stateText,
   timeFrameText,
+  NO_PARCEL,
 } from "../text";
 
 export const dynamic = "force-dynamic";
@@ -117,7 +118,9 @@ export default async function WhyThisPickPage({ params }: { params: Promise<{ id
             {rules
               ? `your ${profileLabel(profile)} rules: no more than ${rules.maxPct}% in one company and no more than ${rules.riskPct}% of the portfolio at risk. `
               : ""}
-            {masked || !pick.size || !pick.riskAtStop ? (
+            {pick.noParcel ? (
+              NO_PARCEL
+            ) : masked || !pick.size || !pick.riskAtStop ? (
               <Masked />
             ) : (
               <>
@@ -211,7 +214,7 @@ export default async function WhyThisPickPage({ params }: { params: Promise<{ id
       </ShowDetails>
 
       <p data-testid="honesty-line" className="m-0 text-xs text-text-muted">
-        {honestyLine(detail.beatsLuck)}
+        {honestyLine(detail.beatsLuck, detail.ledgerWording)}
       </p>
     </main>
   );

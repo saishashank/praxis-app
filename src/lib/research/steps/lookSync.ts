@@ -18,6 +18,7 @@ import { displayVerdict } from "../verdict";
 export type LedgerIo = { read(relPath: string): string | null };
 
 const LOG_MAX = 500; // threshold-ok: an app_log line is cut at 500 characters
+const FROZEN_MAX = 8000; // threshold-ok: the length limit of research_prereg.frozen_json (migration 0043)
 const LOOK_READ_LIMIT = 500; // threshold-ok: the looks of one market, a bounded read of a primary-key prefix
 
 /** The committed files of the repo the night runs from; anything outside the repo's docs folder is not read. */
@@ -39,6 +40,15 @@ async function ownerLine(db: Client, now: string, message: string): Promise<void
     args: [now, "research", message.slice(0, LOG_MAX)],
   });
 }
+
+/**
+ * The plan text the database holds: the committed file itself or, when that is longer than the column takes, a pointer with
+ * the file's path and full sha256 (D-1926). The file has already been checked against that hash.
+ */
+export const storedPlan = (e: Pick<LedgerEntry, "preregPath" | "sha">, frozen: string): string =>
+  frozen.length <= FROZEN_MAX
+    ? frozen
+    : JSON.stringify({ preregPath: e.preregPath, sha256: e.sha });
 
 export type SyncResult = {
   readonly imported: number;
@@ -103,7 +113,7 @@ export async function syncLedger(
       lineage: e.lineage,
       market: e.market,
       item: e.item,
-      frozen,
+      frozen: storedPlan(e, frozen),
       now: e.lookedAt ?? o.now,
     });
     if (plan.status === "refused") {
@@ -114,7 +124,7 @@ export async function syncLedger(
     const there = inDb.get(e.lineage);
     if (there !== undefined) {
       present += 1;
-      if (there.sha !== e.sha || there.verdict !== e.verdict) {
+      if (there.sha !== plan.sha || there.verdict !== e.verdict) {
         problems += 1;
         await ownerLine(
           db,

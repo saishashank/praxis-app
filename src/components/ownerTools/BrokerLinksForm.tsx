@@ -38,14 +38,14 @@ export function BrokerLinksForm({
               className="min-h-9 w-40 rounded border px-2 py-1"
             />
           </label>
-          <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+          <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm">
             <span className="font-medium">Address {i + 1}</span>
             <input
               type="text"
               name="broker_template"
               defaultValue={current[i]?.url_template ?? ""}
               maxLength={300}
-              className="min-h-9 w-full min-w-48 rounded border px-2 py-1"
+              className="min-h-9 w-full rounded border px-2 py-1"
             />
           </label>
         </div>

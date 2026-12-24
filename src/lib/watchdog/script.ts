@@ -20,6 +20,8 @@ import { readEmailSwitch } from "@/lib/email/switch";
 import { renderIncident } from "@/lib/email/templates/notices";
 import type { ReviewFacts } from "@/lib/email/templates/review";
 import { HOME_CURRENCY } from "@/lib/market/homeMarket.mjs";
+import { HOME_MARKET } from "@/lib/market/profileCore.mjs";
+import { nightGate } from "@/lib/picks/nightGate";
 import { familyNames } from "@/lib/review/names";
 import {
   HEARTBEAT_EVENING_JOB,
@@ -264,6 +266,24 @@ export async function heartbeatGone(
 }
 
 /**
+ * D-1915 (key picks_health_gate): the one line about a night that is not verified. Null when the key is off, or the
+ * latest night is complete or reduced.
+ */
+export async function nightNotVerified(
+  db: Pick<Client, "execute">,
+  now: Date,
+): Promise<Problem | null> {
+  const night = await nightGate(db, { market: HOME_MARKET, now: now.toISOString() });
+  if (night === null || night.state !== "failed") return null;
+  return {
+    kind: "night_unverified",
+    summary: `Tonight's picks are not verified (${night.d}): ${night.reasons.join("; ")}`,
+    impact: "No parcels are shown and no pick alert is raised until a complete night.",
+    fix: "Open System Health, find the step that failed for that night, and run it again.",
+  };
+}
+
+/**
  * Checks after the review step. Read-only. `reviewExpected` follows the production switch: a
  * review is expected in `full` mode or on the one-off test date; otherwise its absence is by design.
  * Throws on a database error (the caller treats that as "database unreachable").
@@ -272,6 +292,7 @@ export async function runChecks(
   db: Pick<Client, "execute">,
   d: string,
   slot: WatchdogSlot,
+  now: Date = new Date(),
 ): Promise<Problem[]> {
   const problems: Problem[] = [];
   const clock = await db.execute({
@@ -296,6 +317,8 @@ export async function runChecks(
       fix: "Open System Health, find the review run and email record, then re-run the watchdog.",
     });
   }
+  const night = await nightNotVerified(db, now);
+  if (night) problems.push(night);
   if (slot === "2150") {
     const gone = await heartbeatGone(db, d);
     if (gone) problems.push(gone);

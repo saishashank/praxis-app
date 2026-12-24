@@ -126,6 +126,8 @@ type SimEnv = {
    * price-only maths every earlier row was settled with, byte for byte.
    */
   readonly creditDividends?: boolean;
+  /** D-1916 (key picks_track_no_buy_below_stop): no paper buy when the open is at or below the stop. */
+  readonly noBuyBelowStop?: boolean;
 };
 
 /** A dividend per share (micro) going ex on `exD`, known by the previous session's cut-off. */
@@ -226,7 +228,8 @@ export function simulateOutcome(base: Levels, bars: readonly DatedBar[], env: Si
     if (entry === null) {
       const w = env.withdrawnNight ?? null;
       if (w !== null && bar.d > w) return { ...EMPTY, state: "missed" };
-      if (bar.openMicro <= levels.buyMaxMicro) {
+      const underStop = env.noBuyBelowStop === true && bar.openMicro <= levels.stopMicro;
+      if (bar.openMicro <= levels.buyMaxMicro && !underStop) {
         const qty = divFloor(levels.sizeMicro, bar.openMicro) || 1n;
         const fill = fillEntryAtOpen(fillEnv(bar), qty);
         entry = {
@@ -393,6 +396,7 @@ export async function trackPicks(db: Db, o: TrackOptions): Promise<TrackSummary>
   });
   const sum: TrackSummary = { bought: 0, missed: 0, closed: 0, open: 0 };
   const confirmed = await loadConfirmedActions(db, o.market, o.d);
+  const noBuyKey = Number(await getConfig(db, "picks_track_no_buy_below_stop")) === 1; // money-float-ok: a 0/1 flag
   const cutoffHm = await getConfig(db, "decision_cutoff").catch(() => undefined);
   const cutoffProfile = staticProfile(o.market);
   const cutoffOf = (priorD: string): string =>
@@ -437,6 +441,8 @@ export async function trackPicks(db: Db, o: TrackOptions): Promise<TrackSummary>
       exDividends: pickExDividends(confirmed, code, bars, pubD, cutoffOf),
       creditDividends: true, // ARN-123 (D-1785): every settlement written from now on is total return
       withdrawnNight,
+      // only a row not yet bought: a stored entry is never re-decided when the key changes
+      noBuyBelowStop: noBuyKey && text(r.state) === "waiting",
     });
     const stored = text(r.state);
     if (stored === "bought") {

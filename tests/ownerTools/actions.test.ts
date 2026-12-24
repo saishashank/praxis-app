@@ -23,6 +23,7 @@ vi.mock("@/lib/ui/loaders/shell", () => ({ envFor: async () => ({ market: "AU" }
 import {
   saveBrokerLinksAction,
   saveCapitalAction,
+  saveLimitsAction,
 } from "@/app/(app)/(owner-tools)/recommendations/actions";
 import { saveHoldingsAction } from "@/app/(app)/(owner-tools)/holdings/actions";
 import { getPreferences } from "@/lib/preferences/service";
@@ -31,6 +32,15 @@ afterAll(cleanupTempDbs);
 
 let owner: number;
 const REFUSED = new Error("NEXT_HTTP_ERROR_FALLBACK;404");
+
+const LIMITS: Array<[string, string]> = [
+  ["max_open_positions", "7"],
+  ["loss_brake_amount", "4321"],
+  ["loss_brake_from", "2026-10-01"],
+  ["max_round_trip_percent", ""],
+  ["max_adv_percent", ""],
+  ["max_loss_at_stop", ""],
+];
 
 const form = (entries: Array<[string, string | Blob]>): FormData => {
   const fd = new FormData();
@@ -60,6 +70,12 @@ describe("every action asks requireOwnerTools first and does nothing when it ref
   it("saveCapitalAction", async () => {
     await expect(saveCapitalAction(form([["real_capital", "5000"]]))).rejects.toBe(REFUSED);
     expect((await getPreferences(h.auth, owner)).real_capital).toBe(0);
+    expect(h.guard).toHaveBeenCalledWith("/recommendations");
+  });
+
+  it("saveLimitsAction", async () => {
+    await expect(saveLimitsAction(form(LIMITS))).rejects.toBe(REFUSED);
+    expect((await getPreferences(h.auth, owner)).owner_limits.maxOpenPositions).toBe(0);
     expect(h.guard).toHaveBeenCalledWith("/recommendations");
   });
 
@@ -121,6 +137,29 @@ describe("saveCapitalAction", () => {
       error: "forbidden",
     });
     expect((await getPreferences(h.auth, editor)).real_capital).toBe(0);
+  });
+});
+
+describe("saveLimitsAction", () => {
+  it("stores the Owner's limits and audits the field, never the amounts", async () => {
+    expect(await saveLimitsAction(form(LIMITS))).toEqual({ ok: true });
+    expect((await getPreferences(h.auth, owner)).owner_limits).toMatchObject({
+      maxOpenPositions: 7,
+      lossBrakeAmount: 4321,
+    });
+    const audit = (await auditRows(h.auth)).filter((a) => a.action === "user.preferences_update");
+    expect(audit).toHaveLength(1);
+    expect(JSON.stringify(audit[0])).not.toContain("4321");
+  });
+
+  it("refuses a loss limit with no start date and a stored role that is not owner", async () => {
+    const undated = LIMITS.filter(([k]) => k !== "loss_brake_from");
+    expect(await saveLimitsAction(form([...undated, ["loss_brake_from", ""]]))).toMatchObject({
+      error: "invalid",
+    });
+    const editor = await addUser(h.auth, { email: "l@example.test", role: "editor" });
+    h.guard.mockResolvedValue({ id: editor, email: "l@example.test", name: null, role: "editor" });
+    expect(await saveLimitsAction(form(LIMITS))).toMatchObject({ error: "forbidden" });
   });
 });
 

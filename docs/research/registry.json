@@ -617,6 +617,61 @@
       "sha": "e168b9e77bfecc6b95592ab04f02f8cc285adef27c0619625f8b302b5054f4f2",
       "preregPath": "docs/research/prereg/CXA-011.json",
       "note": "plan only, frozen before any count; the look waits for 30 recorded holds of the family"
+    },
+    {
+      "seq": 57,
+      "item": "M15",
+      "lineage": "d1905_measure_rank",
+      "market": "AU",
+      "sha": "8db23b5c4e305d084c9a36e6e13e2fa177d11e7f40c300e5a8f2a87c30482105",
+      "preregPath": "docs/research/prereg/D-1905.json",
+      "lookedAt": "2026-12-18T12:50:00Z",
+      "verdict": "NULL",
+      "nSetups": 1105,
+      "nBlocks": 55,
+      "stats": {
+        "measures": 5,
+        "passed": 0,
+        "window": "2022-01-03..2026-05-19"
+      },
+      "note": "one look spent; never re-run on this window"
+    },
+    {
+      "seq": 58,
+      "item": "M15",
+      "lineage": "d1912_hi52_low_turnover",
+      "market": "IN",
+      "sha": "e6772ca2b60e9b883260021a7612266d1ddd0ffdeea32dbef9aa12f0221d007d",
+      "preregPath": "docs/research/prereg/D-1912.json",
+      "lookedAt": "2026-12-20T00:47:59Z",
+      "verdict": "NULL",
+      "nSetups": 85,
+      "nBlocks": 85,
+      "stats": {
+        "variants": 3,
+        "roundTripCost": 0.016,
+        "window": "2019-11-01..2026-10-30"
+      },
+      "note": "one look spent; never re-run on this window"
+    },
+    {
+      "seq": 59,
+      "item": "M15",
+      "lineage": "pc_e1_dividend_month",
+      "market": "AU",
+      "sha": "c8594ef17ad29fb688aa0decc59a33ef2f3ef8c17e04760ce8005071d45ae6b6",
+      "preregPath": "docs/research/prereg/PC-E1.json",
+      "lookedAt": "2026-12-23T23:27:33Z",
+      "verdict": "NULL",
+      "nSetups": 41,
+      "nBlocks": 41,
+      "stats": {
+        "meanBlock": -0.001351,
+        "t": -0.66,
+        "p": 0.7435,
+        "window": "2022-01-03..2026-05-19"
+      },
+      "note": "one look spent; never re-run on this window"
     }
   ]
 }

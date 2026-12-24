@@ -147,10 +147,10 @@ describe("AT-72: the list carries every look with its hash; F1.v2-mom is NULL", 
     // the committed ledger's looks come first, in ledger order (one timestamp, then lineage), then the one taken here
     const ledgerLooks = (
       JSON.parse(readFileSync(join(__dirname, "../../..", LEDGER_PATH), "utf8")) as {
-        entries: { lineage: string; verdict?: string }[];
+        entries: { lineage: string; market: string; verdict?: string }[];
       }
     ).entries
-      .filter((e) => e.verdict !== undefined)
+      .filter((e) => e.verdict !== undefined && e.market === "AU") // the sync above imports one market
       .map((e) => e.lineage);
     expect(ledgerLooks[0]).toBe("f1_v2_mom");
     expect(rows.map((r) => r.lineage)).toEqual([...ledgerLooks, "zz_extra"]);

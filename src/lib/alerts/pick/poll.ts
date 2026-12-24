@@ -14,6 +14,7 @@
 import type { Client } from "@libsql/client";
 import type { Exec } from "@/lib/cortex/store/common";
 import { getConfig } from "@/lib/config/store";
+import { nightGate } from "@/lib/picks/nightGate";
 import { enabledMarkets, loadProfile } from "@/lib/market/profile";
 import { HOME_SLOTS } from "@/lib/market/homeMarket.mjs";
 import { HOME_MARKET } from "@/lib/market/profileCore.mjs";
@@ -398,6 +399,10 @@ export async function runPickAlertPoll(deps: PollRunDeps): Promise<PollRunResult
     arm.orders.map((o) => `${o.pickKey.d}|${o.pickKey.profile}|${o.pickKey.rank}`),
   );
   const users = new Set(recipients);
+  // D-1915: one read a tick; only with picks_health_gate on. A read that fails leaves the gate closed (Failed)
+  const nightFailed = await nightGate(db, { market, now: now.toISOString(), calendar })
+    .then((n) => n?.state === "failed")
+    .catch(() => true);
   const mailable: MailableTransition[] = [];
   const stopHits: StopHitItem[] = [];
   let hits = 0;
@@ -423,6 +428,7 @@ export async function runPickAlertPoll(deps: PollRunDeps): Promise<PollRunResult
         filled: await pickFilled(db, row),
         muted: !users.has(row.userId),
         params,
+        nightFailed,
       },
     );
     if (t === null) {
