@@ -63,10 +63,10 @@ export const PROBE_ANGLE_IDS: readonly string[] = [
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * D-1913 (design section 5): the last session the masked measures may be scored on. Null = not locked yet, and
- * nothing is refused. Set it once, when the forward test of those measures is registered.
+ * D-1913 (design section 5): the last session the masked measures may be scored on: the day before the
+ * forward alarm and monitors start (PC-HARM). Set once, never moved. Null would refuse nothing.
  */
-export const MASKED_MEASURES_LOCK_D: string | null = null;
+export const MASKED_MEASURES_LOCK_D: string | null = "2027-01-04";
 
 const angleRange = (domain: number, numbers: readonly number[]): string[] =>
   numbers.map((n) => `A-D${domain}-${String(n).padStart(2, "0")}`);

@@ -138,7 +138,7 @@ describe("store", () => {
   it("stores nothing before the lock date", async () => {
     const { db } = await world();
     const loaded = { codes: [], bars: new Map(), left: new Set<string>() };
-    for (const lockD of [null, "2035-01-01", undefined]) {
+    for (const lockD of [null, "2035-01-01"]) {
       const r = await runHarmNight(db, {
         market: MARKET,
         d: S[5]!,

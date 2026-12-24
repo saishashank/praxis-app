@@ -172,7 +172,6 @@ describe("the nightly run", () => {
       { lockD: null, evidence: ALL },
       { lockD: D, evidence: [] },
       { lockD: S[300]!, evidence: ALL },
-      {},
     ]) {
       expect(await runProofMonitors(db, { ...base, ...o })).toEqual({ state: "idle" });
     }

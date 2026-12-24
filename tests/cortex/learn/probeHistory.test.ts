@@ -288,9 +288,11 @@ describe("withReadRetry (D-1902)", () => {
 });
 
 describe("D-1913: the measures kept for a forward test", () => {
-  it("are not locked yet, so nothing is refused", () => {
-    expect(MASKED_MEASURES_LOCK_D).toBeNull();
-    expect(maskedAfterLock(MASKED_MEASURE_IDS, "2030-01-01")).toEqual([]);
+  it("are locked from the day before the forward alarm starts; without a lock nothing is refused", () => {
+    expect(MASKED_MEASURES_LOCK_D).toBe("2027-01-04");
+    expect(maskedAfterLock(MASKED_MEASURE_IDS, "2027-01-04")).toEqual([]);
+    expect(maskedAfterLock(MASKED_MEASURE_IDS, "2027-01-05")).toEqual(MASKED_MEASURE_IDS);
+    expect(maskedAfterLock(MASKED_MEASURE_IDS, "2030-01-01", null)).toEqual([]);
   });
 
   it("are refused only on a window that ends after the lock", () => {

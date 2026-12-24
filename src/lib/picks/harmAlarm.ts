@@ -33,10 +33,10 @@ import type { Tier } from "./types";
 type Db = Pick<Client, "execute">;
 
 /**
- * The first night the forward alarm and monitors may store (the first night after the deploy). Null: not started, the
- * jobs store nothing. Set once, with the pre-registration hash, never moved back.
+ * The first night the forward alarm and monitors may store (planned as the first night after the deploy; a later deploy
+ * starts them later). Null: not started, the jobs store nothing. Set once, with the pre-registration hash, never moved back.
  */
-export const PROOF_FORWARD_LOCK_D: string | null = null;
+export const PROOF_FORWARD_LOCK_D: string | null = "2027-01-05";
 
 export const HARM_JOB = "pick-harm";
 export const HARM_VERDICT_JOB = "pick-harm-verdict";

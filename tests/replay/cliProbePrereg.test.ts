@@ -204,6 +204,7 @@ async function run(
     out: (l) => void lines.push(l),
     nowMs: () => NOW_MS,
     params,
+    maskedLockD: null, // made-up sessions lie after the real lock date
     sleep: async () => undefined,
     openDb: () => keepOpen(db!),
     prepareSnapshot: async (range) => {

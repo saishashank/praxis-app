@@ -25,11 +25,12 @@
     "costProfile": "P6",
     "costStress": 2
   },
-  "lock": "PROOF_FORWARD_LOCK_D in src/lib/picks/harmAlarm.ts: the first night after deploy. Null until then; nothing is stored before it.",
-  "sources": [
-    "src/lib/picks/harmAlarm.ts",
-    "src/lib/picks/sl52hTrial.ts",
-    "src/lib/picks/netCost.ts",
-    "src/lib/picks/shortlist.ts"
-  ]
+  "lock": "PROOF_FORWARD_LOCK_D in src/lib/picks/harmAlarm.ts = 2027-01-05: nothing is stored for an earlier night; a later deploy starts it at its first night.",
+  "sources": {
+    "src/lib/picks/harmAlarm.ts": "8058d75a6288460f2193216f5a697d08b109669ca152b1440c27751f12732e41",
+    "src/lib/picks/sl52hTrial.ts": "1864e9d43e158c5b92df3bed1b30e2fa11a7b4ffe4b5a38d598c92c79c27c497",
+    "src/lib/picks/netCost.ts": "f2c439241a9212a7f464585f696898e65a68fbc691a32488d106bafce45ba0de",
+    "src/lib/picks/shortlist.ts": "645aea7a4f6d7e0a4feb1924a86bce172f4d400862a93ed2e2cdc96f9cf5fe87",
+    "src/lib/picks/proofMonitors.ts": "06e903ca71a0aba2b7d0167ffe743d222fed3d81af4d64a987072a5999ec2664"
+  }
 }
