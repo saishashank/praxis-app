@@ -1415,3 +1415,4 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1926 | (Build, Thu 24 Dec 2026; the one dividend-month look of D-1923, spent.) Plan PC-E1.json (sha256 c8594ef1), pushed at 09:34 before the real flag was scored; t... |
 | D-1927 | (Build, Thu 24 Dec 2026; no forward outcome exists.) The forward plans are locked ahead of the planned 4 January. |
 | D-1928 | (Build, Thu 24 Dec 2026.) e2e/pa-broken-night.spec.ts runs last in the Owner-tools lane at 375 px with the display keys on. |
+| D-1929 | (Owner, Fri 25 Dec 2026: "turn on what you want to turn on".) Seven of the D-1913 keys are on by default: proof_wording_ledger_only, proof_status_page, owner... |

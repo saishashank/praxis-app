@@ -305,6 +305,7 @@ describe("ARN-095 tracking", () => {
 
 describe("section 7a from stored rows", () => {
   it("lists tonight's picks per profile with cents, weeks and the success line", async () => {
+    await setConfig(db, { key: "proof_wording_ledger_only", value: 0, userId: null, now: NOW });
     const ctx = await loadCtx(db, {
       market: MARKET,
       d: D,
