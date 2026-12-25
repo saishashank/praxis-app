@@ -180,7 +180,7 @@ describe("Picks list", () => {
     expect(cards[0]!.textContent).toContain("Suggested size");
     expect(within(cards[0]!).getByText("Simulated")).toBeInTheDocument();
     for (const h of screen.getAllByTestId("honesty-line")) {
-      expect(h.textContent).toBe("Personal use only · Not financial advice · Model not proven yet");
+      expect(h.textContent).toBe("Personal use only · Not financial advice · Profit: not proven.");
     }
     expect(within(cards[0]!).getByRole("link", { name: /Why this pick/ })).toHaveAttribute(
       "href",
@@ -425,7 +425,7 @@ describe("Why this pick", () => {
     expect(container.textContent).toContain("Prices can gap past a stop-loss");
     expect(container.textContent).toContain("Volume of ZZUP");
     expect(container.textContent).toContain("result after costs +5%");
-    expect(screen.getByTestId("honesty-line").textContent).toContain("Model not proven yet");
+    expect(screen.getByTestId("honesty-line").textContent).toContain("Profit: not proven.");
     expect(document.querySelector("form, input, button[type=submit]")).toBeNull();
     const r = await axe.run(container, {
       runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
