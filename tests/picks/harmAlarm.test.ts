@@ -176,6 +176,13 @@ describe("store", () => {
     expect(await readHarmVerdict(db, MARKET)).toEqual(v);
     expect(await harmVerdict(db, q)).toEqual(v);
     expect((await readLatches(db, MARKET)).has("harm-alarm")).toBe(true);
+    await setConfig(db, {
+      key: "picks_harm_alarm_gate",
+      value: 0,
+      userId: null,
+      reason: "test",
+      now: NOW,
+    });
     expect(await harmGate(db, MARKET)).toEqual({ hidden: false, text: null });
     await setConfig(db, {
       key: "picks_harm_alarm_gate",

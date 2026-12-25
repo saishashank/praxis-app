@@ -73,6 +73,7 @@ afterEach(cleanup);
 
 describe("cost report", () => {
   it("is absent while the key is off", async () => {
+    await key("owner_cost_report", 0);
     render(await TradesPage());
     expect(screen.queryByTestId("cost-section")).toBeNull();
   });

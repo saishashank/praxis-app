@@ -149,6 +149,7 @@ describe("tested-for words", () => {
 
   it("is added to the Cortex model only while the status page is on", async () => {
     const deps = { mainDb: world.main, authDb: world.auth, user: env.user };
+    await key("proof_status_page", 0);
     const off = await loadCortex(deps);
     expect(off.data.passports.evidenceLine).toBeUndefined();
     await key("proof_status_page", 1);
@@ -160,6 +161,7 @@ describe("tested-for words", () => {
 
 describe("/picks/proof", () => {
   it("is a missing route while the key is off", async () => {
+    await key("proof_status_page", 0);
     await expect(ProofPage()).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
