@@ -115,6 +115,12 @@ describe("pages and the review with the key off and on", () => {
   });
 
   it("key off: nothing carries the ledger wording", async () => {
+    await setConfig(w.main, {
+      key: "proof_wording_ledger_only",
+      value: 0,
+      userId: null,
+      now: "2026-12-21T00:00:00.000Z",
+    });
     expect(await ledgerWordingOn(w.main)).toBe(false);
     const m = await loadPicks(current, { profile: "balanced" });
     expect(m.success).not.toHaveProperty("ledgerWording");

@@ -34,6 +34,8 @@ const buyText = (c: { buy: { label: string; text: string }[] | null }, label: st
 describe("the pick card, all keys off for the verified lines", () => {
   it("shows the four checks, the arithmetic of the parcel and no verified line", async () => {
     const w = await checksWorld();
+    for (const k of ["picks_risk_range_show", "picks_liquidity_fit_show"] as const)
+      await setKey(w, k, 0);
     const c = await card(w, "ZZUP");
     expect(c.profit).toBe(PROFIT_NOT_PROVEN);
     expect(c.heading).toContain("idea 1 of 2");
@@ -261,6 +263,7 @@ describe("the night state, the harm alarm and the Owner's brake (page gates)", (
 
   it("the harm-alarm latch hides parcels only with its key, with the exact banner", async () => {
     const w = await checksWorld();
+    await setKey(w, "picks_harm_alarm_gate", 0);
     await setLatch(w.main, {
       market: "AU",
       id: "harm-alarm",
@@ -364,6 +367,8 @@ describe("verified lines (only with their key, a PASS and no latch)", () => {
 
   it("the stop-distance rate needs a shortlist pick", async () => {
     const w = await checksWorld();
+    for (const k of ["picks_risk_range_show", "picks_liquidity_fit_show"] as const)
+      await setKey(w, k, 0);
     await setKey(w, "picks_move_rate_show", 1);
     await w.main.execute("DROP TRIGGER pick_no_update");
     await w.main.execute("UPDATE pick SET rule_version = 'SL.v1' WHERE code = 'ZZUP'");

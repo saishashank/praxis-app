@@ -9,12 +9,12 @@ export const PICKS_PAGES: PageEntry[] = [
     action: "read",
     h1: "Track record",
   },
-  // D-1919: a missing route while proof_status_page is 0 (the default), so the sweeps do not open it
+  // D-1919: on by default since D-1929, so the general sweeps open it
   {
     file: "src/app/(app)/picks/proof/page.tsx",
     path: "/picks/proof",
     action: "read",
-    needsData: true,
+    h1: "What is known",
   },
   {
     file: "src/app/(app)/alerts/page.tsx",

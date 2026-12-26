@@ -294,7 +294,7 @@ Who may change a key: Owner (any valid value), Owner within bounds (Lane B, beco
 | `overview_refresh_days` | `7` | days | Owner | whole number, 1 to 30 | yes | UXN-272; ch.15 l.204 |
 | `owner_add_expiry_days` | `90` | days | Owner | whole number, 1 to 90 | no | AGT-014 (expiry at most 90 days); ch.15 l.121 (lower bound D-097) |
 | `owner_checks_passed_view` | `0` | flag | Owner | whole number, 0 to 1 | no | D-1913 (Owner 2026-12-22: build the ASX proven-angles design) |
-| `owner_cost_report` | `0` | flag | Owner | whole number, 0 to 1 | no | D-1913 (Owner 2026-12-22: build the ASX proven-angles design) |
+| `owner_cost_report` | `1` | flag | Owner | whole number, 0 to 1 | no | D-1913; on since D-1929 (Owner 2026-12-25) |
 | `owner_pick_checks_card` | `0` | flag | Owner | whole number, 0 to 1 | no | D-1913 (Owner 2026-12-22: build the ASX proven-angles design) |
 | `owner_real_money_tools` | `"off"` | on/off | Owner | on or off; every change is recorded in the audit log | no | UX-131, PRD-041, D-1214 |
 | `p0_batch_window_min` | `5` | min | Owner | whole number, 1 to 15 | no | EML-020, AGT-115; ch.15 l.120 (bounds not in the extract, D-097) |
@@ -319,15 +319,15 @@ Who may change a key: Owner (any valid value), Owner within bounds (Lane B, beco
 | `picks_concentration_show` | `0` | flag | Owner | whole number, 0 to 1 | no | D-1913 (Owner 2026-12-22: build the ASX proven-angles design) |
 | `picks_default_sort` | `"chance"` | choice | Owner | one of chance, expected_gain | no | UXN-309 |
 | `picks_evidence_cost_p6` | `0` | flag | Owner | whole number, 0 to 1 | no | D-1913 (Owner 2026-12-22: build the ASX proven-angles design; acceptance 15) |
-| `picks_harm_alarm_gate` | `0` | flag | Owner | whole number, 0 to 1 | no | D-1913 (Owner 2026-12-22: build the ASX proven-angles design) |
+| `picks_harm_alarm_gate` | `1` | flag | Owner | whole number, 0 to 1 | no | D-1913; on since D-1929 (Owner 2026-12-25) |
 | `picks_health_gate` | `0` | flag | Owner | whole number, 0 to 1 | no | D-1913 (Owner 2026-12-22: build the ASX proven-angles design) |
-| `picks_liquidity_fit_show` | `0` | flag | Owner | whole number, 0 to 1 | no | D-1913 (Owner 2026-12-22: build the ASX proven-angles design) |
+| `picks_liquidity_fit_show` | `1` | flag | Owner | whole number, 0 to 1 | no | D-1913; on since D-1929 (Owner 2026-12-25) |
 | `picks_max_per_family` | `10` | picks | Owner | whole number, 10 to 10 | yes | AGT-113; ch.15 l.211; M17 O-76: no per-family cap; bounds pinned to 10 by D-791 |
 | `picks_move_rate_show` | `0` | flag | Owner | whole number, 0 to 1 | no | D-1913 (Owner 2026-12-22: build the ASX proven-angles design) |
 | `picks_per_profile` | `10` | picks | Owner | whole number, 0 to 10 | yes | AGT-113; ch.15 l.208; M17 O-76 default 10 |
-| `picks_regime_text_show` | `0` | flag | Owner | whole number, 0 to 1 | no | D-1913 (Owner 2026-12-22: build the ASX proven-angles design) |
+| `picks_regime_text_show` | `1` | flag | Owner | whole number, 0 to 1 | no | D-1913; on since D-1929 (Owner 2026-12-25) |
 | `picks_reserve_ranks` | `7` | ranks | Owner | whole number, 0 to 7 | no | D-1908 (panel round 4) |
-| `picks_risk_range_show` | `0` | flag | Owner | whole number, 0 to 1 | no | D-1913 (Owner 2026-12-22: build the ASX proven-angles design) |
+| `picks_risk_range_show` | `1` | flag | Owner | whole number, 0 to 1 | no | D-1913; on since D-1929 (Owner 2026-12-25) |
 | `picks_track_no_buy_below_stop` | `0` | flag | Owner | whole number, 0 to 1 | no | D-1913 (Owner 2026-12-22: build the ASX proven-angles design) |
 | `pii_hash_after_revocation_days` | `90` | days | nobody (fixed) | fixed | no | NFR-030 |
 | `playbook_max_tokens` | `1500` | tokens | nobody (fixed) | fixed | no | KB-002, M6 decision 28 (D-110); not in ch.15 |
@@ -336,8 +336,8 @@ Who may change a key: Owner (any valid value), Owner within bounds (Lane B, beco
 | `progress_nav_edges_ppm` | `[600000,800000,1000000,1200000,1500000,1800000]` | ppm of seed | nobody (fixed) | fixed | no | ARN-071; ch.15 l.76; D-091 (key added, D-111) |
 | `progress_sessions_edges` | `[21,63,126,189]` | sessions | nobody (fixed) | fixed | no | ARN-071; ch.15 l.77; D-091 (key added, D-111) |
 | `promotion_flag_sessions` | `20` | sessions | Owner | whole number, 10 to 40 | no | CTX-044 |
-| `proof_status_page` | `0` | flag | Owner | whole number, 0 to 1 | no | D-1913 (Owner 2026-12-22: build the ASX proven-angles design) |
-| `proof_wording_ledger_only` | `0` | flag | Owner | whole number, 0 to 1 | no | D-1913 (Owner 2026-12-22: build the ASX proven-angles design) |
+| `proof_status_page` | `1` | flag | Owner | whole number, 0 to 1 | no | D-1913; on since D-1929 (Owner 2026-12-25) |
+| `proof_wording_ledger_only` | `1` | flag | Owner | whole number, 0 to 1 | no | D-1913; on since D-1929 (Owner 2026-12-25) |
 | `pump_ar_pct` | `8` | % | Owner | number, 5 to 12 percent | no | CTX-044 |
 | `pump_volume_mult` | `4` | x | Owner | number, 3 to 6 | no | CTX-044 |
 | `purge_extra_sessions` | `20` | sessions | nobody (fixed) | fixed | no | ARN-082 purge = max holding bound + 20; ch.15 l.42 |

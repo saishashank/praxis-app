@@ -138,8 +138,6 @@ const SAMPLES: Record<string, string> = { "/market/[code]": "/market/ZZAA" };
 
 /** The URL to open for a registry path; null when it needs a seeded row the E2E seed lacks. */
 export function concretePath(path: string, role: Role = "owner"): string | null {
-  // D-1919: behind a key that is off by default, so it is a missing route in the seeded app
-  if (path === "/picks/proof") return null;
   if (!path.includes("[")) return path;
   // Editors and Viewers never see a stock code, so they cannot open a company by code.
   if (process.env.E2E_SCENARIO !== "populated" || role !== "owner") return null;
