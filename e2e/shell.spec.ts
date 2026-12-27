@@ -65,6 +65,7 @@ for (const role of ROLE_LIST) {
       role === "owner"
         ? [
             "Settings",
+            "What is known",
             "System health",
             "Usage",
             "Ops checklist",
@@ -73,7 +74,7 @@ for (const role of ROLE_LIST) {
             "Configuration",
             "Data review",
           ]
-        : ["Settings", "System health"],
+        : ["Settings", "What is known", "System health"],
     );
     await page.keyboard.press("Tab");
     await page.keyboard.press("Escape");
