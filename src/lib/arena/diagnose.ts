@@ -176,7 +176,7 @@ export async function diagnoseDay(
   });
   const barsOnD = await count(
     db,
-    "SELECT COUNT(*) AS n FROM price_bar WHERE market = ? AND d = ?",
+    "SELECT COUNT(*) AS n FROM price_bar INDEXED BY idx_price_bar_market_d WHERE market = ? AND d = ?",
     [MARKET, d],
   );
   const uniWithBar = await count(

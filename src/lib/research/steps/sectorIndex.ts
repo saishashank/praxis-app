@@ -48,10 +48,11 @@ export async function writeSectorIndex(
   const codes = JSON.stringify(u1.rows.map((r) => str(r.code)));
 
   const closes = async (d: string): Promise<Map<string, number>> => {
-    // rows-ok: primary-key probes (market, code, d) for the U1 list, one row per code, LIMIT 2000
+    // rows-ok: primary-key probes (market, code, d) for the U1 list, one row per code, LIMIT 2000. CROSS JOIN
+    // keeps the list on the outside (D-1933): a plain JOIN walked every bar of the market instead
     const r = await db.execute({
       sql:
-        "SELECT b.code AS code, b.c AS c FROM json_each(?) j JOIN price_bar b " +
+        "SELECT b.code AS code, b.c AS c FROM json_each(?) j CROSS JOIN price_bar b " +
         "ON b.market = ? AND b.code = j.value AND b.d = ? LIMIT ?",
       args: [codes, o.market, d, MAX_CODES],
     });

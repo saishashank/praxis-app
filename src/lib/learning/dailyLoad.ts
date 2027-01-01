@@ -125,7 +125,7 @@ export async function loadWorld(
   if (tierOf.size === 0) return null;
   const closeOn = async (d: string): Promise<Map<string, number>> => {
     const r = await db.execute({
-      sql: "SELECT code, c FROM price_bar WHERE market = ? AND d = ?",
+      sql: "SELECT code, c FROM price_bar INDEXED BY idx_price_bar_market_d WHERE market = ? AND d = ?",
       args: [o.market, d],
     });
     return new Map(r.rows.map((x) => [str(x.code), num(x.c)]));

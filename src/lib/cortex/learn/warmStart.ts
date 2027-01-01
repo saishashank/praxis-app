@@ -509,7 +509,7 @@ export async function warmStart(db: Client, o: WarmStartOpts): Promise<WarmStart
     let m = closeCache.get(d);
     if (m === undefined) {
       const r = await db.execute({
-        sql: "SELECT code, c FROM price_bar WHERE market = ? AND d = ?",
+        sql: "SELECT code, c FROM price_bar INDEXED BY idx_price_bar_market_d WHERE market = ? AND d = ?",
         args: [market, d],
       });
       m = new Map(r.rows.map((x) => [str(x.code), Number(x.c)])); // money-float-ok: ratio of closes

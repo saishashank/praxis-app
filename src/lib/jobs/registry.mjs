@@ -265,6 +265,7 @@ export const JOBS = [
     time: "00:15",
     days: "daily",
     safety: "go-live",
+    note: "Checks the last night's picks every day; the replay itself runs on Sundays.",
   }),
   job({
     id: "replay-learning",
@@ -285,7 +286,7 @@ export const JOBS = [
     schedule: "Every day at 06:40",
     time: "06:40",
     days: "daily",
-    safety: "go-live",
+    safety: "always-on",
     maxPerHour: 2,
     note: "Reads the platform usage figures; writes one sample row (M18, D-958).",
   }),

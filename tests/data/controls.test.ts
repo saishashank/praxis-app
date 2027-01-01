@@ -1,6 +1,7 @@
 // @vitest-environment node
 // M2 T10 Owner data controls: BLD-024, DAT-120, DAT-123, O-23, O-26, D-047 (audit first), ROL-102a,
 // AT-02, D-057 decision 3. Services in src/lib/data/controls.ts and the System Health actions.
+import "../helpers/clock2026";
 import type { Client } from "@libsql/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addUser, auditRows, KEY } from "../auth/helpers";

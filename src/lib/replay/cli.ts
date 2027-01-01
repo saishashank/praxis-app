@@ -441,6 +441,13 @@ export async function replayMain(
     // D-1915: the daily 00:15 run also checks the last night's shortlist picks from a fresh read, before the long
     // snapshot work; a failure here never stops the replay (the night then has no parity record and reads Failed)
     if (m === "light") out(await parityLine(db, params, new Date(nowMs()).toISOString()));
+    // D-1931: the nightly light replay itself ran about an hour, always past its budget, and stored no figures,
+    // while its snapshot read the whole recent window from the database. It runs weekly (Sunday, as ARN-080 plans
+    // it); a run for a named date always does the whole replay.
+    if (m === "light" && flagOf(argv, "--date") === null && !isSunday(date)) {
+      out("replay light: skipped (the replay itself runs on Sundays)");
+      return 0;
+    }
     if (m === "learning" && (await learningDone(db, MARKET, learningWeek(date)))) {
       out("replay learning: already recorded");
       return 0;
@@ -1275,6 +1282,9 @@ function hashUnit(s: string): number {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); // threshold-ok: FNV-1a prime
   return (h >>> 0) / 4294967296; // threshold-ok: 2^32, to a unit interval
 }
+
+/** True when the local date YYYY-MM-DD is a Sunday. */
+const isSunday = (d: string): boolean => new Date(`${d}T00:00:00Z`).getUTCDay() === 0;
 
 /** D-1915: the second calculation of the last night's picks, as one log line. Never throws. */
 async function parityLine(db: Client, params: AgentParams, now: string): Promise<string> {

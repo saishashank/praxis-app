@@ -144,7 +144,7 @@ export async function luckPct(
   const snapD = snap.rows[0]?.d;
   if (snapD === null || snapD === undefined) return null;
   const r = await db.execute({
-    sql: `SELECT b.code, b.d, b.c FROM price_bar b
+    sql: `SELECT b.code, b.d, b.c FROM price_bar b INDEXED BY idx_price_bar_market_d
             JOIN universe_snapshot u ON u.market = b.market AND u.code = b.code AND u.d = ?
            WHERE b.market = ? AND u.status = 'active' AND b.code <> ? AND b.d IN (?, ?)
            ORDER BY b.code, b.d`,

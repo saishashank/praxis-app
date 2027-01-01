@@ -75,7 +75,7 @@ describe("calendar-draft (OPS-103, D-961)", () => {
 
 describe("turso-usage (OPS-104, D-958)", () => {
   const s = slotById("turso-usage");
-  it("is a listed-only daily Actions slot at 06:40 that dispatches turso-usage.yml", () => {
+  it("is an always-on (D-1934) daily Actions slot at 06:40 that dispatches turso-usage.yml", () => {
     expect(s).toMatchObject({
       time: "06:40",
       runner: "actions",
@@ -83,8 +83,8 @@ describe("turso-usage (OPS-104, D-958)", () => {
       tradingDaysOnly: false,
       marketBound: false,
       enabled: true,
-      requiresListing: true,
     });
+    expect(s.requiresListing).toBeUndefined();
     expect(s.annual).toBeUndefined();
     expect(DISPATCHABLE_WORKFLOWS).toContain("turso-usage.yml");
   });

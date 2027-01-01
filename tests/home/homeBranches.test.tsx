@@ -1,6 +1,7 @@
 // Home content branches (UXN-034, UXR-007, UXR-020, D-884, D-907): the component rendered from a
 // hand-built view model, so every wording variant (live or end of day, gain / loss / unchanged, empty
 // sections, masked viewer) is pinned without a database.
+import "../helpers/clock2026";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HomeContent, daySentence, moodOf } from "@/app/(app)/home/HomeContent";

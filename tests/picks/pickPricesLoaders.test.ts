@@ -1,6 +1,7 @@
 // @vitest-environment node
 // Owner 2026-11-16: the loaders behind the pick cards give the entry price, the current price with its
 // change from entry and the company name; a masked viewer gets percentages only, never a name or price.
+import "../helpers/clock2026";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadPicks } from "@/lib/ui/loaders/picks";
 import { loadPickNow } from "@/lib/ui/loaders/pickNow";

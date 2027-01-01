@@ -182,7 +182,7 @@ export function createMarketData(db: Reader, market: string, guardD: string): Ma
     async ingestedAt(d) {
       check(d);
       const rs = await db.execute({
-        sql: `SELECT MAX(ingested_at) AS at FROM price_bar WHERE market = ? AND d = ? AND d <= ?`,
+        sql: `SELECT MAX(ingested_at) AS at FROM price_bar INDEXED BY idx_price_bar_market_d WHERE market = ? AND d = ? AND d <= ?`,
         args: [market, d, guardD],
       });
       const at = rs.rows.length === 0 ? null : rs.rows[0].at;

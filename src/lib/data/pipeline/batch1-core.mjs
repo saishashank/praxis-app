@@ -1029,7 +1029,7 @@ async function refetchCompare(ctx, io, d) {
   const stored = await sel(
     db,
     io,
-    "SELECT code, o, h, l, c, volume FROM price_bar WHERE market = ? AND d = ?",
+    "SELECT code, o, h, l, c, volume FROM price_bar INDEXED BY idx_price_bar_market_d WHERE market = ? AND d = ?",
     [market, prev],
   );
   const by = new Map(stored.map((r) => [String(r.code), r]));

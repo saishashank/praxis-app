@@ -2,6 +2,7 @@
 // leaderboard, per role, with a synthetic database. Checks the acceptance criteria of UXN-046, 046a, 051,
 // 053, 054, 055, 057, 060, 068; the tied group of ARN-078; masking (no code, name, price or exact date for
 // a masked viewer); the Owner-only revert through the existing audited route; and axe.
+import "../helpers/clock2026";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";

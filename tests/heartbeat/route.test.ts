@@ -3,9 +3,10 @@
 // Auth, production only, idempotent per Melbourne date, S2 incident raise and no-raise.
 // No network, no real secrets.
 import type { Client } from "@libsql/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as evening from "@/app/api/cron/heartbeat-evening/route";
 import * as morning from "@/app/api/cron/heartbeat-morning/route";
+import { createMockProvider } from "@/lib/email/mock";
 import { createHeartbeatHandler } from "@/lib/heartbeat/handler";
 import { listOpenS2 } from "@/lib/heartbeat/incidents";
 import type { HeartbeatKind } from "@/lib/heartbeat/state";
@@ -28,7 +29,7 @@ const make = (
   now = kind === "morning" ? MORNING_NOW : EVENING_NOW,
   env: Record<string, string | undefined> = PROD,
   mainDb: () => Client = () => db,
-) => createHeartbeatHandler(kind, { env, mainDb, now: () => now });
+) => createHeartbeatHandler(kind, { env, mainDb, now: () => now, sleep: async () => undefined });
 const get = (path: string, auth: string | null = `Bearer ${CRON}`) =>
   new Request(`https://praxis-host.vercel.app${path}`, {
     method: "GET",
@@ -361,5 +362,69 @@ describe("V1-I2 / V1-I7: DST-aware evening window and the same-day retry", () =>
     const retry = await make("evening", AEDT_2110)(cronGet(`${EP}?dst=aedt&try=2`));
     expect(((await retry.json()) as { skipped?: string }).skipped).toBeUndefined();
     expect(await runs()).toHaveLength(2);
+  });
+});
+
+describe.each([
+  ["morning", MP, MORNING_NOW],
+  ["evening", EP, EVENING_NOW],
+] as const)("%s: the database does not answer (D-1932)", (kind, path, now) => {
+  const OWNER = "owner@example.test";
+  const MAIL = { ...PROD, OWNER_EMAIL: OWNER, APP_BASE_URL: "https://praxis.example.test" };
+  const call = async (
+    fail: (n: number) => Error | null,
+    env: Record<string, string | undefined> = MAIL,
+  ) => {
+    const provider = createMockProvider();
+    let n = 0;
+    const broken = {
+      execute: (...a: Parameters<Client["execute"]>) => {
+        const e = fail((n += 1));
+        return e === null ? db.execute(...a) : Promise.reject(e);
+      },
+      batch: (...a: Parameters<Client["batch"]>) => db.batch(...a),
+    } as unknown as Client;
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const handle = createHeartbeatHandler(kind, {
+      env,
+      mainDb: () => broken,
+      now: () => now,
+      provider,
+      sleep: async () => undefined,
+    });
+    const res = await handle(get(path));
+    const logged = log.mock.calls.flat().join(" ");
+    log.mockRestore();
+    return { res, provider, logged };
+  };
+
+  it("reads blocked by the plan: one plain e-mail that says so, still a generic 503", async () => {
+    const r = await call(() =>
+      Object.assign(new Error("BLOCKED: SQL read operations are forbidden (reads are blocked)"), {
+        code: "BLOCKED",
+      }),
+    );
+    expect(r.res.status).toBe(503);
+    expect(await r.res.json()).toEqual({ error: "unavailable" });
+    expect(r.provider.outbox).toHaveLength(1);
+    const mail = r.provider.outbox[0]!;
+    expect(mail.to).toBe(OWNER);
+    expect(mail.idempotencyKey).toBe(`production:dbdown:2026-10-12:${kind}`);
+    expect(mail.text).toContain("monthly free allowance is used up");
+    expect(r.logged).toContain("database blocked; email sent");
+    expect(r.logged).not.toContain(OWNER);
+  });
+
+  it("unreachable three times: the e-mail says unreachable", async () => {
+    const r = await call(() => new TypeError("fetch failed"));
+    expect(r.res.status).toBe(503);
+    expect(r.provider.outbox).toHaveLength(1);
+    expect(r.provider.outbox[0]!.text).toContain("Database unreachable");
+  });
+
+  it("one dropped request is no outage: the check runs and nothing is sent about the database", async () => {
+    const r = await call((n) => (n === 1 ? new TypeError("fetch failed") : null));
+    expect(r.res.status).toBe(200);
+    expect(r.provider.outbox.filter((m) => m.idempotencyKey.includes("dbdown"))).toEqual([]);
   });
 });

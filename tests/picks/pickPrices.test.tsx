@@ -1,5 +1,6 @@
 // Owner 2026-11-16: the pick cards show the full name, the entry price, the current price with its
 // change from entry, and the aim and stop as money and percent. A masked viewer sees percentages only.
+import "../helpers/clock2026";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PickCard } from "@/app/(app)/picks/PickCard";

@@ -573,7 +573,9 @@ export async function signalsMain(
       // D-1901: a lost Cortex night fails the job (red run, the 19:00 fixer sees it); batch 3 and the
       // picks still run, the exit code is decided at the end
       if (result.cortexFailed === true) {
-        out(`arena-2b ${market} ${d}: failed (cortex stage: no Cortex night saved)`);
+        out(
+          `arena-2b ${market} ${d}: failed (cortex stage: no Cortex night saved) error=${result.cortexNote ?? "unknown"}`,
+        );
         exit = 1;
       }
       // 2a missing after the wait: a visible failure, never orders on a stale ledger

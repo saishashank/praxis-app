@@ -1,6 +1,7 @@
 // Client islands of the Market pages (M7 T15; TST-128): the watchlist star, the "i" overview sheet and
 // the instant search. They talk to the server only through the action prop and the two same-origin GET
 // routes; a fetch to any other host would throw in these tests.
+import "../helpers/clock2026";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

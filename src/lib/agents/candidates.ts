@@ -568,7 +568,7 @@ export async function loadDayInputs(db: Client, req: DayRequest): Promise<DayInp
     .filter((f): f is CodeFacts => f !== undefined);
   const inUniverse = new Set(universeFacts.map((f) => f.code));
   const ingest = await db.execute({
-    sql: `SELECT MAX(ingested_at) AS at FROM price_bar WHERE market = ? AND d = ? AND d <= ?`,
+    sql: `SELECT MAX(ingested_at) AS at FROM price_bar INDEXED BY idx_price_bar_market_d WHERE market = ? AND d = ? AND d <= ?`,
     args: [market, d, d],
   });
   const at =

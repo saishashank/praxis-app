@@ -1,4 +1,5 @@
 // Branch coverage for the plain wording of "What the system learned" (pure helpers).
+import "../helpers/clock2026";
 import { describe, expect, it } from "vitest";
 import { documentTitle, familyName, plainPlanItem } from "@/app/(app)/reviews/learned/plain";
 

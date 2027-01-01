@@ -11,10 +11,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createClient } from "@libsql/client";
 import { isRealDate } from "../../src/lib/data/backfill/rules.mjs";
 import { buildSnapshot } from "../../src/lib/data/backfill/snapshotCore.mjs";
 import { loadInputs } from "../../src/lib/data/backfill/snapshotLoad.mjs";
+import { scriptDb } from "../../src/lib/db/scriptClient.mjs";
 
 const flag = (args, name) => {
   const i = args.indexOf(name);
@@ -50,7 +50,7 @@ export async function run(argv, env, deps = {}) {
     out("replay snapshot: failed (database not configured)");
     return 1;
   }
-  const open = deps.openDb ?? ((u, authToken) => createClient({ url: u, authToken }));
+  const open = deps.openDb ?? ((u, token) => scriptDb({ url: u, token }));
   const db = open(url, token || undefined);
   try {
     const inputs = await loadInputs({

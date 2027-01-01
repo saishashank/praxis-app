@@ -1,5 +1,6 @@
 // Plain-words helpers of the strategy pages and the live day change (D-915, D-919): the fallbacks and
 // the pure arithmetic, with no database.
+import "../helpers/clock2026";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { costProfileText, dayText, MoodBadge, rankingName } from "@/app/(app)/strategies/plain";

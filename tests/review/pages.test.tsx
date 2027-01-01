@@ -5,6 +5,7 @@
 // Masking (DAT-124, ROL-107, UX-009; D-128): Editors and Viewers never receive a stock code, a company
 // name, a price or a link on either page; the Owner and a user with a live unmask grant do.
 // Real migrations on a local file; the guard and the database handles are the only mocks.
+import "../helpers/clock2026";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Client } from "@libsql/client";

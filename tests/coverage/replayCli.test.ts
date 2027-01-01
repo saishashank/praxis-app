@@ -78,6 +78,32 @@ describe("replayMain refusals", () => {
     expect(c.lines).toEqual(["picks-parity: no_night", "replay: failed (no snapshot source)"]);
   });
 
+  it("D-1931: without a date the light replay itself runs on Sundays only; the picks check runs every day", async () => {
+    const light = async (iso: string) => {
+      const c = collect();
+      const code = await replayMain(
+        ["--mode", "light"],
+        { TURSO_MAIN_URL: "file:x.db" },
+        {
+          out: c.out,
+          params,
+          nowMs: () => Date.parse(iso),
+          openDb: () => stubDb(async () => ({ rows: [] })),
+        },
+      );
+      return { code, lines: c.lines };
+    };
+    // 00:15 in Melbourne: Tuesday 5 and Sunday 10 January 2027
+    expect(await light("2027-01-04T13:15:00.000Z")).toEqual({
+      code: 0,
+      lines: ["picks-parity: no_night", "replay light: skipped (the replay itself runs on Sundays)"],
+    });
+    expect(await light("2027-01-09T13:15:00.000Z")).toEqual({
+      code: 1,
+      lines: ["picks-parity: no_night", "replay: failed (no snapshot source)"],
+    });
+  });
+
   it("a token is passed on to the client", async () => {
     let opened: [string, string | undefined] | null = null;
     await replayMain(

@@ -113,7 +113,7 @@ async function buildDay(env: LoaderEnv, market: string, d: string): Promise<Day>
       sql: `SELECT b.code, i.name, i.sector, b.c, b.volume,
                    (SELECT p.c FROM price_bar p WHERE p.market = b.market AND p.code = b.code AND p.d < b.d
                     ORDER BY p.d DESC LIMIT 1) AS prev
-            FROM price_bar b JOIN instrument i ON i.market = b.market AND i.code = b.code
+            FROM price_bar b INDEXED BY idx_price_bar_market_d JOIN instrument i ON i.market = b.market AND i.code = b.code
             WHERE b.market = ? AND b.d = ? AND i.delisted_on IS NULL ORDER BY b.code LIMIT ?`,
       args: [market, d, UNIVERSE_ROWS],
     }),
