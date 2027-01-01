@@ -41,4 +41,16 @@ describe("errorNote (D-1899): log-safe, fixed parts only", () => {
     odd.name = "bad name with spaces";
     expect(errorNote(odd)).toBe("Error(x)");
   });
+
+  it("D-1930: names the network code of the cause, and nothing else of it", () => {
+    const failed = (cause: unknown) => new TypeError("fetch failed", { cause });
+    const coded = (code: unknown) => Object.assign(new Error("read ECONNRESET 10.0.0.1"), { code });
+    expect(errorNote(failed(coded("ECONNRESET")))).toBe("TypeError(fetch failed)[ECONNRESET]");
+    expect(errorNote(failed(coded("UND_ERR_SOCKET")))).toBe(
+      "TypeError(fetch failed)[UND_ERR_SOCKET]",
+    );
+    for (const c of ["BHP", "https://x.y", 42, undefined])
+      expect(errorNote(failed(coded(c)))).toBe("TypeError(fetch failed)");
+    expect(errorNote(failed(undefined))).toBe("TypeError(fetch failed)");
+  });
 });

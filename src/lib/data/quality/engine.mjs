@@ -210,7 +210,7 @@ export async function runQuality(ctx) {
   const barRows = await sel(
     db,
     io,
-    "SELECT code, o, h, l, c, volume FROM price_bar WHERE market = ? AND d = ?",
+    "SELECT code, o, h, l, c, volume FROM price_bar INDEXED BY idx_price_bar_market_d WHERE market = ? AND d = ?",
     [market, d],
   );
   const bars = new Map(barRows.map((r) => [String(r.code), barOf(r)]));
@@ -224,7 +224,7 @@ export async function runQuality(ctx) {
     const rows = await sel(
       db,
       io,
-      "SELECT code, o, h, l, c, volume FROM price_bar WHERE market = ? AND d = ?",
+      "SELECT code, o, h, l, c, volume FROM price_bar INDEXED BY idx_price_bar_market_d WHERE market = ? AND d = ?",
       [market, prevDate],
     );
     for (const r of rows) prevBars.set(String(r.code), barOf(r));

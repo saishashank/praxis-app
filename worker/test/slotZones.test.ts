@@ -137,7 +137,8 @@ describe("the clock decides on the slot's own zone", () => {
     expect(sydneyLocal(t).date).toBe("2026-06-16");
     expect(localFor("America/New_York", t).date).toBe(MON);
     const s = await tick(t);
-    expect(s.dispatched).toEqual(["ingest-batch1:US", "arena-close:US"]); // batch 1 is not a trading-day slot
+    // batch 1 is not a trading-day slot; 07:25 in Sydney is inside the always-on usage sample's window (D-1934)
+    expect(s.dispatched).toEqual(["ingest-batch1:US", "arena-close:US", "turso-usage"]);
     expect(inputsOf(0)).toEqual({ market: "US" });
     expect(inputsOf(1)).toEqual({ market: "US" });
     expect(

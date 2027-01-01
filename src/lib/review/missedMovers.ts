@@ -121,7 +121,7 @@ export async function readMissedMovers(c: Ctx): Promise<MissedMoversFacts | null
   if (!c.tradingDay) return null;
   const prev = prevSession(c.d, c.calendar);
   const moves = await c.db.execute({
-    sql: `SELECT a.code, a.c AS c, b.c AS pc FROM price_bar a
+    sql: `SELECT a.code, a.c AS c, b.c AS pc FROM price_bar a INDEXED BY idx_price_bar_market_d
           JOIN price_bar b ON b.market = a.market AND b.code = a.code AND b.d = ?
           JOIN universe_snapshot u ON u.market = a.market AND u.code = a.code
             AND u.d = (SELECT MAX(d) FROM universe_snapshot WHERE market = ? AND d <= ?)

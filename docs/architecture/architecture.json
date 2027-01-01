@@ -8310,7 +8310,7 @@
       "id": "slot:turso-usage",
       "type": "slot",
       "name": "turso-usage",
-      "purpose": "Daily Turso usage sample (M18 OPS-104, D-958): 06:40; OFF until the Owner lists it",
+      "purpose": "Daily Turso usage sample (M18 OPS-104, D-958): 06:40; always on since D-1934 (it writes one row, and nobody saw December 2026 run out)",
       "specIds": [
         "PLT-071",
         "PLT-073"

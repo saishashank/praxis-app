@@ -183,9 +183,15 @@ export async function loadCompany(env: LoaderEnv, key: string): Promise<CompanyM
   const tier = await soft(async () => {
     // D-200: a night with under 60 sessions of history stores every code as U3, which would call
     // BHP a small company; the size is shown only once the history can support it (as on Market)
+    // D-1933: one index probe per session; DISTINCT read every bar of those sessions on each page view
     const sessions = await env.main.execute({
-      sql: "SELECT COUNT(*) AS n FROM (SELECT DISTINCT d FROM price_bar WHERE market = ? LIMIT ?)",
-      args: [market, TIER_RULES.windowSessions],
+      sql: `WITH RECURSIVE s(k) AS (
+              SELECT MAX(d) FROM price_bar WHERE market = ?
+              UNION ALL
+              SELECT (SELECT MAX(p.d) FROM price_bar p WHERE p.market = ? AND p.d < s.k) FROM s
+              WHERE s.k IS NOT NULL LIMIT ?)
+            SELECT COUNT(k) AS n FROM s`,
+      args: [market, market, TIER_RULES.windowSessions],
     });
     if (Number(sessions.rows[0]?.n ?? 0) < TIER_RULES.windowSessions) return null; // money-float-ok: SQL count
     const r = await env.main.execute({

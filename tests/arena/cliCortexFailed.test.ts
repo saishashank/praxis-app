@@ -35,7 +35,9 @@ vi.mock("@/lib/agents/batch2b", async (importOriginal) => ({
     reason: state.cortexFailed ? "cortex_failed" : null,
     partial: false,
     stats: zeroStats,
-    ...(state.cortexFailed ? { cortexFailed: true } : {}),
+    ...(state.cortexFailed
+      ? { cortexFailed: true, cortexNote: "TypeError(fetch failed)[ECONNRESET]" }
+      : {}),
   })),
 }));
 
@@ -78,7 +80,7 @@ describe("a failed Cortex stage fails the signals job (D-1901)", () => {
     const r = await run(true);
     expect(r.code).toBe(1);
     expect(r.lines).toContain(
-      "arena-2b AU 2026-10-20: failed (cortex stage: no Cortex night saved)",
+      "arena-2b AU 2026-10-20: failed (cortex stage: no Cortex night saved) error=TypeError(fetch failed)[ECONNRESET]",
     );
     expect(state.reviewed).toBe(1);
   });

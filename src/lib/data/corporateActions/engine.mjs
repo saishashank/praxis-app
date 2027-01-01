@@ -317,7 +317,7 @@ export async function scanJumps(db, c, cfg) {
     db,
     c.io,
     `SELECT t.code AS code, t.c AS c1, p.c AS c0
-     FROM price_bar t JOIN price_bar p ON p.market = t.market AND p.code = t.code AND p.d = ?
+     FROM price_bar t INDEXED BY idx_price_bar_market_d JOIN price_bar p ON p.market = t.market AND p.code = t.code AND p.d = ?
      WHERE t.market = ? AND t.d = ? AND p.c > 0 AND t.c > 0
        AND ABS(t.c * 1.0 / p.c - 1) * 100 > ?
      ORDER BY t.code`,
@@ -772,7 +772,7 @@ export async function reevaluateQuality(db, c) {
     const has = await sel(
       db,
       c.io,
-      "SELECT 1 AS x FROM price_bar WHERE market = ? AND d = ? LIMIT 1",
+      "SELECT 1 AS x FROM price_bar INDEXED BY idx_price_bar_market_d WHERE market = ? AND d = ? LIMIT 1",
       [c.market, d],
     );
     if (!has.length) continue;

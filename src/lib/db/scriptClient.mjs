@@ -13,6 +13,7 @@
 // e-mail (no e-mail environment), so the incident row is the record, which System Health shows.
 import { createClient } from "@libsql/client";
 import { wrapClient } from "../market/guard.mjs";
+import { idleSafeFetch } from "./idleFetch.mjs";
 import {
   REFUSAL_KIND,
   REFUSAL_SEVERITY,
@@ -63,6 +64,7 @@ export function scriptDb(o) {
     url,
     ...(token !== undefined ? { authToken: token } : {}),
     ...(o.intMode ? { intMode: o.intMode } : {}),
+    fetch: idleSafeFetch(), // D-1930: a connection the server closed during a long calculation
   });
   return wrapClient(raw, marketRefusalReporter(raw));
 }

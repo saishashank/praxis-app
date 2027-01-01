@@ -4,6 +4,8 @@
 //   2. the bearer is compared in constant time;
 //   3. outside production it is a 200 no-op (staging never raises heartbeat incidents);
 //   4. idempotent per Melbourne date: a finished check for `<job>:<date>` is not repeated;
+//   4a. D-1932: a database that does not answer (or refuses reads, quota used up) sends one email per check and
+//      day straight through the provider. From 27 to 31 Dec 2026 this route answered 503 and told nobody;
 //   5. runs the checks, writes a run record, and opens an S2 incident once per problem kind.
 // Every failure body is generic: no secret, URL or upstream text is returned or logged.
 import { HOME_MARKET } from "@/lib/market/homeMarket.mjs";
@@ -24,6 +26,7 @@ import {
 import { escalateIncidents } from "@/lib/incidents/escalate";
 import { notifyIncident, type NotifyCtx } from "@/lib/incidents/notify";
 import { sendTokensDue } from "@/lib/incidents/tokensDue";
+import { dbFault, sendDbDown } from "@/lib/watchdog/script";
 import { runChecks, type CheckResult } from "./checks";
 import { openS2Once } from "./incidents";
 import { heartbeatJob, type HeartbeatKind } from "./state";
@@ -167,6 +170,12 @@ export function createHeartbeatHandler(kind: HeartbeatKind, deps: Deps) {
       }
       const date = melbourneDate(now);
       const key = `${job}:${date}`;
+      const fault = await dbFault(() => deps.mainDb(), deps.sleep);
+      if (fault !== null) {
+        const email = await sendDbDown(deps.env, kind, now, deps.provider, fault);
+        console.error(`heartbeat ${kind} ${date}: database ${fault}; email ${email}`);
+        return json(503, { error: "unavailable" });
+      }
       const db = deps.mainDb();
       if (await alreadyDone(db, key)) return json(200, { skipped: "already ran", date });
 

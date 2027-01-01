@@ -33,6 +33,8 @@ import {
 export { melbourneDate, emailKeys };
 
 export type WatchdogSlot = "2040" | "2150" | "manual";
+/** D-1932: the Vercel heartbeats alert too; they depend on neither the Worker nor the database. */
+export type DbDownSlot = WatchdogSlot | "morning" | "evening";
 export const SLOTS: readonly WatchdogSlot[] = ["2040", "2150", "manual"];
 
 export interface Problem {
@@ -54,6 +56,31 @@ export async function probeDb(db: Pick<Client, "execute">): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * D-1932: why the database does not answer, or null when it does. `blocked` = the provider refuses reads because the
+ * plan's monthly allowance is used up (nothing recovers before the reset on the 1st, UTC). Anything else must fail
+ * `tries` times in a row before it counts, so one dropped request never pages the Owner.
+ */
+export async function dbFault(
+  db: () => Pick<Client, "execute">,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+  tries = 3, // threshold-ok: one dropped request is not an outage
+): Promise<"blocked" | "unreachable" | null> {
+  for (let i = 1; ; i += 1) {
+    try {
+      // rows-ok: one key lookup; a bare SELECT 1 reads no row and could pass while reads are blocked
+      await db().execute("SELECT value_json FROM worker_state WHERE key = 'dispatch_enabled'");
+      return null;
+    } catch (e) {
+      const code = (e as { code?: unknown } | null)?.code;
+      if (code === "BLOCKED" || (e instanceof Error && /reads are blocked/i.test(e.message)))
+        return "blocked";
+      if (i >= tries) return "unreachable";
+      await sleep(2_000 * i); // threshold-ok: growing pause between tries
+    }
   }
 }
 
@@ -193,9 +220,10 @@ export const melbourneStamp = (at: Date): string => when.format(at);
  */
 export async function sendDbDown(
   env: EmailEnvVars,
-  slot: WatchdogSlot,
+  slot: DbDownSlot,
   now: Date,
   provider?: EmailProvider,
+  fault: "blocked" | "unreachable" = "unreachable",
 ): Promise<"sent" | "skipped" | "failed"> {
   const owner = ownerAddress(env);
   const appUrl = (env.APP_BASE_URL ?? "").trim();
@@ -209,11 +237,19 @@ export async function sendDbDown(
     event: "open",
     severity: "S1",
     component: "Database",
-    summary: "Database unreachable",
+    summary:
+      fault === "blocked"
+        ? "The database refuses reads: the monthly free allowance is used up"
+        : "Database unreachable",
     since: melbourneStamp(now),
     impact:
-      "The watchdog could not read the database, so de-duplication and the review check are unavailable. Only heartbeat and watchdog runs alert in this state.",
-    fix: "Check the Turso status page and the database in the Turso dashboard, then re-run the watchdog.",
+      fault === "blocked"
+        ? "Nothing runs: no prices, no signals, no picks and no sign-in until the allowance resets on the 1st (UTC)."
+        : "The watchdog could not read the database, so de-duplication and the review check are unavailable. Only heartbeat and watchdog runs alert in this state.",
+    fix:
+      fault === "blocked"
+        ? "Open the Turso dashboard, Usage. Upgrade the plan for this month to start again at once, or wait for the reset."
+        : "Check the Turso status page and the database in the Turso dashboard, then re-run the watchdog.",
     fixPath: "/system-health",
   });
   try {

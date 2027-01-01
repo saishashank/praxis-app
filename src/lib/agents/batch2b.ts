@@ -139,6 +139,7 @@ import {
 } from "@/lib/cortex/stage";
 import { familyStatusMap } from "@/lib/cortex/store";
 import { isTransientNetworkError, networkCauseCode } from "@/lib/cortex/transient";
+import { errorNote } from "@/lib/ops/errorNote";
 
 /** D-1901: attempts of the Cortex stage when a database request drops, and the base wait between them. */
 const CORTEX_TRIES = 3; // threshold-ok: one try plus two retries
@@ -253,6 +254,8 @@ export type SignalsResult = {
   readonly stats: SignalsStats;
   /** D-1901: the Cortex stage failed (after its retries) and no Cortex night was saved; the job exits 1. */
   readonly cortexFailed?: true;
+  /** D-1930: the log-safe note of that failure (error class, phrase and network code only). */
+  readonly cortexNote?: string;
 };
 
 const text = (v: unknown): string => String(v);
@@ -1949,6 +1952,7 @@ export async function signalsDay(db: Client, o: SignalsOptions): Promise<Signals
     let cortex: StageResult | null = null;
     // D-1901: set when the stage failed after its retries; the night is then degraded and the job exits 1
     let cortexFailed = false;
+    let cortexNote = "unknown";
     const offControl = (key: string): boolean => {
       const v = ctx.control.get(key);
       return v === "paused" || v === "killed";
@@ -2048,6 +2052,7 @@ export async function signalsDay(db: Client, o: SignalsOptions): Promise<Signals
         const code = networkCauseCode(error);
         await warnCortex(`cortex stage failed${code === null ? "" : ` (${code})`}`, error);
         cortexFailed = true;
+        cortexNote = errorNote(error);
         return null;
       } finally {
         if (timer !== undefined) clearTimeout(timer);
@@ -2211,7 +2216,7 @@ export async function signalsDay(db: Client, o: SignalsOptions): Promise<Signals
     const reason = day.partial ? "partial_inputs" : gaps.length > 0 ? gaps.join("+") : null;
     return {
       ...emptyResult(o, status, reason, runId, stats, day.partial),
-      ...(cortexFailed ? { cortexFailed: true } : {}),
+      ...(cortexFailed ? { cortexFailed: true, cortexNote } : {}),
     };
   } catch (error) {
     const code =

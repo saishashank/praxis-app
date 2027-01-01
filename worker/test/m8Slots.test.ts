@@ -65,7 +65,6 @@ const GO_LIVE_ACTIONS = [
   "watchdog-2040",
   "watchdog-2150",
   "calendar-draft", // M18 OPS-103
-  "turso-usage", // M18 OPS-104
 ];
 const GO_LIVE_ROUTES = [
   "alert-flush",
@@ -134,7 +133,13 @@ describe("the shipped table (decision 32)", () => {
       fired.push(...s.dispatched);
       await runRoutes(rEnv, t, { fetch: f, nowMs: () => t });
     }
-    expect(fired.sort()).toEqual(["backup", "decision-cutoff", "ingest-batch1", "maintenance"]);
+    expect(fired.sort()).toEqual([
+      "backup",
+      "decision-cutoff",
+      "ingest-batch1",
+      "maintenance",
+      "turso-usage",
+    ]);
     expect(posts).toEqual([]);
   });
 });

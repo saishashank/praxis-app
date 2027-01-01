@@ -556,7 +556,7 @@ export async function writeSectorComposite(
 ): Promise<{ industries: number }> {
   const bars = await db.execute({
     sql:
-      "SELECT c.code AS code, c.c AS c1, p.c AS c0, p.volume AS v0, c.volume AS v1 FROM price_bar c " +
+      "SELECT c.code AS code, c.c AS c1, p.c AS c0, p.volume AS v0, c.volume AS v1 FROM price_bar c INDEXED BY idx_price_bar_market_d " +
       "JOIN price_bar p ON p.market = c.market AND p.code = c.code AND p.d = " +
       "(SELECT MAX(d) FROM price_bar WHERE market = ? AND d < ?) WHERE c.market = ? AND c.d = ?",
     args: [o.market, o.d, o.market, o.d],

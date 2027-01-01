@@ -217,11 +217,15 @@ export async function prunePriceBars(
   keepSessions = PRICE_BAR_KEEP_SESSIONS,
 ): Promise<number> {
   // The keep-N boundary without OFFSET (D-959): the oldest of the newest `keepSessions` sessions.
-  // rows-ok: the same newest-first walk of the price_bar key the OFFSET form made, once per run
+  // rows-ok: D-1933, one index probe per session (about 500); DISTINCT read every bar of those sessions
   const nth = await db.execute({
-    sql: `SELECT MIN(k) AS d, COUNT(*) AS n
-          FROM (SELECT DISTINCT d AS k FROM price_bar WHERE market = ? ORDER BY d DESC LIMIT ?)`,
-    args: [market, keepSessions],
+    sql: `WITH RECURSIVE s(k) AS (
+            SELECT MAX(d) FROM price_bar WHERE market = ?
+            UNION ALL
+            SELECT (SELECT MAX(p.d) FROM price_bar p WHERE p.market = ? AND p.d < s.k) FROM s
+            WHERE s.k IS NOT NULL LIMIT ?)
+          SELECT MIN(k) AS d, COUNT(k) AS n FROM s`,
+    args: [market, market, keepSessions],
   });
   if (Number(nth.rows[0]?.n ?? 0) < keepSessions) return 0; // fewer sessions than the retention: nothing to prune
   const floor = cutoffIso(nowIso, PRICE_BAR_FLOOR_DAYS + 1).slice(0, 10);

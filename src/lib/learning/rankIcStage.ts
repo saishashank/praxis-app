@@ -216,7 +216,7 @@ export async function liveRankIc(
         });
   if (day !== null && day.inputs.codes.length > 0) {
     const bars = await db.execute({
-      sql: `SELECT code, d, o, h, l, c, volume FROM price_bar WHERE market = ? AND d IN (?, ?)`,
+      sql: `SELECT code, d, o, h, l, c, volume FROM price_bar INDEXED BY idx_price_bar_market_d WHERE market = ? AND d IN (?, ?)`,
       args: [o.market, d1, o.d],
     });
     const byDay = new Map<string, Map<string, ViewBar>>();

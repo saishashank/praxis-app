@@ -1416,3 +1416,8 @@ One line per V2 decision from D-206 on, grouped by milestone, with the file that
 | D-1927 | (Build, Thu 24 Dec 2026; no forward outcome exists.) The forward plans are locked ahead of the planned 4 January. |
 | D-1928 | (Build, Thu 24 Dec 2026.) e2e/pa-broken-night.spec.ts runs last in the Owner-tools lane at 375 px with the display keys on. |
 | D-1929 | (Owner, Fri 25 Dec 2026: "turn on what you want to turn on".) Seven of the D-1913 keys are on by default: proof_wording_ledger_only, proof_status_page, owner... |
+| D-1930 | (Owner, Sat 2 Jan 2027: "Build both fixes".) A connection the server closed during a long calculation no longer costs a night. |
+| D-1931 | (Build, Sat 2 Jan 2027; amends D-095.) The daily light replay still checks the last night's picks (D-1915), and runs the replay itself on Sundays only. |
+| D-1932 | (Build, Sat 2 Jan 2027.) A database that does not answer pages the Owner. |
+| D-1933 | (Build, Sat 2 Jan 2027; corrects the estimate of D-904.) Reads of price_bar for one date use the date index. |
+| D-1934 | (Build, Sat 2 Jan 2027; amends D-958.) The daily Turso usage sample runs without being listed. |
