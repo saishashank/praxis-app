@@ -2,6 +2,7 @@
 // M15 P4 (CTX-071, CTX-073, ROL-107, D-277, D-295): the Cortex page loader. Empty world (every figure
 // "Not measured", shadow only), a seeded world (numbers, luck figure, abstain reasons, placebo, NAV at
 // risk), masking for Editor and Viewer, and the Melbourne time stamp with its offset.
+import "../helpers/clock2026";
 import { afterAll, describe, expect, it } from "vitest";
 import { cleanupTempDbs } from "../db/helpers";
 import { LIVE_BOOKS_LABEL, loadCortex, melbourneStamp } from "@/lib/ui/loaders/cortex";

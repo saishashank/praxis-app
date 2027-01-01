@@ -1,5 +1,6 @@
 // M7 T14 Picks pages (UXN-040..045, ch.16 16.21 acceptance, AT-25/AT-27): list, Why this pick and
 // Track record, rendered from a real (temporary) database through the page components.
+import "../helpers/clock2026";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import axe from "axe-core";
 import fs from "node:fs";

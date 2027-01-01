@@ -1,5 +1,6 @@
 // M21 C1 (UXN-321 item 13, D-1206): the Market index strip is a one-row table with a screen-reader caption, a row
 // header for the index, column headers and a visible one-line summary in trading words; the sparkline stays.
+import "../helpers/clock2026";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";

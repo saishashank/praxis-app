@@ -1,4 +1,5 @@
 // Plain wording of "What the system learned": family names, document titles, learning plan lines.
+import "../helpers/clock2026";
 import { describe, expect, it } from "vitest";
 import { documentTitle, familyName, plainPlanItem } from "@/app/(app)/reviews/learned/plain";
 import { GLOSSARY } from "@/app/(app)/reviews/glossary/entries";

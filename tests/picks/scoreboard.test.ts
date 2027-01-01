@@ -1,6 +1,7 @@
 // @vitest-environment node
 // D-1873: the track-record scoreboard maths. Counts include losses; withdrawn and open picks are neither a win nor a
 // loss and stay out of the averages; the market side is the stored total-return figure of the same days (DAT-235).
+import "../helpers/clock2026";
 import { describe, expect, it } from "vitest";
 import { buildScoreboard, type ScoreboardRow } from "@/lib/picks/scoreboard";
 import { scoreboardCounts, scoreboardIntro, scoreboardVsLine } from "@/app/(app)/picks/text";

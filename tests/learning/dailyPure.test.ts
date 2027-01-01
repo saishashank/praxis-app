@@ -1,6 +1,7 @@
 // @vitest-environment node
 // D-921: the pure parts of the daily learning loop: the honest feature test (no look-ahead, the base is
 // ALL shares), the cause rule of a mover, the evening an announcement belongs to, and the improvement list.
+import "../helpers/clock2026";
 import { describe, expect, it } from "vitest";
 import type { DailyLearning, FeatureLesson, MoverExplanation } from "@/lib/learning/daily";
 import {

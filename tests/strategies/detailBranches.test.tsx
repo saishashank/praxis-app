@@ -2,6 +2,7 @@
 // the page component over hand-built loader results, so the live and end-of-day day row, the research
 // disclosure with and without data, the Owner / Editor / masked columns and the leverage sleeve are each
 // pinned without a database. The chart, the revert button and the robustness tables have their own tests.
+import "../helpers/clock2026";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PastRound, StrategyDetail, StrategyTile } from "@/lib/ui/loaders/strategies";

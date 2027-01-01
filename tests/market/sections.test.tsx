@@ -1,5 +1,6 @@
 // D-205: the Market sections on their own, with made-up models: the page controls of each movers list,
 // the size switch with All, the colour-coded size letter, the spinner and the empty states.
+import "../helpers/clock2026";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
